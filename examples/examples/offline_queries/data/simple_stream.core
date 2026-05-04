@@ -1,0 +1,4 @@
+CREATE STREAM SensorStream {
+    EVENT Temperature { sensor_id: int, value: double, location: string },
+    EVENT Humidity    { sensor_id: int, value: double }
+}
