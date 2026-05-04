@@ -1,4 +1,4 @@
-"""Run multiple queries on the same stream."""
+"""Run a query that matches events of different types."""
 
 from pathlib import Path
 
@@ -12,24 +12,16 @@ server = pycer.PyOfflineServer()
 declaration = (data_dir / "simple_stream.core").read_text()
 server.declare_stream(declaration)
 
-queries = [
-    # Find Temperature events with value greater than 23.0.
-    """
-    SELECT * FROM SensorStream
-    WHERE Temperature AS t1
-    FILTER t1[value > 23.0]
-    """,
-    # Find Humidity events with value less than 50.0.
-    """
-    SELECT * FROM SensorStream
-    WHERE Humidity AS h1
-    FILTER h1[value < 50.0]
-    """,
-]
+# Detect a Temperature event followed by a Humidity event
+# from the same sensor within 10 minutes.
+query = """
+SELECT * FROM SensorStream
+WHERE Temperature AS t1; Humidity AS h1
+FILTER t1[sensor_id = 1] AND h1[sensor_id = 1]
+WITHIN 10 minutes
+"""
 
-for i, query in enumerate(queries):
-    server.add_query(query)
-    print(f"Added query {i + 1}")
+server.add_query(query)
 
 events = [
     pycer.PyEvent(0, [pycer.PyIntValue(1), pycer.PyDoubleValue(22.5), pycer.PyStringValue("LivingRoom")]),
@@ -40,7 +32,7 @@ events = [
 server.send_events(events)
 output = server.get_output()
 if output:
-    print("All query outputs:")
+    print("Query output:")
     print(output)
 else:
     print("No matches found.")
