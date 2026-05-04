@@ -2,7 +2,7 @@
 name = "pycer-examples"
 version = "0.1.0"
 description = "Usage examples for the pycer Python package"
-requires-python = ">=3.10"
+requires-python = ">=3.13"
 dependencies = [
     "pycer>=0.1.0",
 ]
