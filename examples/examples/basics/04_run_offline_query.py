@@ -12,10 +12,11 @@ CREATE STREAM StockStream {
 
 stream_info = server.declare_stream(declaration)
 
-# Multi-pattern query: detect any two Trade events within a 5-minute window.
+# Multi-pattern query: detect two AAPL trades within a 5-minute window.
 query = """
 SELECT * FROM StockStream
 WHERE Trade AS t1; Trade AS t2
+FILTER t1[symbol = 'AAPL'] AND t2[symbol = 'AAPL']
 WITHIN 5 minutes
 """
 
