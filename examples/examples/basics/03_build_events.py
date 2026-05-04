@@ -2,7 +2,8 @@
 
 import pycer
 
-# Event type id 0 corresponds to the first event in the stream declaration
+# Event type IDs are assigned sequentially starting from 0 when a stream
+# is declared (see 02_declare_stream.py). Here we use id 0 as an example.
 event = pycer.PyEvent(
     0,
     [

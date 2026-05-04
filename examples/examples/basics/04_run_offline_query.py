@@ -10,7 +10,7 @@ CREATE STREAM StockStream {
 }
 """
 
-stream_info = server.declare_stream(declaration)
+server.declare_stream(declaration)
 
 # Multi-pattern query: detect two AAPL trades within a 5-minute window.
 query = """
@@ -31,5 +31,8 @@ events = [
 server.send_events(events)
 
 output = server.get_output()
-print("Query output:")
-print(output)
+if output:
+    print("Query output:")
+    print(output)
+else:
+    print("No matches found.")
