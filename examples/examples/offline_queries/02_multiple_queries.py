@@ -13,11 +13,13 @@ declaration = (data_dir / "simple_stream.core").read_text()
 server.declare_stream(declaration)
 
 queries = [
+    # Find Temperature events with value greater than 23.0.
     """
     SELECT * FROM SensorStream
     WHERE Temperature AS t1
     FILTER t1[value > 23.0]
     """,
+    # Find Humidity events with value less than 50.0.
     """
     SELECT * FROM SensorStream
     WHERE Humidity AS h1

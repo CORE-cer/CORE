@@ -11,4 +11,5 @@ Examples that read stream declarations and event data from files.
 
 ```bash
 uv run python examples/offline_queries/01_offline_with_csv.py
+uv run python examples/offline_queries/02_multiple_queries.py
 ```

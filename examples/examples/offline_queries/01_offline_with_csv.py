@@ -1,5 +1,6 @@
 """Run an offline query using a stream declaration and CSV data from files."""
 
+import csv
 from pathlib import Path
 
 import pycer
@@ -12,6 +13,7 @@ server = pycer.PyOfflineServer()
 declaration = (data_dir / "simple_stream.core").read_text()
 stream_info = server.declare_stream(declaration)
 
+# Detect two Temperature events at the same location within 10 minutes.
 query = """
 SELECT * FROM SensorStream
 WHERE Temperature AS t1; Temperature AS t2
@@ -22,11 +24,14 @@ WITHIN 10 minutes
 server.add_query(query)
 
 events = []
-with open(data_dir / "simple_data.csv") as f:
-    header = f.readline().strip().split(",")
-    for line in f:
-        parts = line.strip().split(",")
-        event_type_name = parts[0]
+with open(data_dir / "simple_data.csv", newline="") as f:
+    reader = csv.reader(f)
+    header = next(reader)
+    if header[0] != "event_type":
+        raise ValueError("CSV missing 'event_type' header column")
+
+    for row in reader:
+        event_type_name = row[0]
 
         # Look up event type id from stream info
         event_id = None
@@ -41,7 +46,7 @@ with open(data_dir / "simple_data.csv") as f:
         values = []
         attrs = stream_info.events_info[event_id].attributes_info
         for i, attr in enumerate(attrs):
-            raw = parts[i + 1]
+            raw = row[i + 1]
             vtype = attr.value_type
             if vtype == pycer.INT64:
                 values.append(pycer.PyIntValue(int(raw)))
