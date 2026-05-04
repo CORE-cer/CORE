@@ -1,8 +1,10 @@
 """Start an online server and connect a client."""
 
+import time
+
 import pycer
 
-# Start server on default ports
+# Start server on well-known ports
 with pycer.PyOnlineServer(5000, 5001, 5002) as server:
     print(f"Router port: {server.router_port}")
     print(f"Stream listener port: {server.stream_listener_port}")
@@ -28,7 +30,6 @@ with pycer.PyOnlineServer(5000, 5001, 5002) as server:
         print(f"Query listening on port: {port}")
 
         print("Server and client ready. Press Ctrl+C to exit.")
-        import time
         try:
             while True:
                 time.sleep(1)
