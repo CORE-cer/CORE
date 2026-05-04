@@ -20,5 +20,5 @@ uv run python examples/basics/01_hello_pycer.py
 
 ## Requirements
 
-- Python >= 3.10
+- Python >= 3.13
 - `pycer` (installed automatically via `uv sync`)
