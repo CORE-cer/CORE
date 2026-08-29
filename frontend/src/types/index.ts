@@ -52,7 +52,7 @@ export type EventInfo = {
 export const EventDataSchema = z.object({
   event_type_id: z.number(),
   stream_type_id: z.number(),
-  attributes: z.array(z.union([z.string(), z.number()])),
+  attributes: z.array(z.union([z.string(), z.number(), z.boolean()])),
 });
 
 export const ComplexEventSchema = z.object({
@@ -65,7 +65,7 @@ export const HitSchema = ComplexEventSchema.array();
 
 export type FormattedComplexEvent = {
   eventName: string;
-  attributes: Record<string, string | number>;
+  attributes: Record<string, string | number | boolean>;
 };
 
 export type FormattedMarkedComplexEvent = {
