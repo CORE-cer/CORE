@@ -71,6 +71,9 @@ function formatEvent(
   streamInfo: StreamInfo,
 ): FormattedComplexEvent {
   const attribute_names: string[] = [];
+  const eventInfo = streamInfo.events_info.find(
+    (eventInfo) => eventInfo.id === event.event_type_id,
+  );
   let eventType: string | undefined = undefined;
   if (markedVariable.includes(">")) {
     let stream: string | undefined = undefined;
@@ -103,14 +106,12 @@ function formatEvent(
 
   // If no projection, use the streams default attributes
   if (attribute_names.length === 0) {
-    for (const eventInfo of streamInfo.events_info) {
-      if (eventInfo.name === eventType) {
-        attribute_names.push(
-          ...eventInfo.attributes_info.map((attr) => attr.name),
-        );
-        break;
-      }
+    if (!eventInfo) {
+      throw new Error(
+        `Event info not found for event type ID ${event.event_type_id.toString()}`,
+      );
     }
+    attribute_names.push(...eventInfo.attributes_info.map((attr) => attr.name));
   }
 
   if (attribute_names.length === 0) {
