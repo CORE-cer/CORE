@@ -34,6 +34,8 @@ src/targets/experiments/smart_homes/benchmark.csv
 src/targets/experiments/stocks/benchmark.csv
 src/targets/experiments/taxis/benchmark.csv
 
+/minterm_tree
+
 .direnv
 
 events_*
@@ -47,3 +49,6 @@ vcpkg/
 
 # litespec: a person's own settings
 .claude/litespec.local.toml
+
+# z3 (created at runtime by the minterm-tree optimization's Z3 solver)
+.z3-trace
