@@ -37,6 +37,13 @@ optimizations (`-o`, below) and the benchmarking flags are reached through the s
 | `scripts/install_dependencies.sh` | Install vcpkg dependencies |
 | `scripts/build_grammar.sh` | Regenerate ANTLR grammar files |
 | `scripts/build_pycer.sh` | Build Python bindings wheel (supports `-s address`/`-s thread` for sanitizers, `-b Debug`/`-b Release` for build type, `-o` for the optional optimizations) |
+| `scripts/build_tracy_tools.sh` | Build `tracy-capture` / `tracy-csvexport` into `build/tracy-tools/bin/` (needed for Tracy phase timing, see below) |
+
+Build-script flags shared by all of the above (`scripts/common.sh`): `-b <type>`, `-o`, `-s <sanitizer>`, `--profiling` / `--profiling-fine` (Tracy zones; these builds go to their own `build/<type>[-opt]-prof[-fine]` dir), `--target <cmake target>` (build only that target, e.g. `core_bench`).
+
+### C++ phase timing (Tracy, `core_bench`)
+
+`core_bench` (`src/tests/benchmarking/`) runs one query with one strategy through the real evaluation path, one run per process. With a `--profiling` build, `tests/benchmark/tracy_runs.py` captures each run as a `.tracy` file and `tests/benchmark/tracy_to_csv.py` turns them into per-zone and per-phase CSVs (compile, predicate evaluation, transitions, tECS, window, output). **Benchmark Release builds only** — Debug here is `-O0`. A profiling binary waits at exit for a profiler (`TRACY_NO_EXIT`), so always run it through `tracy_runs.py`. Full reference: `guides/benchmarking/08-tracy-profiling.md`.
 
 ### Optional optimizations (minterm tree)
 
@@ -46,7 +53,7 @@ Experimental optimizations live in `src/core_server/internal/optimizations/` and
 - **Runtime switch**: a server chooses how predicates are evaluated with `EngineOptions.predicate_evaluation` (C++) or `pycer.PyOfflineServer(predicate_evaluation=pycer.PyPredicateEvaluation.MINTERM_TREE)` / `PyOnlineServer(..., predicate_evaluation=...)` (Python). The default is the original evaluation; requesting `MINTERM_TREE` on a build without `-o` raises an error at server construction.
 - **Optional atom ordering**: when `MINTERM_TREE` is active, `EngineOptions.atom_ordering` (C++) or the `atom_ordering=` kwarg (`pycer.PyAtomOrdering.MOST_SHARED_ATTRIBUTES_FIRST`, Python) can reorder atoms before a tree is built, which can shrink the tree once combined with the leaf-merging pass below. Defaults to `AS_DISCOVERED` (today's order, no behaviour change).
 - **Optional string-literal equality**: when `MINTERM_TREE` is active, `EngineOptions.string_equality` (C++) or the `string_equality=` kwarg (`pycer.PyStringEquality.INTERNED_EQUALITY`, Python) models `attr = "literal"`/`attr != "literal"` by interning each distinct literal to an integer, instead of leaving it opaque. Exact, not approximate; `LIKE`/regex and string ordering comparisons stay opaque either way. Defaults to `OPAQUE` (today's behaviour, no change).
-- **Re-run the tests through the optimization**: C++ unit suite with `CORE_TEST_PREDICATE_EVALUATION=minterm_tree ./build/Debug-opt/tests`; e2e with `uv run pytest tests/e2e/ -v --server-mode offline --predicate-evaluation minterm_tree` (pycer built with `scripts/build_pycer.sh -o`). Results must be identical to the default.
+- **Re-run the tests through the optimization**: C++ unit suite with `CORE_TEST_PREDICATE_EVALUATION=minterm_tree ./build/Debug-opt/tests`; e2e with `.venv/bin/pytest tests/e2e/ -v --server-mode offline --predicate-evaluation minterm_tree` (pycer built with `scripts/build_pycer.sh -o`) — **use `.venv/bin/pytest`, not `uv run pytest`: the latter silently rebuilds pycer without `-o`** (see tier 4 below for why). Results must be identical to the default.
 - `scripts/clang_tidy_check_all_files.sh` skips the Z3-dependent files unless `-o` is passed.
 - **What the `[Optimizations]` tests cover** (`src/tests/unit_tests/core_server/internal/optimizations/`). The baseline `PredicateEvaluator` is the ground truth everywhere: the tests compare the optimized output with it, or check an internal property of the module.
   - `tree_core/` (no Z3, so it also runs in the default build): the generic tree, algebra defaults, atom extractor and the speculation-safety analysis, checked against a toy algebra whose answers are brute-forced.
@@ -86,6 +93,10 @@ Use the appropriate tier based on where you are in the development cycle:
    Builds pycer with the sanitizer and runs e2e query tests through sanitizer-instrumented C++ code. The target
    preloads the sanitizer runtime (clang doesn't add it to pycer.so's NEEDED entries), passes the suppression files,
    and runs pytest from `.venv`, since `uv run` would rebuild pycer without sanitizer flags.
+   - With the optional optimizations (`-o`, `--predicate-evaluation minterm_tree`), use neither `make e2e` nor `uv run`:
+     both rebuild pycer without `-o` (`uv run` re-runs `uv sync` with no config settings at all; a direct test gave 98/98
+     e2e failures reading "the minterm-tree optimization was requested but this build does not include it", not a real
+     regression). Build with `scripts/build_pycer.sh -o` and run `.venv/bin/pytest` directly.
 
 5. **Online mode E2E tests** (exercises ZMQ/serialization path): `make e2e-online`
    Runs all queries per dataset through `PyOnlineServer` (ZMQ transport, Cereal serialization). No output comparison —
