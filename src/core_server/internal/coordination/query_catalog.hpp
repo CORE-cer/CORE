@@ -87,6 +87,9 @@ class QueryCatalog {
 
   bool
   is_unique_event_id_relevant_to_query(Types::UniqueEventTypeId unique_event_id) const;
+  // The event types this query can receive (the same set the check above
+  // reads), sorted, so anything built per type is built in a fixed order.
+  std::vector<Types::UniqueEventTypeId> relevant_event_types() const;
   const std::vector<std::string> get_unique_event_names_query() const;
   std::size_t number_of_unique_event_names_query() const;
   std::size_t number_of_marking_ids() const;

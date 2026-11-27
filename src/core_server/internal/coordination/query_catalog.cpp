@@ -289,6 +289,13 @@ std::size_t QueryCatalog::number_of_events() const { return events_info.size(); 
 
 std::size_t QueryCatalog::number_of_streams() const { return streams_info.size(); }
 
+std::vector<Types::UniqueEventTypeId> QueryCatalog::relevant_event_types() const {
+  std::vector<Types::UniqueEventTypeId> types(relevant_unique_event_ids.begin(),
+                                              relevant_unique_event_ids.end());
+  std::sort(types.begin(), types.end());
+  return types;
+}
+
 bool QueryCatalog::is_unique_event_id_relevant_to_query(
   Types::UniqueEventTypeId unique_event_id) const {
   return relevant_unique_event_ids.contains(unique_event_id);

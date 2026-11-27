@@ -3,6 +3,7 @@
 #include <memory>
 #include <vector>
 
+#include "core_server/internal/evaluation/evaluation_context.hpp"
 #include "core_server/internal/evaluation/physical_predicate/physical_predicate.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
@@ -23,7 +24,8 @@ bool is_minterm_tree_available();
 // Building can be expensive (it runs the SMT solver), so call it once per query.
 // `atom_ordering`/`string_equality`/`tree_layout`/`opaque_atom_merging` are
 // only meaningful for
-// MintermTree; ignored otherwise.
+// MintermTree; ignored otherwise. `context` carries the engine switches and the
+// query's event types (see evaluation/evaluation_context.hpp).
 //
 // Lives in a .cpp so that only that one translation unit ever includes the
 // optimization's heavy dependencies.
@@ -33,6 +35,7 @@ std::shared_ptr<OptimizedPredicateEvaluator> make_optimized_predicate_evaluator(
   AtomOrderingStrategy atom_ordering = AtomOrderingStrategy::AsDiscovered,
   StringEqualityStrategy string_equality = StringEqualityStrategy::Opaque,
   TreeLayoutStrategy tree_layout = TreeLayoutStrategy::PointerDirectEval,
-  OpaqueAtomMergingStrategy opaque_atom_merging = OpaqueAtomMergingStrategy::Off);
+  OpaqueAtomMergingStrategy opaque_atom_merging = OpaqueAtomMergingStrategy::Off,
+  const Evaluation::EvaluationContext& context = {});
 
 }  // namespace CORE::Internal::Optimizations

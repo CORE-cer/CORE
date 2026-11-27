@@ -17,8 +17,41 @@
 #include "shared/datatypes/event.hpp"
 
 namespace CORE::Internal::Evaluation::UnitTests {
+namespace {
+// CORE_TEST_ENGINE_SWITCHES (evaluation/evaluation_context.hpp): a comma-
+// separated list of fold, ref, weak (or empty/none), so the whole suite can be
+// rerun with any combination, for the baseline and for the minterm tree.
+EngineSwitches test_engine_switches() {
+  EngineSwitches switches;
+  // NOLINTNEXTLINE(concurrency-mt-unsafe): read once, before any thread starts
+  const char* requested = std::getenv("CORE_TEST_ENGINE_SWITCHES");
+  const std::string value = requested == nullptr ? "" : requested;
+  size_t start = 0;
+  while (start <= value.size()) {
+    const size_t comma = value.find(',', start);
+    const std::string token = value.substr(start,
+                                           comma == std::string::npos ? std::string::npos
+                                                                      : comma - start);
+    if (token == "fold") {
+      switches.fold_type_checks = true;
+    } else if (token == "ref") {
+      switches.bitset_by_reference = true;
+    } else if (token == "weak") {
+      switches.specialize_weak_attributes = true;
+    } else if (!token.empty() && token != "none") {
+      throw std::runtime_error(
+        "CORE_TEST_ENGINE_SWITCHES must list fold, ref and/or weak, got '" + value + "'");
+    }
+    if (comma == std::string::npos) break;
+    start = comma + 1;
+  }
+  return switches;
+}
+}  // namespace
+
 Interface::EngineOptions test_engine_options() {
   Interface::EngineOptions options;
+  options.switches = test_engine_switches();
   // NOLINTNEXTLINE(concurrency-mt-unsafe): read once, before any thread starts
   const char* requested = std::getenv("CORE_TEST_PREDICATE_EVALUATION");
   if (requested == nullptr) {
