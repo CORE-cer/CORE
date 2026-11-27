@@ -36,6 +36,7 @@
 #include "shared/datatypes/event.hpp"
 #include "shared/logging/setup.hpp"
 #include "tests/benchmarking/bench_common.hpp"
+#include "tests/unit_tests/core_server/internal/evaluation/evaluation_algorithm/common.hpp"
 
 namespace CORE::Internal::Evaluation::UnitTests::Replay {
 namespace {
@@ -81,7 +82,10 @@ Prepared prepare(const Case& test_case, PredicateEvaluationStrategy strategy) {
                              StringEqualityStrategy::Opaque,
                              TreeLayoutStrategy::Pointer,
                              Optimizations::OpaqueAtomMergingStrategy::Off,
-                             /*keep_predicate_copy=*/true);
+                             /*keep_predicate_copy=*/true,
+                             // CORE_TEST_ENGINE_SWITCHES reaches the replay
+                             // checks too (engine switches, items 18/35/8).
+                             test_engine_options().switches);
   for (auto& event :
        Bench::read_events_generic(base + "/" + test_case.csv, stream_info, kMaxEvents)) {
     if (prepared.engine->is_relevant(event->get_event_type_id())) {

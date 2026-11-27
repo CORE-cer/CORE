@@ -54,6 +54,10 @@ struct PredicateEvaluator {
   // never modified, so copies share it.
   std::shared_ptr<const std::vector<std::optional<TypePlan>>> type_plans;
 
+  // The buffer evaluate() fills (backlog item 35). One per copy, i.e. one per
+  // Evaluator; each query runs on one thread, so nothing else touches it.
+  Bitset scratch;
+
   PredicateEvaluator(
     std::vector<std::unique_ptr<CEA::PhysicalPredicate>>&& unique_predicates,
     Optimizations::PredicateEvaluationStrategy strategy =
@@ -116,6 +120,41 @@ struct PredicateEvaluator {
       }
     }
     return out_event;
+  }
+
+  // The same answer, by reference: what the engine calls on every event.
+  // With EngineSwitches::bitset_by_reference (backlog item 35) the answer is
+  // either a bitset the optimized evaluator owns (a minterm-tree leaf) or
+  // `scratch`, filled in place and reused from event to event: no allocation
+  // per event. Switched off, it reproduces exactly what the engine did before:
+  // a new Bitset per event (moved into scratch, which frees the previous one).
+  // The reference is valid until the next call on this PredicateEvaluator.
+  const Bitset& evaluate(Types::EventWrapper& event) {
+    if (!switches.bitset_by_reference) {
+      scratch = (*this)(event);
+      return scratch;
+    }
+    ZoneScopedN("PredicateEvaluator::operator()");
+    if (optimized_evaluator) {
+      return optimized_evaluator->evaluate(event, scratch);
+    }
+    if (const TypePlan* plan = plan_for(event.get_unique_event_type_id());
+        plan != nullptr) {
+      scratch = plan->base;  // same size after the first event: no allocation
+      for (const auto& [index, predicate] : plan->run) {
+        if (predicate->eval(event)) scratch.set(index);
+      }
+      return scratch;
+    }
+    if (scratch.size() == predicates.size()) {
+      scratch.reset();
+    } else {
+      scratch = Bitset(predicates.size());
+    }
+    for (size_t i = 0; i < predicates.size(); i++) {
+      if ((*predicates[i])(event)) scratch.set(i);
+    }
+    return scratch;
   }
 
   const TypePlan* plan_for(Types::UniqueEventTypeId event_type) const {

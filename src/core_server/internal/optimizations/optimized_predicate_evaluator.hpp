@@ -26,6 +26,18 @@ class OptimizedPredicateEvaluator {
 
   virtual Bitset operator()(Types::EventWrapper& event) = 0;
 
+  // The same answer, by reference (EngineSwitches::bitset_by_reference,
+  // backlog item 35): either a bitset this evaluator owns and never changes
+  // (e.g. a minterm-tree leaf that is the complete answer), or `scratch` after
+  // filling it. `scratch` belongs to the caller (one per PredicateEvaluator
+  // copy, so this instance keeps no per-event state) and is reused from event
+  // to event. The reference is valid until the next call with the same
+  // scratch. The default fills scratch from operator().
+  virtual const Bitset& evaluate(Types::EventWrapper& event, Bitset& scratch) {
+    scratch = (*this)(event);
+    return scratch;
+  }
+
   // ---- Benchmark/debug hooks, never used by the engine --------------------
   // An evaluator that walks a tree may implement them so core_bench can time
   // the walk on its own (--method walk / walk_eval); see
