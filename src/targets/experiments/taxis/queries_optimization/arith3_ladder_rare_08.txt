@@ -1,0 +1,15 @@
+SELECT * FROM S
+WHERE (TRIP as Z1; TRIP as Z2; TRIP as Z3; TRIP as Z4; TRIP as Z5; TRIP as Z6; TRIP as Z7; TRIP as Z8; TRIP as G1)
+FILTER
+    Z1[pickup_datetime + long_time_in_secs > dropoff_datetime + 2000] AND
+    Z2[pickup_datetime + long_time_in_secs > dropoff_datetime + 3000] AND
+    Z3[pickup_datetime + long_time_in_secs > dropoff_datetime + 4000] AND
+    Z4[pickup_datetime + long_time_in_secs > dropoff_datetime + 5000] AND
+    Z5[pickup_datetime + long_time_in_secs > dropoff_datetime + 6000] AND
+    Z6[pickup_datetime + long_time_in_secs > dropoff_datetime + 8000] AND
+    Z7[pickup_datetime + long_time_in_secs > dropoff_datetime + 10000] AND
+    Z8[pickup_datetime + long_time_in_secs > dropoff_datetime + 15000] AND
+    G1[total_amount < 0]
+WITHIN 1000 EVENTS
+CONSUME BY ANY
+LIMIT 1000

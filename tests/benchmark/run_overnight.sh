@@ -26,6 +26,25 @@
 #       core_bench methods each, then decompose.py with its checks. Not in the
 #       default stage list: run it with --stages S5. --compare points at an
 #       earlier run's directory (its S1/S2/S4) for decompose.py's cross-checks.
+#   S6  item 33 + every switch (replay decomposition, like S5). S6a: the opaque
+#       families (double arithmetic, LIKE, string equality) with baseline,
+#       minterm_tree, minterm_tree_merge and minterm_tree_interned_merge, so
+#       the merge's effect is timed against the tree without it. S6b: the real
+#       queries with baseline, minterm_tree and minterm_tree_interned_merge
+#       (everything switched on but atom ordering, which was neutral). Not in
+#       the default stage list: run it with --stages S6.
+#   S7  is the arithmetic itself worth anything? (2026-11-25) Taxis, all int64
+#       (modeled) unless noted, never true on this data. (a) one condition of
+#       rising complexity (1 attribute / 2 / 3 / 5 reads), alone (_01) and
+#       written 8 times (_rep_08): alone, no complexity should gain anything;
+#       repeated, the gain should grow with the condition's cost. (b) the
+#       double twin alone (arith3d_rep_01). (c) static decisions: a condition
+#       Z3 decides by itself (arith3_contra_01, never true; arith3_taut_01,
+#       always true, with a never-true guard). (d) related conditions that
+#       never hold (arith3_ladder_rare_*), next to the existing ladder, whose
+#       conditions mostly hold. Plus floor_01. baseline and minterm_tree,
+#       replay decomposition, 5 repeats. Not in the default stage list: run it
+#       with --stages S7.
 #
 # Every timing build must be Release (-O3 -DNDEBUG); the script refuses to start
 # otherwise. Runs under systemd-inhibit so the machine cannot suspend mid-run.
@@ -183,6 +202,9 @@ if [ "$SMOKE" = 1 ]; then
   ITEM23="smart_homes/rep_eq_24.txt smart_homes/thr_ladder_08.txt"
   SYN="smart_homes/rep_eq_0[34].txt"
   SYN_TAXIS="taxis/str_rep_eq_04.txt"
+  ITEM33="taxis/arith3d_rep_04.txt smart_homes/rep_arith_single_03.txt"
+  ARITHX="taxis/arith3_rep_01.txt taxis/arith3_contra_01.txt"
+  R_ARITH=1
   REAL="stocks/q1_*.txt taxis/q1_*.txt"
   EV=20000; FINE_EV=20000; R_CHRONO=1; R_TRACY=1; R_REAL=1; R_DEC=1; R_PROBE=1
   COOL_MAX_S=60
@@ -193,6 +215,14 @@ else
           smart_homes/rep_arith_int_single_24.txt taxis/str_eq_ladder_08.txt"
   SYN="smart_homes/*"
   SYN_TAXIS="taxis/*"
+  ITEM33="taxis/arith3d_rep_* taxis/arith3d_ladder_* taxis/rep_like_single_*
+          taxis/str_rep_eq_* taxis/floor_01.txt smart_homes/rep_arith_single_*
+          smart_homes/rep_arith_int_single_* smart_homes/floor_01.txt"
+  ARITHX="taxis/arith1_rep_0[18].txt taxis/arith2_rep_0[18].txt taxis/arith3_rep_0[18].txt
+          taxis/arith5_rep_0[18].txt taxis/arith3d_rep_01.txt taxis/arith3d_rep_08.txt
+          taxis/arith3_contra_01.txt taxis/arith3_taut_01.txt taxis/arith3_ladder_rare_*
+          taxis/arith3_ladder_0[48].txt taxis/arith3_ladder_16.txt taxis/floor_01.txt"
+  R_ARITH=5
   REAL="stocks/* smart_homes/* taxis/*"
   EV=0; FINE_EV=200000; R_CHRONO=5; R_TRACY=3; R_REAL=3; R_DEC=3; R_PROBE=3
 fi
@@ -302,6 +332,32 @@ if want S5; then
     --repeats $R_DEC --max-events $EV --out-dir "$OUT/s5_real_decomp" >> "$OUT/s5.log" 2>&1
   $PY $DECOMPOSE "$OUT/s5_real_decomp" $(cmp_args s4_real_chrono s4_real_tracy) \
     > "$OUT/s5_real_decompose.log" 2>&1
+fi
+
+if want S6; then
+  DEC="plain predicate replay replay_no_out calib"
+  DECOMPOSE=tests/benchmark/decompose.py
+  stage "S6a item 33, opaque families"
+  $PY $RUNS --mode chrono --build-dir $PLAIN --queries $ITEM33 --methods $DEC \
+    --strategies baseline minterm_tree minterm_tree_merge minterm_tree_interned_merge \
+    --repeats $R_DEC --max-events $EV --out-dir "$OUT/s6_item33_decomp" >> "$OUT/s6.log" 2>&1
+  $PY $DECOMPOSE "$OUT/s6_item33_decomp" > "$OUT/s6_item33_decompose.log" 2>&1
+  stage "S6b real queries, every switch"
+  $PY $RUNS --mode chrono --build-dir $PLAIN --query-dir queries --queries $REAL \
+    --exclude $REAL_EXCLUDE --strategies baseline minterm_tree minterm_tree_interned_merge \
+    --methods $DEC --repeats $R_DEC --max-events $EV --out-dir "$OUT/s6_real_decomp" \
+    >> "$OUT/s6.log" 2>&1
+  $PY $DECOMPOSE "$OUT/s6_real_decomp" > "$OUT/s6_real_decompose.log" 2>&1
+fi
+
+if want S7; then
+  DEC="plain predicate replay replay_no_out calib"
+  DECOMPOSE=tests/benchmark/decompose.py
+  stage "S7 arithmetic complexity isolation"
+  $PY $RUNS --mode chrono --build-dir $PLAIN --queries $ARITHX --methods $DEC \
+    --strategies baseline minterm_tree --repeats $R_ARITH --max-events $EV \
+    --out-dir "$OUT/s7_arith_decomp" >> "$OUT/s7.log" 2>&1
+  $PY $DECOMPOSE "$OUT/s7_arith_decomp" > "$OUT/s7_arith_decompose.log" 2>&1
 fi
 
 probe end
