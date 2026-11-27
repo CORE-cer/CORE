@@ -273,7 +273,8 @@ class BenchEvaluator {
     uint64_t checksum = kChecksumSeed;
     for (const auto& event : events) {
       Types::EventWrapper wrapper(event);
-      checksum = fold_checksum(predicates(wrapper), checksum);
+      // evaluate(): the path the engine takes, so P includes item 35's switch.
+      checksum = fold_checksum(predicates.evaluate(wrapper), checksum);
     }
     return checksum;
   }

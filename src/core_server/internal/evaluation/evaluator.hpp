@@ -181,13 +181,14 @@ class Evaluator {
       should_reset.store(false);
     }
 
-    // Normal path: evaluate here (moved into `evaluated`, no copy). Replay path:
-    // use the recorded bitset; `evaluated` stays empty and costs nothing.
-    Bitset evaluated;
-    if (recorded == nullptr) {
-      evaluated = tuple_evaluator(event);
-    }
-    const Bitset& predicates_satisfied = recorded != nullptr ? *recorded : evaluated;
+    // Normal path: evaluate here. The reference points into the predicate
+    // evaluator (its reused buffer, or with EngineSwitches::bitset_by_reference
+    // a minterm-tree leaf), valid until the next event; nothing below keeps it
+    // (State::add_transition copies the key it stores). Replay path: use the
+    // recorded bitset. Both branches are lvalues, so no temporary is made.
+    const Bitset& predicates_satisfied = recorded != nullptr
+                                           ? *recorded
+                                           : tuple_evaluator.evaluate(event);
     UnionList ul;
     {
       ZoneScopedN("Evaluator::init_iteration");

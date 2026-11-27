@@ -145,7 +145,16 @@ class ParityChecker {
     INFO("improved baseline bitset: " << improved_actual.to_string());
     REQUIRE(actual == expected);
     REQUIRE(improved_actual == expected);
+    // With the bitset by reference (item 35), also the path the engine takes,
+    // with one scratch buffer reused across every event this checker sees.
+    if (improved.switches.bitset_by_reference) {
+      REQUIRE(improved.evaluate(event) == expected);
+      REQUIRE(minterm.evaluate(event, minterm_scratch_) == expected);
+    }
   }
+
+ private:
+  Bitset minterm_scratch_;
 };
 
 // Same as ParityChecker but for a query written in CEQL. The CompiledFilter it

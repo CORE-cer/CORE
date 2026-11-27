@@ -186,6 +186,64 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     return result;
   }
 
+  // By reference (EngineSwitches::bitset_by_reference, backlog item 35; only
+  // called when it is on). With the type checks folded (item 18) and no other
+  // predicate evaluated per event, the leaf reached IS the complete answer and
+  // is returned as it is: no allocation, no copy, no OR. Otherwise the answer
+  // is assembled in the caller's `scratch`, whose buffer is reused (a copy or a
+  // reset of a same-size bitset allocates nothing).
+  const Bitset& evaluate(Types::EventWrapper& event, Bitset& scratch) override {
+    ZoneScopedN("MintermTree::eval");
+    const Types::UniqueEventTypeId event_type = event.get_unique_event_type_id();
+    const bool direct = direct_event_types_.contains(event_type);
+
+    if (const Bitset* base = folded_base_for(event_type); base != nullptr) {
+      const Bitset* leaf = walk_to_leaf(event, event_type);
+      if (runtime_catch_all_.empty() && !direct) {
+        // A leaf already holds this type's folded checks; a type without a
+        // tree is answered by its base alone.
+        return leaf != nullptr ? *leaf : *base;
+      }
+      scratch = leaf != nullptr ? *leaf : *base;
+      {
+        CORE_ZONE_FINE("MintermTree::catch_all");
+        for (const auto& [index, predicate] : runtime_catch_all_) {
+          if ((*predicate)(event)) scratch.set(index);
+        }
+      }
+      if (leaf == nullptr && direct) evaluate_directly(event, scratch);
+      return scratch;
+    }
+
+    // Not folded: what operator() computes, in the reused buffer.
+    if (scratch.size() == predicates_.size()) {
+      scratch.reset();
+    } else {
+      scratch = Bitset(predicates_.size());
+    }
+    {
+      CORE_ZONE_FINE("MintermTree::catch_all");
+      for (const auto& [index, predicate] : catch_all_) {
+        if ((*predicate)(event)) scratch.set(index);
+      }
+    }
+    if (const Bitset* leaf = walk_to_leaf(event, event_type); leaf != nullptr) {
+      scratch |= *leaf;
+    } else if (direct) {
+      evaluate_directly(event, scratch);
+    }
+    return scratch;
+  }
+
+  // The SAFETY NET path for a type without a tree: evaluates the optimizable
+  // predicates as the baseline does.
+  void evaluate_directly(Types::EventWrapper& event, Bitset& result) const {
+    CORE_ZONE_FINE("MintermTree::direct_fallback");
+    for (size_t index : optimizable_indices_) {
+      if ((*predicates_[index])(event)) result.set(index);
+    }
+  }
+
   // Walks `event_type`'s tree for `event` with the selected layout and returns
   // the bitset of the leaf reached, or nullptr if the type has no tree. The
   // leaf bitsets are never modified after build(), so the pointer stays valid
