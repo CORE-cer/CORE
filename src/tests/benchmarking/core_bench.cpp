@@ -55,6 +55,7 @@
 #include <vector>
 
 #include "bench_common.hpp"
+#include "core_server/internal/evaluation/evaluation_context.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
 #include "core_server/internal/optimizations/optimized_predicate_evaluator.hpp"
@@ -69,6 +70,7 @@
 
 namespace {
 
+using CORE::Internal::Evaluation::EngineSwitches;
 using CORE::Internal::Optimizations::AtomOrderingStrategy;
 using CORE::Internal::Optimizations::OpaqueAtomMergingStrategy;
 using CORE::Internal::Optimizations::PredicateEvaluationStrategy;
@@ -90,6 +92,7 @@ struct StrategyConfig {
   StringEqualityStrategy string_equality;
   TreeLayoutStrategy tree_layout = TreeLayoutStrategy::PointerDirectEval;
   OpaqueAtomMergingStrategy opaque_atom_merging = OpaqueAtomMergingStrategy::Off;
+  EngineSwitches switches;
 };
 
 // Strategy names, as used by tests/benchmark/tracy_runs.py --strategies.
@@ -104,7 +107,41 @@ struct StrategyConfig {
 // Before the layout suffix, a minterm_tree* name can also end in `_merge`
 // (backlog item 33): structurally identical opaque atoms share one boolean,
 // e.g. minterm_tree_merge or minterm_tree_interned_merge_array.
+//
+// After all of that, ANY name, baseline included, can carry engine switches
+// (evaluation/evaluation_context.hpp) as `+` tokens in any order: `+fold`
+// (item 18), `+ref` (item 35), `+weak` (item 8), e.g. baseline+fold+ref+weak or
+// minterm_tree_interned_merge+ref. They apply to both strategies, so the tree
+// can be compared with today's baseline and with a baseline that has the same
+// fixes.
+StrategyConfig strategy_without_switches(const std::string& full_name);
+
 StrategyConfig strategy_from_name(const std::string& full_name) {
+  const size_t plus = full_name.find('+');
+  StrategyConfig config = strategy_without_switches(full_name.substr(0, plus));
+  size_t at = plus;
+  while (at != std::string::npos) {
+    const size_t next = full_name.find('+', at + 1);
+    const std::string token = full_name.substr(at + 1,
+                                               next == std::string::npos
+                                                 ? std::string::npos
+                                                 : next - at - 1);
+    if (token == "fold") {
+      config.switches.fold_type_checks = true;
+    } else if (token == "ref") {
+      config.switches.bitset_by_reference = true;
+    } else if (token == "weak") {
+      config.switches.specialize_weak_attributes = true;
+    } else {
+      throw std::runtime_error("unknown engine switch +" + token + " in --strategy "
+                               + full_name + " (known: +fold, +ref, +weak)");
+    }
+    at = next;
+  }
+  return config;
+}
+
+StrategyConfig strategy_without_switches(const std::string& full_name) {
   using PES = PredicateEvaluationStrategy;
   using AOS = AtomOrderingStrategy;
   using SES = StringEqualityStrategy;
@@ -200,7 +237,10 @@ int run(int argc, char** argv) {
       "minterm_tree_interned_ordered; any minterm_tree* name may end in _merge (merge "
       "identical opaque atoms) and then in a tree-layout suffix: _checked (the original "
       "walk through operator()), _array or _array_implicit; without one, the default "
-      "pointer walk with direct eval() (_direct names it too)");
+      "pointer walk with direct eval() (_direct names it too). Any name, baseline "
+      "included, may then carry engine switches: +fold (type checks folded, item 18), "
+      "+ref (bitset by reference, item 35), +weak (weak attributes specialized, item "
+      "8), e.g. baseline+fold+ref+weak");
   program.add_argument("--method")
     .default_value(std::string{"plain"})
     .help(
@@ -274,7 +314,8 @@ int run(int argc, char** argv) {
                        config.string_equality,
                        config.tree_layout,
                        config.opaque_atom_merging,
-                       /*keep_predicate_copy=*/false);
+                       /*keep_predicate_copy=*/false,
+                       config.switches);
     } catch (const Bench::UnsupportedQuery& error) {
       std::cerr << "core_bench: " << error.what() << std::endl;
       code = 3;
@@ -307,7 +348,8 @@ int run(int argc, char** argv) {
                      config.string_equality,
                      config.tree_layout,
                      config.opaque_atom_merging,
-                     /*keep_predicate_copy=*/method != "plain");
+                     /*keep_predicate_copy=*/method != "plain",
+                     config.switches);
   } catch (const Bench::UnsupportedQuery& error) {
     json << ",\"status\":\"unsupported\",\"reason\":\"" << json_escape(error.what())
          << "\",\"profile_level\":\"" << profile_level() << "\"}";

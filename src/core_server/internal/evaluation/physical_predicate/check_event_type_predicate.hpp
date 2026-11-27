@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+#include <stdexcept>
 #include <string>
 
 #include "cassert"
@@ -31,6 +33,19 @@ class CheckEventNamePredicate : public PhysicalPredicate {
         unique_event_id);
 
     return tuple_event_name_type_id == event_name_type_id;
+  }
+
+  // Depends only on the event's type (backlog item 18). The same lookup as
+  // eval(); a type the query catalog does not know makes eval() throw, so it
+  // gets no value here and stays evaluated per event.
+  std::optional<bool>
+  value_for_event_type(Types::UniqueEventTypeId event_type) const override {
+    try {
+      return query_catalog.event_name_id_from_unique_event_id(event_type)
+             == event_name_type_id;
+    } catch (const std::runtime_error&) {
+      return std::nullopt;
+    }
   }
 
   std::string to_string() const override {

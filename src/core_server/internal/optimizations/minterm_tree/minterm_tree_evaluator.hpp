@@ -12,11 +12,13 @@
 #include <ostream>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
+#include "core_server/internal/evaluation/evaluation_context.hpp"
 #include "core_server/internal/evaluation/physical_predicate/or_predicate.hpp"
 #include "core_server/internal/evaluation/physical_predicate/physical_predicate.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
@@ -127,8 +129,10 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     AtomOrderingStrategy atom_ordering = AtomOrderingStrategy::AsDiscovered,
     StringEqualityStrategy string_equality = StringEqualityStrategy::Opaque,
     TreeLayoutStrategy tree_layout = TreeLayoutStrategy::PointerDirectEval,
-    OpaqueAtomMergingStrategy opaque_atom_merging = OpaqueAtomMergingStrategy::Off)
+    OpaqueAtomMergingStrategy opaque_atom_merging = OpaqueAtomMergingStrategy::Off,
+    const Evaluation::EvaluationContext& context = {})
       : predicates_(predicates),
+        context_(context),
         max_leaves_per_tree_(max_leaves_per_tree),
         atom_ordering_(atom_ordering),
         string_equality_(string_equality),
@@ -144,55 +148,31 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
 
   Bitset operator()(Types::EventWrapper& event) override {
     ZoneScopedN("MintermTree::eval");
+    Types::UniqueEventTypeId event_type = event.get_unique_event_type_id();
     Bitset result(predicates_.size());
 
-    // Predicates that admit any event type are always evaluated directly.
+    // Predicates that admit any event type are evaluated directly, except the
+    // type-only ones when they are folded (EngineSwitches::fold_type_checks,
+    // backlog item 18): then this type's base already holds their values, and
+    // so does every leaf of its tree.
     {
       CORE_ZONE_FINE("MintermTree::catch_all");
-      for (const auto& [index, predicate] : catch_all_) {
-        if ((*predicate)(event)) result.set(index);
+      if (const Bitset* base = folded_base_for(event_type); base != nullptr) {
+        result = *base;  // same size: copy-assign reuses the buffer
+        for (const auto& [index, predicate] : runtime_catch_all_) {
+          if ((*predicate)(event)) result.set(index);
+        }
+      } else {
+        for (const auto& [index, predicate] : catch_all_) {
+          if ((*predicate)(event)) result.set(index);
+        }
       }
     }
 
-    Types::UniqueEventTypeId event_type = event.get_unique_event_type_id();
-
-    // The layout is fixed for the evaluator's life, so this branch always goes
-    // the same way and costs (next to) nothing; every layout pays it equally.
-    if (tree_layout_ == TreeLayoutStrategy::Pointer
-        || tree_layout_ == TreeLayoutStrategy::PointerDirectEval) {
-      auto tree = trees_.find(event_type);
-      if (tree != trees_.end()) {
-        CORE_ZONE_FINE("MintermTree::tree_walk");
-        // Walk down the tree: each internal node's atom decides left or right.
-        MintermTreeNode<z3::expr>* node = tree->second.get();
-        if (tree_layout_ == TreeLayoutStrategy::Pointer) {
-          // operator() re-checks that the atom admits this event type.
-          while (!node->isLeaf()) {
-            node = (*node->split_atom)(event) ? node->left.get() : node->right.get();
-          }
-        } else {
-          // eval() skips that check: every atom in this type's tree admits the
-          // type (build_tree_for_event_type selects only those), so the check
-          // could only ever pass.
-          while (!node->isLeaf()) {
-            node = node->split_atom->eval(event) ? node->left.get() : node->right.get();
-          }
-        }
-        // The leaf already knows which predicates hold in its region.
-        result |= node->satisfied_predicates;
-        return result;
-      }
-    } else {
-      auto flat = flat_trees_.find(event_type);
-      if (flat != flat_trees_.end()) {
-        CORE_ZONE_FINE("MintermTree::tree_walk");
-        // The atom's truth value comes straight from eval() (see flat_walk).
-        result |= flat->second.leaf_bits[flat_walk</*kCountSteps=*/false>(
-          flat->second, [&event](CEA::PhysicalPredicate* atom, size_t /*index*/) {
-            return atom->eval(event);
-          })];
-        return result;
-      }
+    if (const Bitset* leaf = walk_to_leaf(event, event_type); leaf != nullptr) {
+      // The leaf already knows which predicates hold in its region.
+      result |= *leaf;
+      return result;
     }
 
     if (direct_event_types_.contains(event_type)) {
@@ -204,6 +184,45 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     }
     // Otherwise no optimizable predicate admits this event type: all bits 0.
     return result;
+  }
+
+  // Walks `event_type`'s tree for `event` with the selected layout and returns
+  // the bitset of the leaf reached, or nullptr if the type has no tree. The
+  // leaf bitsets are never modified after build(), so the pointer stays valid
+  // for the evaluator's life.
+  const Bitset*
+  walk_to_leaf(Types::EventWrapper& event, Types::UniqueEventTypeId event_type) const {
+    // The layout is fixed for the evaluator's life, so this branch always goes
+    // the same way and costs (next to) nothing; every layout pays it equally.
+    if (tree_layout_ == TreeLayoutStrategy::Pointer
+        || tree_layout_ == TreeLayoutStrategy::PointerDirectEval) {
+      MintermTreeNode<z3::expr>* node = tree_for(event_type);
+      if (node == nullptr) return nullptr;
+      CORE_ZONE_FINE("MintermTree::tree_walk");
+      // Walk down the tree: each internal node's atom decides left or right.
+      if (tree_layout_ == TreeLayoutStrategy::Pointer) {
+        // operator() re-checks that the atom admits this event type.
+        while (!node->isLeaf()) {
+          node = (*node->split_atom)(event) ? node->left.get() : node->right.get();
+        }
+      } else {
+        // eval() skips that check: every atom in this type's tree admits the
+        // type (build_tree_for_event_type selects only those), so the check
+        // could only ever pass.
+        while (!node->isLeaf()) {
+          node = node->split_atom->eval(event) ? node->left.get() : node->right.get();
+        }
+      }
+      return &node->satisfied_predicates;
+    }
+    const FlatTree* flat = flat_for(event_type);
+    if (flat == nullptr) return nullptr;
+    CORE_ZONE_FINE("MintermTree::tree_walk");
+    // The atom's truth value comes straight from eval() (see flat_walk).
+    return &flat->leaf_bits[flat_walk</*kCountSteps=*/false>(
+      *flat, [&event](CEA::PhysicalPredicate* atom, size_t /*index*/) {
+        return atom->eval(event);
+      })];
   }
 
   // Debug-only: walks the tree exactly like operator() does for this event,
@@ -226,21 +245,20 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     Types::UniqueEventTypeId event_type = event.get_unique_event_type_id();
     if (tree_layout_ == TreeLayoutStrategy::ArrayCompact
         || tree_layout_ == TreeLayoutStrategy::ArrayImplicit) {
-      auto flat = flat_trees_.find(event_type);
-      if (flat == flat_trees_.end()) return 0;
+      const FlatTree* flat = flat_for(event_type);
+      if (flat == nullptr) return 0;
       size_t steps = 0;
       flat_walk</*kCountSteps=*/true>(
-        flat->second,
+        *flat,
         [&event](CEA::PhysicalPredicate* atom, size_t /*index*/) {
           return atom->eval(event);
         },
         &steps);
       return steps;
     }
-    auto tree = trees_.find(event_type);
-    if (tree == trees_.end()) return 0;
+    MintermTreeNode<z3::expr>* node = tree_for(event_type);
+    if (node == nullptr) return 0;
     size_t steps = 0;
-    MintermTreeNode<z3::expr>* node = tree->second.get();
     while (!node->isLeaf()) {
       steps++;
       node = (*node->split_atom)(event) ? node->left.get() : node->right.get();
@@ -251,10 +269,10 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   // Number of leaves in the tree built for `event_type` (0 if none). Lets tests
   // show that correlated atoms do not blow up into every combination.
   size_t debug_leaf_count(Types::UniqueEventTypeId event_type) {
-    auto tree = trees_.find(event_type);
-    if (tree == trees_.end()) return 0;
+    MintermTreeNode<z3::expr>* tree = tree_for(event_type);
+    if (tree == nullptr) return 0;
     std::vector<MintermTreeNode<z3::expr>*> leaves;
-    tree->second->collectLeaves(leaves);
+    tree->collectLeaves(leaves);
     return leaves.size();
   }
 
@@ -277,9 +295,9 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   // except that ArrayImplicit falls back to ArrayCompact for a tree deeper
   // than kMaxImplicitTreeDepth. Meaningless for a type without a tree.
   TreeLayoutStrategy debug_layout_in_use(Types::UniqueEventTypeId event_type) const {
-    auto flat = flat_trees_.find(event_type);
-    if (flat != flat_trees_.end() && tree_layout_ == TreeLayoutStrategy::ArrayImplicit
-        && !flat->second.implicit) {
+    const FlatTree* flat = flat_for(event_type);
+    if (flat != nullptr && tree_layout_ == TreeLayoutStrategy::ArrayImplicit
+        && !flat->implicit) {
       return TreeLayoutStrategy::ArrayCompact;
     }
     return tree_layout_;
@@ -305,7 +323,7 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   std::optional<uint64_t> debug_atom_mask(Types::EventWrapper& event) override {
     auto atoms = atoms_per_type_.find(event.get_unique_event_type_id());
     if (atoms == atoms_per_type_.end() || atoms->second.size() > 63
-        || !trees_.contains(event.get_unique_event_type_id())) {
+        || tree_for(event.get_unique_event_type_id()) == nullptr) {
       return std::nullopt;
     }
     uint64_t mask = 0;
@@ -324,7 +342,7 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     size_t decisions = 0;
     if (tree_layout_ == TreeLayoutStrategy::Pointer
         || tree_layout_ == TreeLayoutStrategy::PointerDirectEval) {
-      const MintermTreeNode<z3::expr>* root = trees_.at(event_type).get();
+      const MintermTreeNode<z3::expr>* root = &checked_tree(event_type);
       for (uint64_t mask : masks) {
         decisions += pointer_walk_steps(root,
                                         [mask](const MintermTreeNode<z3::expr>* node) {
@@ -357,7 +375,7 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
                               std::vector<Types::EventWrapper>& events) override {
     size_t decisions = 0;
     if (tree_layout_ == TreeLayoutStrategy::Pointer) {
-      const MintermTreeNode<z3::expr>* root = trees_.at(event_type).get();
+      const MintermTreeNode<z3::expr>* root = &checked_tree(event_type);
       for (Types::EventWrapper& event : events) {
         decisions += pointer_walk_steps(root,
                                         [&event](const MintermTreeNode<z3::expr>* node) {
@@ -367,7 +385,7 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
       return decisions;
     }
     if (tree_layout_ == TreeLayoutStrategy::PointerDirectEval) {
-      const MintermTreeNode<z3::expr>* root = trees_.at(event_type).get();
+      const MintermTreeNode<z3::expr>* root = &checked_tree(event_type);
       for (Types::EventWrapper& event : events) {
         decisions += pointer_walk_steps(root,
                                         [&event](const MintermTreeNode<z3::expr>* node) {
@@ -376,7 +394,7 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
       }
       return decisions;
     }
-    const FlatTree& tree = flat_trees_.at(event_type);
+    const FlatTree& tree = checked_flat(event_type);
     for (Types::EventWrapper& event : events) {
       flat_walk</*kCountSteps=*/true>(
         tree,
@@ -399,7 +417,7 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
                       + " predicates (" + std::to_string(catch_all_.size())
                       + " evaluated directly), " + std::to_string(atom_count_)
                       + " atoms (" + std::to_string(translator_.opaque_atom_count())
-                      + " opaque), " + std::to_string(trees_.size()) + " trees with "
+                      + " opaque), " + std::to_string(tree_count()) + " trees with "
                       + std::to_string(total_leaves_) + " leaves in total (largest "
                       + std::to_string(max_leaves_) + ", "
                       + std::to_string(reduced_nodes_) + " reduced)";
@@ -417,6 +435,11 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     if (opaque_atom_merging_ == OpaqueAtomMergingStrategy::StructurallyIdentical) {
       out += "; opaque atom merging: on ("
              + std::to_string(translator_.merged_opaque_atom_count()) + " merged)";
+    }
+    // Same convention: only mentioned when non-default (and the counts above
+    // keep their meaning: folded predicates still count as evaluated directly).
+    if (!type_only_catch_all_.empty()) {
+      out += "; type checks folded: " + std::to_string(type_only_catch_all_.size());
     }
     // Same convention: only mentioned when non-default.
     switch (tree_layout_) {
@@ -487,24 +510,26 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     }
 
     std::set<Types::UniqueEventTypeId> event_types;
-    for (const auto& [event_type, tree] : trees_) event_types.insert(event_type);
+    for (Types::UniqueEventTypeId type = 0; type < trees_.size(); type++) {
+      if (trees_[type] != nullptr) event_types.insert(type);
+    }
     for (const auto& [event_type, reason] : direct_event_types_)
       event_types.insert(event_type);
 
     MintermTreeNode<z3::expr>::Printer printer = make_printer(options);
     for (Types::UniqueEventTypeId event_type : event_types) {
       out << "\nEvent type " << event_type;
-      auto tree = trees_.find(event_type);
-      if (tree == trees_.end()) {
+      const MintermTreeNode<z3::expr>* tree = tree_for(event_type);
+      if (tree == nullptr) {
         out << ": evaluated directly (" << direct_event_types_.at(event_type) << ")\n";
         continue;
       }
       std::vector<const MintermTreeNode<z3::expr>*> leaves;
-      tree->second->collectLeaves(leaves);
+      tree->collectLeaves(leaves);
       std::set<const CEA::PhysicalPredicate*> atoms;
-      collect_split_atoms(*tree->second, atoms);
+      collect_split_atoms(*tree, atoms);
       out << ": " << leaves.size() << " leaves, " << atoms.size() << " atoms\n";
-      tree->second->print(out, printer, "  ");
+      tree->print(out, printer, "  ");
     }
   }
 
@@ -513,6 +538,8 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   // expressions) must be destroyed before the Z3 context they belong to, and
   // the predicates outlive everything that points into them.
   std::vector<std::shared_ptr<CEA::PhysicalPredicate>> predicates_;
+  // The engine switches and the query's event types (evaluation_context.hpp).
+  Evaluation::EvaluationContext context_;
   size_t max_leaves_per_tree_;
   AtomOrderingStrategy atom_ordering_;
   StringEqualityStrategy string_equality_;
@@ -524,13 +551,26 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
 
   // Predicates evaluated directly on every event (index, predicate).
   std::vector<std::pair<size_t, CEA::PhysicalPredicate*>> catch_all_;
+  // With EngineSwitches::fold_type_checks (backlog item 18), catch_all_ split
+  // in two: the predicates whose value depends only on the event's type
+  // (PhysicalPredicate::value_for_event_type has a value for every type of the
+  // query: CheckStreamTypePredicate, CheckEventNamePredicate), whose values are
+  // folded into folded_base_ and into every leaf, and the rest, still
+  // evaluated on every event. Both empty when the switch is off.
+  std::vector<std::pair<size_t, CEA::PhysicalPredicate*>> type_only_catch_all_;
+  std::vector<std::pair<size_t, CEA::PhysicalPredicate*>> runtime_catch_all_;
+  // Indexed by event type id: the type-only predicates' values for that type
+  // (sized predicates_.size()), for every type of the query
+  // (EvaluationContext::event_types) when folding is on; empty otherwise.
+  std::vector<std::optional<Bitset>> folded_base_;
   // Why each of those is evaluated directly (index -> reason, for printing).
   std::map<size_t, std::string> catch_all_reasons_;
   // Indices of the predicates the trees are responsible for.
   std::vector<size_t> optimizable_indices_;
-  // One minterm tree per event type.
-  std::unordered_map<Types::UniqueEventTypeId, std::unique_ptr<MintermTreeNode<z3::expr>>>
-    trees_;
+  // One minterm tree per event type, indexed by its id (null = no tree). Event
+  // type ids are small and dense (their position in the catalog), so this is a
+  // direct index instead of a hash lookup on every event.
+  std::vector<std::unique_ptr<MintermTreeNode<z3::expr>>> trees_;
   // Event types without a tree, with the reason (for describe()).
   std::map<Types::UniqueEventTypeId, std::string> direct_event_types_;
 
@@ -570,7 +610,55 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     std::vector<Bitset> leaf_bits;    // both: leaf index -> satisfied predicates
   };
 
-  std::unordered_map<Types::UniqueEventTypeId, FlatTree> flat_trees_;
+  // Indexed by event type id, like trees_ (empty = no array for that type).
+  std::vector<std::optional<FlatTree>> flat_trees_;
+
+  // ---- Per-type lookups (trees_, flat_trees_, folded_base_) ----------------
+  MintermTreeNode<z3::expr>* tree_for(Types::UniqueEventTypeId event_type) const {
+    return event_type < trees_.size() ? trees_[event_type].get() : nullptr;
+  }
+
+  const FlatTree* flat_for(Types::UniqueEventTypeId event_type) const {
+    if (event_type >= flat_trees_.size() || !flat_trees_[event_type].has_value()) {
+      return nullptr;
+    }
+    return &*flat_trees_[event_type];
+  }
+
+  const Bitset* folded_base_for(Types::UniqueEventTypeId event_type) const {
+    if (event_type >= folded_base_.size() || !folded_base_[event_type].has_value()) {
+      return nullptr;
+    }
+    return &*folded_base_[event_type];
+  }
+
+  // Like the map .at() these replaced (benchmark hooks): throws if missing.
+  const MintermTreeNode<z3::expr>&
+  checked_tree(Types::UniqueEventTypeId event_type) const {
+    const MintermTreeNode<z3::expr>* tree = tree_for(event_type);
+    if (tree == nullptr) throw std::out_of_range("no minterm tree for this event type");
+    return *tree;
+  }
+
+  const FlatTree& checked_flat(Types::UniqueEventTypeId event_type) const {
+    const FlatTree* flat = flat_for(event_type);
+    if (flat == nullptr) throw std::out_of_range("no array tree for this event type");
+    return *flat;
+  }
+
+  size_t tree_count() const {
+    return static_cast<size_t>(
+      std::count_if(trees_.begin(), trees_.end(), [](const auto& tree) {
+        return tree != nullptr;
+      }));
+  }
+
+  template <typename T>
+  static void put(std::vector<T>& by_type, Types::UniqueEventTypeId event_type, T value) {
+    if (event_type >= by_type.size()) by_type.resize(event_type + 1);
+    by_type[event_type] = std::move(value);
+  }
+
   // Walk benchmark only: per event type, its tree's atoms in refine order;
   // atom k is bit k of debug_atom_mask's mask and every node's atom_id.
   std::unordered_map<Types::UniqueEventTypeId, std::vector<CEA::PhysicalPredicate*>>
@@ -747,6 +835,8 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
       }
     }
 
+    fold_type_only_predicates();
+
     std::vector<CEA::PhysicalPredicate*> atoms = GetAllAtomicPhysicalPredicates(
       optimizable_roots);
     atom_count_ = atoms.size();
@@ -883,10 +973,39 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     return true;
   }
 
+  // EngineSwitches::fold_type_checks (backlog item 18). Splits catch_all_ into
+  // the predicates whose value depends only on the event's type, for EVERY
+  // type the query can receive (value_for_event_type has a value for each of
+  // context_.event_types), and the rest; then computes each type's base: the
+  // type-only predicates' values for that type. Their bits are later ORed
+  // into every leaf of that type's tree, and the per-event loop skips them.
+  // A type outside context_.event_types gets no base and is evaluated as
+  // before. No-op when the switch is off or no event types were given.
+  void fold_type_only_predicates() {
+    if (!context_.switches.fold_type_checks || context_.event_types.empty()) return;
+    for (const auto& [index, predicate] : catch_all_) {
+      bool type_only = true;
+      for (Types::UniqueEventTypeId type : context_.event_types) {
+        if (!predicate->value_for_event_type(type).has_value()) {
+          type_only = false;
+          break;
+        }
+      }
+      (type_only ? type_only_catch_all_ : runtime_catch_all_).emplace_back(index, predicate);
+    }
+    for (Types::UniqueEventTypeId type : context_.event_types) {
+      Bitset base(predicates_.size());
+      for (const auto& [index, predicate] : type_only_catch_all_) {
+        if (predicate->value_for_event_type(type).value_or(false)) base.set(index);
+      }
+      put(folded_base_, type, std::optional<Bitset>(std::move(base)));
+    }
+  }
+
   void
   use_direct_evaluation(Types::UniqueEventTypeId event_type, const std::string& reason) {
-    trees_.erase(event_type);
-    flat_trees_.erase(event_type);
+    if (event_type < trees_.size()) trees_[event_type].reset();
+    if (event_type < flat_trees_.size()) flat_trees_[event_type].reset();
     tagged_flat_trees_.erase(event_type);
     direct_event_types_[event_type] = reason;
   }
@@ -995,6 +1114,11 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
             bits.set(index);
           }
         }
+        // Item 18: the type-only predicates' values for this type, the same
+        // in every leaf (so reduce() below is unaffected).
+        if (const Bitset* base = folded_base_for(event_type); base != nullptr) {
+          bits |= *base;
+        }
         leaf->satisfied_predicates = std::move(bits);
       }
     }
@@ -1034,20 +1158,22 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     // Step 6 (array layouts only): copy the finished tree into the array the
     // walk will use. Done last, so the copy is of the tree exactly as reduced.
     if (tree_layout_ == TreeLayoutStrategy::ArrayCompact) {
-      flat_trees_.emplace(event_type, flatten_compact(*tree));
+      put(flat_trees_, event_type, std::optional<FlatTree>(flatten_compact(*tree)));
     } else if (tree_layout_ == TreeLayoutStrategy::ArrayImplicit) {
       size_t depth = tree_depth(*tree);
       if (depth <= kMaxImplicitTreeDepth) {
-        flat_trees_.emplace(event_type, flatten_implicit(*tree, depth));
+        put(flat_trees_,
+            event_type,
+            std::optional<FlatTree>(flatten_implicit(*tree, depth)));
       } else {
         implicit_fallbacks_[event_type] = depth;
-        flat_trees_.emplace(event_type, flatten_compact(*tree));
+        put(flat_trees_, event_type, std::optional<FlatTree>(flatten_compact(*tree)));
       }
     }
-    if (auto flat = flat_trees_.find(event_type); flat != flat_trees_.end()) {
-      tagged_flat_trees_.emplace(event_type, tag_atoms(flat->second, selected_atoms));
+    if (const FlatTree* flat = flat_for(event_type); flat != nullptr) {
+      tagged_flat_trees_.emplace(event_type, tag_atoms(*flat, selected_atoms));
     }
-    trees_.emplace(event_type, std::move(tree));
+    put(trees_, event_type, std::move(tree));
   }
 };
 

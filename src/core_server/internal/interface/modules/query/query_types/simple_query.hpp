@@ -68,7 +68,10 @@ class SimpleQuery : public GenericQuery {
                               options.atom_ordering,
                               options.string_equality,
                               options.tree_layout,
-                              options.opaque_atom_merging);
+                              options.opaque_atom_merging,
+                              Internal::Evaluation::EvaluationContext{
+                                options.switches,
+                                this->query_catalog.relevant_event_types()});
     }
 
     std::optional<Internal::CEA::CEA> nondet_cea;

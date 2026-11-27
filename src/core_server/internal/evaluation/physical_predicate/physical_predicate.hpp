@@ -111,5 +111,19 @@ class PhysicalPredicate {
   // (the default) means "never merge this predicate with another": a class
   // opts in by overriding this, and leaving it out is always safe.
   virtual std::optional<std::string> structural_key() const { return std::nullopt; }
+
+  // The value this predicate has for EVERY event of `event_type`, when it
+  // depends only on the event's type and on nothing else (no attribute); nullopt
+  // otherwise, which is the default and always safe. When it has a value, it
+  // must be exactly what operator() returns for any event of that type.
+  //
+  // Used by EngineSwitches::fold_type_checks (backlog item 18): such a
+  // predicate is evaluated once per event type when the query is built instead
+  // of on every event. Overridden by CheckStreamTypePredicate and
+  // CheckEventNamePredicate.
+  virtual std::optional<bool>
+  value_for_event_type(Types::UniqueEventTypeId /*event_type*/) const {
+    return std::nullopt;
+  }
 };
 }  // namespace CORE::Internal::CEA

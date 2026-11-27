@@ -18,6 +18,7 @@
 #include <utility>
 #include <vector>
 
+#include "core_server/internal/evaluation/evaluation_context.hpp"
 #include "core_server/internal/evaluation/physical_predicate/compare_with_constant.hpp"
 #include "core_server/internal/evaluation/physical_predicate/comparison_type.hpp"
 #include "core_server/internal/evaluation/physical_predicate/physical_predicate.hpp"
@@ -25,6 +26,7 @@
 #include "core_server/internal/optimizations/minterm_tree/minterm_tree_evaluator.hpp"
 #include "core_server/internal/optimizations/minterm_tree/tree_printing.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
+#include "core_server/internal/optimizations/predicate_evaluation_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
 #include "shared/datatypes/event.hpp"
 #include "shared/datatypes/eventWrapper.hpp"
@@ -92,10 +94,15 @@ inline std::unique_ptr<CEA::PhysicalPredicate> less_than(int64_t threshold) {
 // ---------------------------------------------------------------------------
 
 // Holds a baseline PredicateEvaluator and a MintermTreeEvaluator built from
-// the same predicate objects.
+// the same predicate objects. `baseline` is always the ORIGINAL evaluation
+// (no engine switch): it is the ground truth. With a non-default `context`
+// (engine switches, the query's event types), `improved` is the baseline built
+// with that context and `minterm` gets it too, and check() requires both to
+// agree with the original.
 class ParityChecker {
  public:
   Evaluation::PredicateEvaluator baseline;
+  Evaluation::PredicateEvaluator improved;
   MintermTreeEvaluator minterm;
 
   explicit ParityChecker(
@@ -104,14 +111,23 @@ class ParityChecker {
     AtomOrderingStrategy atom_ordering = AtomOrderingStrategy::AsDiscovered,
     StringEqualityStrategy string_equality = StringEqualityStrategy::Opaque,
     TreeLayoutStrategy tree_layout = TreeLayoutStrategy::PointerDirectEval,
-    OpaqueAtomMergingStrategy opaque_atom_merging = OpaqueAtomMergingStrategy::Off)
+    OpaqueAtomMergingStrategy opaque_atom_merging = OpaqueAtomMergingStrategy::Off,
+    const Evaluation::EvaluationContext& context = {})
       : baseline(std::move(predicates)),
+        improved(baseline.predicates,
+                 PredicateEvaluationStrategy::Default,
+                 AtomOrderingStrategy::AsDiscovered,
+                 StringEqualityStrategy::Opaque,
+                 TreeLayoutStrategy::PointerDirectEval,
+                 OpaqueAtomMergingStrategy::Off,
+                 context),
         minterm(baseline.predicates,
                 max_leaves_per_tree,
                 atom_ordering,
                 string_equality,
                 tree_layout,
-                opaque_atom_merging) {
+                opaque_atom_merging,
+                context) {
     // Debugging aid: CORE_PRINT_MINTERM_TREES=1 shows the trees every test builds.
     if (print_trees_requested()) {
       std::cout << "\n" << minterm.trees_to_string() << std::endl;
@@ -122,10 +138,13 @@ class ParityChecker {
   void check(Types::EventWrapper& event, const std::string& label = "") {
     Bitset expected = baseline(event);
     Bitset actual = minterm(event);
+    Bitset improved_actual = improved(event);
     INFO("event: " << label);
-    INFO("baseline bitset:     " << expected.to_string());
-    INFO("minterm tree bitset: " << actual.to_string());
+    INFO("baseline bitset:          " << expected.to_string());
+    INFO("minterm tree bitset:      " << actual.to_string());
+    INFO("improved baseline bitset: " << improved_actual.to_string());
     REQUIRE(actual == expected);
+    REQUIRE(improved_actual == expected);
   }
 };
 
@@ -143,14 +162,19 @@ class CeqlParityChecker {
     const std::string& filter_clause,
     const CompiledFilter::CatalogSetup& setup = process_catalog,
     StringEqualityStrategy string_equality = StringEqualityStrategy::Opaque,
-    OpaqueAtomMergingStrategy opaque_atom_merging = OpaqueAtomMergingStrategy::Off)
+    OpaqueAtomMergingStrategy opaque_atom_merging = OpaqueAtomMergingStrategy::Off,
+    TreeLayoutStrategy tree_layout = TreeLayoutStrategy::Pointer,
+    Evaluation::EngineSwitches switches = {})
       : compiled_(filter_clause, setup),
         checker(std::move(compiled_.predicates),
                 MintermTreeEvaluator::kMaxLeavesPerTree,
                 AtomOrderingStrategy::AsDiscovered,
                 string_equality,
-                TreeLayoutStrategy::Pointer,
-                opaque_atom_merging) {}
+                tree_layout,
+                opaque_atom_merging,
+                Evaluation::EvaluationContext{switches,
+                                              compiled_.query_catalog()
+                                                .relevant_event_types()}) {}
 
   CeqlParityChecker(const CeqlParityChecker&) = delete;
   CeqlParityChecker& operator=(const CeqlParityChecker&) = delete;

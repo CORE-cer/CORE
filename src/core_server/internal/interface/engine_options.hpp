@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core_server/internal/evaluation/evaluation_context.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
 #include "core_server/internal/optimizations/predicate_evaluation_strategy.hpp"
@@ -39,6 +40,11 @@ struct EngineOptions {
   // predicate_evaluation == MintermTree; inert otherwise.
   Optimizations::OpaqueAtomMergingStrategy
     opaque_atom_merging = Optimizations::OpaqueAtomMergingStrategy::Off;
+
+  // Engine-level fixes of per-event predicate-evaluation costs (backlog items
+  // 18, 35, 8), each off by default. Unlike the fields above they apply to
+  // BOTH the baseline and the minterm tree; see evaluation_context.hpp.
+  Evaluation::EngineSwitches switches;
 };
 
 }  // namespace CORE::Internal::Interface

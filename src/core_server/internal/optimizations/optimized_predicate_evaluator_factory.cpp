@@ -41,7 +41,8 @@ std::shared_ptr<OptimizedPredicateEvaluator> make_optimized_predicate_evaluator(
   AtomOrderingStrategy atom_ordering,
   StringEqualityStrategy string_equality,
   TreeLayoutStrategy tree_layout,
-  OpaqueAtomMergingStrategy opaque_atom_merging) {
+  OpaqueAtomMergingStrategy opaque_atom_merging,
+  const Evaluation::EvaluationContext& context) {
   switch (strategy) {
     case PredicateEvaluationStrategy::Default:
       return nullptr;
@@ -54,7 +55,8 @@ std::shared_ptr<OptimizedPredicateEvaluator> make_optimized_predicate_evaluator(
         atom_ordering,
         string_equality,
         tree_layout,
-        opaque_atom_merging);
+        opaque_atom_merging,
+        context);
 
       // Make the run self-documenting so a benchmark can confirm the
       // optimization was really active. (There is no logger when no server

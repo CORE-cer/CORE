@@ -117,7 +117,8 @@ class BenchEvaluator {
                  Optimizations::StringEqualityStrategy string_equality,
                  Optimizations::TreeLayoutStrategy tree_layout,
                  Optimizations::OpaqueAtomMergingStrategy opaque_atom_merging,
-                 bool keep_predicate_copy) {
+                 bool keep_predicate_copy,
+                 const Evaluation::EngineSwitches& switches = {}) {
     ZoneScopedN("Bench::add_query");
     std::optional<CEQL::Query> parsed_query;
     {
@@ -144,12 +145,14 @@ class BenchEvaluator {
     {
       // For minterm_tree this contains the whole tree build (MintermTree::* zones).
       ZoneScopedN("Compile::predicate_evaluator");
-      tuple_evaluator.emplace(std::move(predicates),
-                              strategy,
-                              atom_ordering,
-                              string_equality,
-                              tree_layout,
-                              opaque_atom_merging);
+      tuple_evaluator.emplace(
+        std::move(predicates),
+        strategy,
+        atom_ordering,
+        string_equality,
+        tree_layout,
+        opaque_atom_merging,
+        Evaluation::EvaluationContext{switches, query_catalog_->relevant_event_types()});
     }
     if (keep_predicate_copy) {
       // A cheap copy (shared_ptrs) that send_all_split evaluates on its own.
