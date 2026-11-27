@@ -126,7 +126,7 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     size_t max_leaves_per_tree = kMaxLeavesPerTree,
     AtomOrderingStrategy atom_ordering = AtomOrderingStrategy::AsDiscovered,
     StringEqualityStrategy string_equality = StringEqualityStrategy::Opaque,
-    TreeLayoutStrategy tree_layout = TreeLayoutStrategy::Pointer,
+    TreeLayoutStrategy tree_layout = TreeLayoutStrategy::PointerDirectEval,
     OpaqueAtomMergingStrategy opaque_atom_merging = OpaqueAtomMergingStrategy::Off)
       : predicates_(predicates),
         max_leaves_per_tree_(max_leaves_per_tree),
@@ -421,9 +421,9 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     // Same convention: only mentioned when non-default.
     switch (tree_layout_) {
       case TreeLayoutStrategy::Pointer:
+        out += "; tree layout: pointer, checked operator()";
         break;
       case TreeLayoutStrategy::PointerDirectEval:
-        out += "; tree layout: pointer, direct eval";
         break;
       case TreeLayoutStrategy::ArrayCompact:
         out += "; tree layout: compact array";

@@ -32,7 +32,7 @@ std::shared_ptr<OptimizedPredicateEvaluator> make_optimized_predicate_evaluator(
   const std::vector<std::shared_ptr<CEA::PhysicalPredicate>>& predicates,
   AtomOrderingStrategy atom_ordering = AtomOrderingStrategy::AsDiscovered,
   StringEqualityStrategy string_equality = StringEqualityStrategy::Opaque,
-  TreeLayoutStrategy tree_layout = TreeLayoutStrategy::Pointer,
+  TreeLayoutStrategy tree_layout = TreeLayoutStrategy::PointerDirectEval,
   OpaqueAtomMergingStrategy opaque_atom_merging = OpaqueAtomMergingStrategy::Off);
 
 }  // namespace CORE::Internal::Optimizations

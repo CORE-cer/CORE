@@ -31,7 +31,8 @@ struct EngineOptions {
   // How the minterm-tree optimization stores and walks a built tree (backlog
   // item 26's proof of concept). Only meaningful when predicate_evaluation ==
   // MintermTree; inert otherwise.
-  Optimizations::TreeLayoutStrategy tree_layout = Optimizations::TreeLayoutStrategy::Pointer;
+  Optimizations::TreeLayoutStrategy
+    tree_layout = Optimizations::TreeLayoutStrategy::PointerDirectEval;
 
   // Whether the minterm-tree optimization gives structurally identical opaque
   // atoms one shared boolean (backlog item 33). Only meaningful when

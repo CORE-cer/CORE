@@ -36,18 +36,21 @@ Interface::EngineOptions test_engine_options() {
 
   // With minterm_tree, CORE_TEST_TREE_LAYOUT picks how the trees are stored
   // and walked (backlog item 26), so the whole suite can be rerun through each
-  // layout: pointer (the default), direct, array or array_implicit.
+  // layout: direct (the default, also when unset), pointer (the original
+  // walk through operator()), array or array_implicit.
   // NOLINTNEXTLINE(concurrency-mt-unsafe): read once, before any thread starts
   const char* layout = std::getenv("CORE_TEST_TREE_LAYOUT");
   const std::string layout_value = layout == nullptr ? "" : layout;
   using TLS = Optimizations::TreeLayoutStrategy;
-  if (layout_value == "direct") {
+  if (layout_value == "pointer") {
+    options.tree_layout = TLS::Pointer;
+  } else if (layout_value == "direct") {
     options.tree_layout = TLS::PointerDirectEval;
   } else if (layout_value == "array") {
     options.tree_layout = TLS::ArrayCompact;
   } else if (layout_value == "array_implicit") {
     options.tree_layout = TLS::ArrayImplicit;
-  } else if (layout_value != "pointer" && !layout_value.empty()) {
+  } else if (!layout_value.empty()) {
     throw std::runtime_error(
       "CORE_TEST_TREE_LAYOUT must be 'pointer', 'direct', 'array' or "
       "'array_implicit', got '"

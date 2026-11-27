@@ -40,7 +40,7 @@ struct PredicateEvaluator {
     Optimizations::StringEqualityStrategy string_equality =
       Optimizations::StringEqualityStrategy::Opaque,
     Optimizations::TreeLayoutStrategy tree_layout =
-      Optimizations::TreeLayoutStrategy::Pointer,
+      Optimizations::TreeLayoutStrategy::PointerDirectEval,
     Optimizations::OpaqueAtomMergingStrategy opaque_atom_merging =
       Optimizations::OpaqueAtomMergingStrategy::Off) {
     predicates.reserve(unique_predicates.size());
