@@ -9,13 +9,18 @@ namespace CORE::Internal::Optimizations {
 // the proof of concept of backlog item 26, so the variants are chosen to
 // separate three costs of one tree decision (see
 // guides/minterm_tree/plan-item-26-array-layout.md):
-//   Pointer            the original: unique_ptr nodes, each atom called through
+//   Pointer            the original walk (the default until 2026-11-25):
+//                      unique_ptr nodes, each atom called through
 //                      PhysicalPredicate::operator(), which first checks (in a
-//                      std::set) that the atom admits the event's type.
-//   PointerDirectEval  the same nodes, but the atom is called through eval()
-//                      directly. Exact: every atom in a type's tree admits that
-//                      type by construction, so the check always passed. Its
-//                      difference to Pointer is the cost of that set lookup.
+//                      std::set) that the atom admits the event's type. Kept so
+//                      the two can still be compared.
+//   PointerDirectEval  THE DEFAULT. The same nodes, but the atom is called
+//                      through eval() directly. Exact: every atom in a type's
+//                      tree admits that type by construction
+//                      (build_tree_for_event_type skips any other), so the
+//                      check always passed. Its difference to Pointer is the
+//                      cost of that set lookup (about 1 ns per decision,
+//                      within noise, 2026-11-23).
 //   ArrayCompact       a flat array of internal nodes, each holding its atom
 //                      and the indices of its two children; the walk is
 //                      `i = node[i].child[atom(event)]`, with no branch on the

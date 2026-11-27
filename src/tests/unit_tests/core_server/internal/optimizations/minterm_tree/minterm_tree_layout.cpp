@@ -301,9 +301,11 @@ TEST_CASE("The walk benchmark hooks walk exactly the real paths",
 TEST_CASE("describe() names the layout only when it is not the default",
           "[MintermTreeEvaluator][Optimizations][Layout]") {
   LayoutParity parity(equality_chain(2));
-  REQUIRE(parity.with(TLS::Pointer).describe().find("tree layout") == std::string::npos);
+  // PointerDirectEval is the default since 2026-11-25, so it is the silent one.
+  REQUIRE(parity.with(TLS::PointerDirectEval).describe().find("tree layout")
+          == std::string::npos);
   REQUIRE(
-    parity.with(TLS::PointerDirectEval).describe().find("tree layout: pointer, direct eval")
+    parity.with(TLS::Pointer).describe().find("tree layout: pointer, checked operator()")
     != std::string::npos);
   REQUIRE(parity.with(TLS::ArrayCompact).describe().find("tree layout: compact array")
           != std::string::npos);

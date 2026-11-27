@@ -103,7 +103,7 @@ class ParityChecker {
     size_t max_leaves_per_tree = MintermTreeEvaluator::kMaxLeavesPerTree,
     AtomOrderingStrategy atom_ordering = AtomOrderingStrategy::AsDiscovered,
     StringEqualityStrategy string_equality = StringEqualityStrategy::Opaque,
-    TreeLayoutStrategy tree_layout = TreeLayoutStrategy::Pointer,
+    TreeLayoutStrategy tree_layout = TreeLayoutStrategy::PointerDirectEval,
     OpaqueAtomMergingStrategy opaque_atom_merging = OpaqueAtomMergingStrategy::Off)
       : baseline(std::move(predicates)),
         minterm(baseline.predicates,

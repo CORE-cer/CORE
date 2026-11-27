@@ -88,16 +88,18 @@ struct StrategyConfig {
   PredicateEvaluationStrategy strategy;
   AtomOrderingStrategy atom_ordering;
   StringEqualityStrategy string_equality;
-  TreeLayoutStrategy tree_layout = TreeLayoutStrategy::Pointer;
+  TreeLayoutStrategy tree_layout = TreeLayoutStrategy::PointerDirectEval;
   OpaqueAtomMergingStrategy opaque_atom_merging = OpaqueAtomMergingStrategy::Off;
 };
 
 // Strategy names, as used by tests/benchmark/tracy_runs.py --strategies.
 //
 // Any minterm_tree* name can end in a tree-layout suffix (backlog item 26):
-// `_direct` (PointerDirectEval), `_array` (ArrayCompact) or `_array_implicit`
-// (ArrayImplicit), e.g. minterm_tree_array or minterm_tree_interned_array.
-// Without a suffix the layout is today's (Pointer).
+// `_checked` (Pointer: the original walk, atoms through operator()), `_array`
+// (ArrayCompact) or `_array_implicit` (ArrayImplicit), e.g. minterm_tree_array
+// or minterm_tree_interned_array. Without a suffix the layout is the default,
+// PointerDirectEval (since 2026-11-25; before that the default was Pointer).
+// `_direct` still names PointerDirectEval, so older run manifests still parse.
 //
 // Before the layout suffix, a minterm_tree* name can also end in `_merge`
 // (backlog item 33): structurally identical opaque atoms share one boolean,
@@ -113,11 +115,12 @@ StrategyConfig strategy_from_name(const std::string& full_name) {
   // suffix is checked first, since "_array_implicit" also ends a name that
   // "_array" would not match, but "_array" must not swallow it.
   std::string name = full_name;
-  TLS layout = TLS::Pointer;
+  TLS layout = TLS::PointerDirectEval;
   const std::pair<std::string, TLS> suffixes[] = {
     {"_array_implicit", TLS::ArrayImplicit},
     {"_array", TLS::ArrayCompact},
     {"_direct", TLS::PointerDirectEval},
+    {"_checked", TLS::Pointer},
   };
   for (const auto& [suffix, value] : suffixes) {
     if (name.size() > suffix.size() && name.ends_with(suffix)) {
@@ -195,8 +198,9 @@ int run(int argc, char** argv) {
     .help(
       "baseline, minterm_tree, minterm_tree_ordered, minterm_tree_interned, "
       "minterm_tree_interned_ordered; any minterm_tree* name may end in _merge (merge "
-      "identical opaque atoms) and then in a tree-layout suffix: _direct, _array or "
-      "_array_implicit");
+      "identical opaque atoms) and then in a tree-layout suffix: _checked (the original "
+      "walk through operator()), _array or _array_implicit; without one, the default "
+      "pointer walk with direct eval() (_direct names it too)");
   program.add_argument("--method")
     .default_value(std::string{"plain"})
     .help(
