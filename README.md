@@ -4,6 +4,20 @@
 
 This is a C++ reimplementation of the CORE engine, as presented in the paper ["CORE: a Complex Event Recognition Engine"](https://www.vldb.org/pvldb/vol15/p1951-riveros.pdf) by Marco Bucchi, Alejandro Grez, Andrés Quintana, Cristian Riveros, and Stijn Vansummeren. This engine is designed for the efficient evaluation of complex event queries over large data streams in real time.
 
+## Repository Layout
+
+This repository is a monorepo:
+
+| Path | Contents |
+|------|----------|
+| `src/`, `scripts/`, `tests/`, root build files | The C++ engine and its `pycer` Python bindings |
+| `backend/` | FastAPI backend (`core-backend`) that runs queries on live streams through `pycer`. Run with `cd backend && uv run core-backend` |
+| `frontend/` | React + Vite web frontend. Build with `cd frontend && pnpm install && pnpm build` (output in `frontend/dist/`) |
+| `examples/` | Example scripts using `pycer` |
+| `docs/` | Developer documentation and papers |
+
+`backend/` and `examples/` are standalone uv projects with their own lockfiles; they currently use `pycer` from PyPI.
+
 ## Features
 
 - **Efficient Query Evaluation**: Specialized in evaluating a broad array of complex event queries, including those featuring the 'within time' operator.

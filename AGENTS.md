@@ -1,5 +1,15 @@
 C++20 complex event recognition engine. Built with CMake + Ninja, dependencies managed via vcpkg.
 
+## Repository Layout
+
+This is a monorepo. Everything at the root (`src/`, `scripts/`, `tests/`, `CMakeLists.txt`, `pyproject.toml`) is the C++ engine and its `pycer` bindings; the rest of this file is about that part.
+
+- `backend/` — FastAPI backend (Python, uv). Standalone uv project with its own lockfile, using `pycer` from PyPI. See `backend/CLAUDE.md`.
+- `frontend/` — React + Vite frontend (TypeScript, pnpm).
+- `examples/` — `pycer` example scripts (standalone uv project).
+
+CI: the engine workflows in `.github/workflows/` run on every PR (they are required checks). `backend.yml` and `frontend.yml` run only when their folder changes.
+
 ## Build Scripts
 
 All scripts are in `scripts/` and accept common flags defined in `scripts/common.sh`.

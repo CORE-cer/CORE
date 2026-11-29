@@ -10,3 +10,6 @@ build/
 **/*.egg-info
 python_streamer/*.so
 
+backend/
+frontend/
+examples/
