@@ -8,7 +8,7 @@ This is a monorepo. Everything at the root (`src/`, `scripts/`, `tests/`, `CMake
 - `frontend/` — React + Vite frontend (TypeScript, pnpm).
 - `examples/` — `pycer` example scripts (standalone uv project).
 
-CI: the engine workflows in `.github/workflows/` run on every PR (they are required checks). `backend.yml` and `frontend.yml` run only when their folder changes.
+CI: `.github/workflows/ci.yml` runs on every PR. Its `changes` job decides which areas a PR touches (engine = anything outside `backend/`, `frontend/`, `examples/`), then calls only the matching reusable workflows (`checks.yaml`, `test-checks.yaml`, `valgrind-checks.yaml`, `docker-checks.yaml`, `benchmark.yaml`, `backend.yml`, `frontend.yml`). The final `ci-ok` job is the only required status check. Jobs that should not block merging use `continue-on-error: true`; benchmarks are excluded from `ci-ok`.
 
 ## Build Scripts
 

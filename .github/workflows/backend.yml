@@ -6,11 +6,7 @@ on:
     paths:
       - "backend/**"
       - ".github/workflows/backend.yml"
-  pull_request:
-    branches: [main]
-    paths:
-      - "backend/**"
-      - ".github/workflows/backend.yml"
+  workflow_call:
 
 defaults:
   run:

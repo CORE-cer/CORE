@@ -1,0 +1,142 @@
+# Pull request CI for the monorepo.
+#
+# 1. `changes` works out which areas the PR touches (engine, backend,
+#    frontend).
+# 2. Only the matching reusable workflows run.
+# 3. `ci-ok` waits for them and fails if any failed or was cancelled. It is
+#    the only required status check on main, so PRs that skip an area are
+#    not blocked by checks that never ran.
+#
+# Jobs that should not block merging use `continue-on-error: true` inside
+# their reusable workflow, or are left out of `ci-ok`'s needs (benchmarks).
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      engine: ${{ steps.filter.outputs.engine }}
+      backend: ${{ steps.filter.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+    steps:
+      - name: Classify changed files
+        id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+        run: |
+          set -euo pipefail
+
+          set_all() {
+            { echo "engine=$1"; echo "backend=$1"; echo "frontend=$1"; } >> "$GITHUB_OUTPUT"
+          }
+
+          # The API lists at most 3000 files per PR; beyond that, run everything.
+          if [ "$CHANGED_FILES" -ge 3000 ]; then
+            echo "PR changes $CHANGED_FILES files; running everything."
+            set_all true
+            exit 0
+          fi
+
+          # Include the old path of renamed files: moving a file out of an
+          # area is a change to that area.
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files?per_page=100" \
+            --jq '.[] | .filename, (.previous_filename // empty)')
+          echo "Changed files:"
+          printf '  %s\n' "$files"
+
+          # Changing this workflow runs everything.
+          if grep -qxF '.github/workflows/ci.yml' <<< "$files"; then
+            set_all true
+            exit 0
+          fi
+
+          has() { if grep -qE "$1" <<< "$files"; then echo true; else echo false; fi; }
+          # Engine: anything outside the backend, frontend and examples folders.
+          if grep -qvE '^(backend/|frontend/|examples/|\.github/workflows/(backend|frontend)\.yml$)' <<< "$files"; then
+            engine=true
+          else
+            engine=false
+          fi
+          backend=$(has '^(backend/|\.github/workflows/backend\.yml$)')
+          frontend=$(has '^(frontend/|\.github/workflows/frontend\.yml$)')
+
+          { echo "engine=$engine"; echo "backend=$backend"; echo "frontend=$frontend"; } | tee -a "$GITHUB_OUTPUT"
+
+  engine-checks:
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
+    uses: ./.github/workflows/checks.yaml
+
+  engine-tests:
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
+    uses: ./.github/workflows/test-checks.yaml
+
+  engine-valgrind:
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
+    uses: ./.github/workflows/valgrind-checks.yaml
+
+  engine-docker:
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
+    uses: ./.github/workflows/docker-checks.yaml
+
+  engine-benchmarks:
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
+    permissions:
+      contents: read
+      pull-requests: write # posts benchmark results as PR comments
+    uses: ./.github/workflows/benchmark.yaml
+
+  backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    uses: ./.github/workflows/backend.yml
+
+  frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    uses: ./.github/workflows/frontend.yml
+
+  ci-ok:
+    # Benchmarks are informational and deliberately not listed here.
+    needs:
+      - changes
+      - engine-checks
+      - engine-tests
+      - engine-valgrind
+      - engine-docker
+      - backend
+      - frontend
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check results
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          # Skipped jobs (area not changed) are fine; anything else must succeed.
+          if echo "$RESULTS" | jq -e 'any(.[]; .result != "success" and .result != "skipped")' > /dev/null; then
+            echo "::error::A required CI job did not succeed."
+            exit 1
+          fi

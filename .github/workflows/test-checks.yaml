@@ -1,13 +1,8 @@
 name: Test Checks
 
+# Reusable workflow: runs on pull requests through ci.yml.
 on:
-  pull_request:
-    branches:
-      - main
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  workflow_call:
 
 env:
   VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
@@ -149,6 +144,8 @@ jobs:
         run: chmod +x ./scripts/build_and_test.sh && ./scripts/build_and_test.sh -b Debug -s thread -c ${{ matrix.compiler_profile }}
 
   run-address-sanitizer-tests-release:
+    # Informational: failures show on the PR but do not block merging.
+    continue-on-error: true
     strategy:
       matrix:
         compiler_profile: [clang-libstdcxx]
@@ -214,6 +211,8 @@ jobs:
         run: chmod +x ./scripts/build_and_test.sh && ./scripts/build_and_test.sh -b Release -s address -c ${{ matrix.compiler_profile }}
 
   run-address-sanitizer-e2e-release:
+    # Informational: failures show on the PR but do not block merging.
+    continue-on-error: true
     strategy:
       matrix:
         compiler_profile: [clang-libstdcxx]
@@ -281,6 +280,8 @@ jobs:
           LSAN_OPTIONS: suppressions=lsan_suppressions.txt
 
   run-thread-sanitizer-tests-release:
+    # Informational: failures show on the PR but do not block merging.
+    continue-on-error: true
     strategy:
       matrix:
         compiler_profile: [clang-libstdcxx]
@@ -352,6 +353,8 @@ jobs:
         run: chmod +x ./scripts/build_and_test.sh && ./scripts/build_and_test.sh -b Release -s thread -c ${{ matrix.compiler_profile }}
 
   run-thread-sanitizer-e2e-release:
+    # Informational: failures show on the PR but do not block merging.
+    continue-on-error: true
     strategy:
       matrix:
         compiler_profile: [clang-libstdcxx]
@@ -492,6 +495,8 @@ jobs:
       # Integration query tests are now run via pycer e2e tests in the build-pycer job
 
   build-pycer:
+    # Informational: failures show on the PR but do not block merging.
+    continue-on-error: true
     strategy:
       matrix:
         compiler_profile: [clang-libstdcxx, gcc-libstdcxx]

@@ -1,13 +1,8 @@
 name: Docker Checks
 
+# Reusable workflow: runs on pull requests through ci.yml.
 on:
-  pull_request:
-    branches:
-      - main
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  workflow_call:
 
 jobs:
   run-docker-build-check:
