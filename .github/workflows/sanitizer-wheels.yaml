@@ -4,6 +4,12 @@ on:
   push:
     branches:
       - main
+    paths-ignore:
+      - "backend/**"
+      - "frontend/**"
+      - "examples/**"
+      - ".github/workflows/backend.yml"
+      - ".github/workflows/frontend.yml"
   workflow_dispatch:
 
 env:

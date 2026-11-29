@@ -1,0 +1,5 @@
+event_type,sensor_id,value,location
+Temperature,1,22.5,LivingRoom
+Temperature,2,23.0,Kitchen
+Humidity,1,45.0
+Temperature,1,24.0,LivingRoom

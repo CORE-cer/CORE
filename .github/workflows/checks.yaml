@@ -1,13 +1,8 @@
 name: Common Checks
 
+# Reusable workflow: runs on pull requests through ci.yml.
 on:
-  pull_request:
-    branches:
-      - main
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  workflow_call:
 
 env:
   VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
