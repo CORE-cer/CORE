@@ -12,6 +12,7 @@
 #include <type_traits>
 
 #include "core_server/internal/coordination/query_catalog.hpp"
+#include "core_server/internal/evaluation/physical_predicate/accessor.hpp"
 #include "core_server/internal/evaluation/physical_predicate/compare_with_attribute.hpp"
 #include "math_expr.hpp"
 #include "shared/datatypes/aliases/event_type_id.hpp"
@@ -72,8 +73,8 @@ class NonStronglyTypedAttribute : public MathExpr<GlobalType> {
 
   template <typename LocalType>
   std::optional<GlobalType> eval(Types::EventWrapper& event, size_t pos) {
-    std::optional<std::reference_wrapper<const typename ToCoreType<LocalType>::type>>
-      val = event.get_attribute_at_index<typename ToCoreType<LocalType>::type>(pos);
+    auto val = OptionalAttributeAccessor<typename ToCoreType<LocalType>::type>::get(event,
+                                                                                    pos);
     if (!val.has_value()) {
       return std::nullopt;
     } else if constexpr (std::is_same_v<GlobalType, LocalType>) {

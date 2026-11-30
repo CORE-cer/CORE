@@ -10,6 +10,7 @@
 #include "core_server/internal/ceql/query/within.hpp"
 #include "core_server/internal/coordination/query_catalog.hpp"
 #include "core_server/internal/evaluation/det_cea/det_cea.hpp"
+#include "core_server/internal/evaluation/physical_predicate/accessor.hpp"
 #include "shared/datatypes/aliases/event_type_id.hpp"
 #include "shared/datatypes/eventWrapper.hpp"
 #include "shared/datatypes/value.hpp"
@@ -56,8 +57,10 @@ class GenericEvaluator {
                                                           time_window.attribute_name);
         }
         uint64_t attribute_index = indexes[event_type_id];
-        // TODO: this should not be null
-        time = event.get_attribute_at_index<Types::IntValue>(attribute_index)->get().val;
+        // This should not be null
+        time = CEA::OptionalAttributeAccessor<Types::IntValue>::get(event, attribute_index)
+                 ->get()
+                 .val;
         break;
       }
       default:

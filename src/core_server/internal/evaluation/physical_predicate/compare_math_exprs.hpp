@@ -8,9 +8,9 @@
 #include "cassert"
 #include "comparison_type.hpp"
 #include "core_server/internal/evaluation/physical_predicate/math_expr/math_expr.hpp"
-#include "truth_value.hpp"
 #include "physical_predicate.hpp"
 #include "shared/datatypes/eventWrapper.hpp"
+#include "truth_value.hpp"
 
 namespace CORE::Internal::CEA {
 
