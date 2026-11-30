@@ -677,17 +677,15 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   }
 
   const FlatTree* flat_for(Types::UniqueEventTypeId event_type) const {
-    if (event_type >= flat_trees_.size() || !flat_trees_[event_type].has_value()) {
-      return nullptr;
-    }
-    return &*flat_trees_[event_type];
+    if (event_type >= flat_trees_.size()) return nullptr;
+    const std::optional<FlatTree>& flat = flat_trees_[event_type];
+    return flat.has_value() ? &*flat : nullptr;
   }
 
   const Bitset* folded_base_for(Types::UniqueEventTypeId event_type) const {
-    if (event_type >= folded_base_.size() || !folded_base_[event_type].has_value()) {
-      return nullptr;
-    }
-    return &*folded_base_[event_type];
+    if (event_type >= folded_base_.size()) return nullptr;
+    const std::optional<Bitset>& base = folded_base_[event_type];
+    return base.has_value() ? &*base : nullptr;
   }
 
   // Like the map .at() these replaced (benchmark hooks): throws if missing.
