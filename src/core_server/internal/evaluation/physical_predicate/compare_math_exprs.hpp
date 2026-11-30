@@ -105,6 +105,16 @@ class CompareMathExprs : public PhysicalPredicate {
     return StructuralKey::node(*this, {left->structural_key(), right->structural_key()});
   }
 
+  // Both sides specialized (see PhysicalPredicate::specialize_for).
+  std::unique_ptr<PhysicalPredicate>
+  specialize_for(Types::UniqueEventTypeId event_type) const override {
+    return admitting_the_same(
+      std::make_unique<CompareMathExprs<Comp, ValueType>>(admissible_event_types,
+                                                          left->specialize_for(event_type),
+                                                          right->specialize_for(
+                                                            event_type)));
+  }
+
   std::string to_string() const override {
     if constexpr (Comp == ComparisonType::EQUALS)
       return left->to_string() + "==" + right->to_string();

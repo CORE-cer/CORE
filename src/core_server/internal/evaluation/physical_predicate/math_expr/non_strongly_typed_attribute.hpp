@@ -14,6 +14,7 @@
 #include "core_server/internal/coordination/query_catalog.hpp"
 #include "core_server/internal/evaluation/physical_predicate/compare_with_attribute.hpp"
 #include "core_server/internal/evaluation/physical_predicate/formula_builder.hpp"
+#include "core_server/internal/evaluation/physical_predicate/math_expr/attribute.hpp"
 #include "core_server/internal/evaluation/physical_predicate/math_expr/attribute_formula.hpp"
 #include "core_server/internal/evaluation/physical_predicate/structural_key.hpp"
 #include "math_expr.hpp"
@@ -154,6 +155,49 @@ class NonStronglyTypedAttribute : public MathExpr<GlobalType> {
                                {StructuralKey::field(name),
                                 StructuralKey::field(
                                   reinterpret_cast<std::uintptr_t>(&query_catalog))});
+  }
+
+  // This attribute for events of `event_type`: what eval() looks up on every
+  // event (the position of `name` in that type and the type stored there) is
+  // looked up once, here, and the result is an Attribute that reads it directly
+  // and converts it exactly as eval<LocalType> does (backlog item 8, see
+  // MathExpr::specialize_for).
+  //
+  // Stays a plain copy, which does exactly what the original does, when there
+  // is nothing to resolve or no conversion to mirror: the catalog does not know
+  // the type or the type has no such attribute (eval() would throw, and the
+  // predicate does not admit such events), a primary time, or a stored string
+  // in an expression of another type. Nothing here throws.
+  std::unique_ptr<MathExpr<GlobalType>>
+  specialize_for(Types::UniqueEventTypeId event_type) const override {
+    const Types::EventInfo* event_info = nullptr;
+    try {
+      event_info = &query_catalog.get_event_info(event_type);
+    } catch (const std::runtime_error&) {
+      return clone();
+    }
+    auto attribute = event_info->attribute_names_to_ids.find(name);
+    if (attribute == event_info->attribute_names_to_ids.end()) return clone();
+    const size_t pos = attribute->second;
+
+    switch (event_info->attributes_info[pos].value_type) {
+      case Types::ValueTypes::INT64:
+        return std::make_unique<Attribute<GlobalType, int64_t>>(pos);
+      case Types::ValueTypes::DOUBLE:
+        return std::make_unique<Attribute<GlobalType, double>>(pos);
+      case Types::ValueTypes::BOOL:
+        return std::make_unique<Attribute<GlobalType, bool>>(pos);
+      case Types::ValueTypes::STRING_VIEW:
+        if constexpr (std::is_same_v<GlobalType, std::string_view>) {
+          return std::make_unique<Attribute<GlobalType, std::string_view>>(pos);
+        } else {
+          return clone();
+        }
+      case Types::ValueTypes::DATE:
+        return std::make_unique<Attribute<GlobalType, std::time_t>>(pos);
+      default:
+        return clone();
+    }
   }
 
   std::string to_string() const override { return name; }

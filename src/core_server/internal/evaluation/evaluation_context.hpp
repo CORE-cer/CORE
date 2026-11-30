@@ -33,7 +33,8 @@ struct EngineSwitches {
   // Backlog item 8. A weakly typed predicate (written on an alias such as
   // `X[...]`) looks its attributes up by name, through the query catalog, on
   // every read. With this on, each one gets a copy specialized per event type,
-  // reading the attribute at its known position directly.
+  // reading the attribute at its known position directly
+  // (PhysicalPredicate::specialize_for).
   bool specialize_weak_attributes = false;
 
   bool any() const {
