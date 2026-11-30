@@ -43,8 +43,28 @@
 #       always true, with a never-true guard). (d) related conditions that
 #       never hold (arith3_ladder_rare_*), next to the existing ladder, whose
 #       conditions mostly hold. Plus floor_01. baseline and minterm_tree,
-#       replay decomposition, 5 repeats. Not in the default stage list: run it
-#       with --stages S7.
+#       each with no engine switch and with all of them (much of
+#       an arithmetic condition's cost was probably its by-name attribute
+#       reads, which item 8 removes), replay decomposition, 5 repeats. Not in the default
+#       stage list: run it with --stages S7.
+#   S8  the engine switches (items 18, 35, 8), both evaluators, replay
+#       decomposition, 3 repeats. Every comparison is against both baselines:
+#       today's (no switch) and the improved one (every switch). Three parts,
+#       each selectable on its own (--stages S8a,S8b,S8c). The tree is always
+#       minterm_tree_interned_merge (string equality modeled, identical opaque
+#       conditions merged): every tree option but atom ordering, which was neutral.
+#       Without strings or opaque conditions it should be the plain tree; on the
+#       string, LIKE and double-arithmetic families it is not, so there the
+#       numbers do not compare with the plain tree of earlier nights.
+#       S8a ablation: a few synthetic and real queries, baseline and tree,
+#           each with no switch, +fold, +ref, +weak, +fold+ref
+#           (what items 18 and 35 give before 8) and +fold+ref+weak.
+#       S8b the real queries: baseline and tree, each with no switch and
+#           with all. Leaves out the four queries whose time
+#           is nearly all output enumeration (REAL_HEAVY: half of S6b's time).
+#       S8c the synthetic corpus (without S7's own queries): baseline and
+#           tree, each with no switch and with all.
+#       Not in the default stage list.
 #
 # Every timing build must be Release (-O3 -DNDEBUG); the script refuses to start
 # otherwise. Runs under systemd-inhibit so the machine cannot suspend mid-run.
@@ -205,6 +225,8 @@ if [ "$SMOKE" = 1 ]; then
   ITEM33="taxis/arith3d_rep_04.txt smart_homes/rep_arith_single_03.txt"
   ARITHX="taxis/arith3_rep_01.txt taxis/arith3_contra_01.txt"
   R_ARITH=1
+  ABL="smart_homes/rep_eq_04.txt taxis/rep_like_single_03.txt"
+  ABL_REAL="taxis/q1_any.txt"
   REAL="stocks/q1_*.txt taxis/q1_*.txt"
   EV=20000; FINE_EV=20000; R_CHRONO=1; R_TRACY=1; R_REAL=1; R_DEC=1; R_PROBE=1
   COOL_MAX_S=60
@@ -223,11 +245,29 @@ else
           taxis/arith3_contra_01.txt taxis/arith3_taut_01.txt taxis/arith3_ladder_rare_*
           taxis/arith3_ladder_0[48].txt taxis/arith3_ladder_16.txt taxis/floor_01.txt"
   R_ARITH=5
+  ABL="smart_homes/floor_01.txt smart_homes/control_eq_01.txt smart_homes/rep_eq_04.txt
+       smart_homes/rep_eq_24.txt smart_homes/rep_eq_200.txt smart_homes/eq_ladder_16.txt
+       smart_homes/thr_ladder_24.txt smart_homes/late_exit_thr_08.txt
+       taxis/arith3_rep_24.txt taxis/arith3d_rep_08.txt taxis/str_rep_eq_16.txt
+       taxis/rep_like_single_08.txt"
+  ABL_REAL="taxis/q1_any.txt taxis/q7_any.txt stocks/q1_any.txt stocks/q5_any.txt
+            stocks/q10_any.txt smart_homes/q1_any.txt smart_homes/q10_any.txt"
   REAL="stocks/* smart_homes/* taxis/*"
   EV=0; FINE_EV=200000; R_CHRONO=5; R_TRACY=3; R_REAL=3; R_DEC=3; R_PROBE=3
 fi
 # smart_homes q3_none/q4_none: 7.85/6.67 GB of expected output, excluded like tests/e2e.
 REAL_EXCLUDE="smart_homes/q3_none.txt smart_homes/q4_none.txt"
+
+# Real queries whose time is nearly all output enumeration (S8b leaves them out).
+REAL_HEAVY="smart_homes/q2_none.txt smart_homes/q5_none.txt stocks/q3_none.txt
+            stocks/other-q4_none.txt"
+# S7's own queries, which S8c leaves out.
+S7_ONLY="taxis/arith1_rep_01.txt taxis/arith1_rep_08.txt taxis/arith2_rep_01.txt
+         taxis/arith2_rep_08.txt taxis/arith3_rep_01.txt taxis/arith5_rep_01.txt
+         taxis/arith5_rep_08.txt taxis/arith3d_rep_01.txt taxis/arith3_contra_01.txt
+         taxis/arith3_taut_01.txt taxis/arith3_ladder_rare_04.txt
+         taxis/arith3_ladder_rare_08.txt taxis/arith3_ladder_rare_16.txt"
+ALL="+fold+ref+weak"  # every engine switch
 
 # Fixed reference set for the probe (do not change it: its whole point is to be
 # the same every night). Four shapes: the floor, one equality, a threshold
@@ -355,9 +395,50 @@ if want S7; then
   DECOMPOSE=tests/benchmark/decompose.py
   stage "S7 arithmetic complexity isolation"
   $PY $RUNS --mode chrono --build-dir $PLAIN --queries $ARITHX --methods $DEC \
-    --strategies baseline minterm_tree --repeats $R_ARITH --max-events $EV \
+    --strategies baseline baseline$ALL minterm_tree minterm_tree$ALL \
+    --repeats $R_ARITH --max-events $EV \
     --out-dir "$OUT/s7_arith_decomp" >> "$OUT/s7.log" 2>&1
   $PY $DECOMPOSE "$OUT/s7_arith_decomp" > "$OUT/s7_arith_decompose.log" 2>&1
+fi
+
+if want S8a; then
+  DEC="plain predicate replay replay_no_out calib"
+  DECOMPOSE=tests/benchmark/decompose.py
+  CONFIGS=""
+  for sw in "" +fold +ref +weak +fold+ref $ALL; do
+    CONFIGS="$CONFIGS baseline$sw minterm_tree_interned_merge$sw"
+  done
+  stage "S8a engine switches, ablation"
+  $PY $RUNS --mode chrono --build-dir $PLAIN --queries $ABL --methods $DEC \
+    --strategies $CONFIGS --repeats $R_DEC --max-events $EV \
+    --out-dir "$OUT/s8a_ablation_decomp" >> "$OUT/s8a.log" 2>&1
+  $PY $RUNS --mode chrono --build-dir $PLAIN --query-dir queries --queries $ABL_REAL \
+    --methods $DEC --strategies $CONFIGS --repeats $R_DEC --max-events $EV \
+    --out-dir "$OUT/s8a_ablation_real_decomp" >> "$OUT/s8a.log" 2>&1
+  $PY $DECOMPOSE "$OUT/s8a_ablation_decomp" > "$OUT/s8a_decompose.log" 2>&1
+  $PY $DECOMPOSE "$OUT/s8a_ablation_real_decomp" > "$OUT/s8a_real_decompose.log" 2>&1
+fi
+
+if want S8b; then
+  DEC="plain predicate replay replay_no_out calib"
+  DECOMPOSE=tests/benchmark/decompose.py
+  stage "S8b engine switches, real queries"
+  $PY $RUNS --mode chrono --build-dir $PLAIN --query-dir queries --queries $REAL \
+    --exclude $REAL_EXCLUDE $REAL_HEAVY --methods $DEC --strategies baseline baseline$ALL \
+    minterm_tree_interned_merge minterm_tree_interned_merge$ALL --repeats $R_DEC \
+    --max-events $EV --out-dir "$OUT/s8b_real_decomp" >> "$OUT/s8b.log" 2>&1
+  $PY $DECOMPOSE "$OUT/s8b_real_decomp" > "$OUT/s8b_decompose.log" 2>&1
+fi
+
+if want S8c; then
+  DEC="plain predicate replay replay_no_out calib"
+  DECOMPOSE=tests/benchmark/decompose.py
+  stage "S8c engine switches, synthetic corpus"
+  $PY $RUNS --mode chrono --build-dir $PLAIN --queries $SYN $SYN_TAXIS --exclude $S7_ONLY \
+    --methods $DEC --strategies baseline baseline$ALL minterm_tree_interned_merge \
+    minterm_tree_interned_merge$ALL --repeats $R_DEC --max-events $EV --out-dir "$OUT/s8c_corpus_decomp" \
+    >> "$OUT/s8c.log" 2>&1
+  $PY $DECOMPOSE "$OUT/s8c_corpus_decomp" > "$OUT/s8c_decompose.log" 2>&1
 fi
 
 probe end
