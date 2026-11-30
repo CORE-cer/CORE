@@ -42,7 +42,8 @@ std::vector<Types::EventWrapper> sample_events() {
   std::vector<Types::EventWrapper> events;
   for (int64_t i : {0, 3, 6, 9}) {
     for (int64_t j : {0, 1, 2}) {
-      events.push_back(make_event_type_1(j == 1 ? "a" : "b", i, j, 0.5 * i, 1.0));
+      events.push_back(
+        make_event_type_1(j == 1 ? "a" : "b", i, j, 0.5 * static_cast<double>(i), 1.0));
       events.push_back(make_event_type_2(i, j));
     }
   }

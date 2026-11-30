@@ -46,7 +46,8 @@ std::vector<Types::EventWrapper> sample_events() {
   std::vector<Types::EventWrapper> events;
   for (int64_t i : {0, 3, 6, 9}) {
     for (int64_t j : {0, 1, 2}) {
-      events.push_back(make_event_type_1(j == 1 ? "a" : "b", i, j, 0.5 * i, 1.0));
+      events.push_back(
+        make_event_type_1(j == 1 ? "a" : "b", i, j, 0.5 * static_cast<double>(i), 1.0));
       events.push_back(make_event_type_2(i, j));
     }
   }
@@ -85,21 +86,21 @@ TEST_CASE("The type checks' value per event type is what eval() returns for that
   for (const auto& predicate : compiled.predicates) {
     if (!is_type_check(predicate.get())) {
       // A filter predicate reads attributes: never folded.
-      REQUIRE_FALSE(predicate->value_for_event_type(0).has_value());
-      REQUIRE_FALSE(predicate->value_for_event_type(1).has_value());
+      REQUIRE(!predicate->value_for_event_type(0).has_value());
+      REQUIRE(!predicate->value_for_event_type(1).has_value());
       continue;
     }
     type_checks++;
     for (Types::EventWrapper& event : sample_events()) {
       const Types::UniqueEventTypeId type = event.get_unique_event_type_id();
-      std::optional<bool> value = predicate->value_for_event_type(type);
-      REQUIRE(value.has_value());
-      REQUIRE(*value == predicate->eval(event));
-      saw_false = saw_false || !*value;
+      // Compared as optionals: "no value" differs from both true and false.
+      const std::optional<bool> value = predicate->value_for_event_type(type);
+      REQUIRE(value == std::optional<bool>(predicate->eval(event)));
+      saw_false = saw_false || value == std::optional<bool>(false);
     }
     // A type the query catalog does not know: eval() would throw, so no value
     // (the predicate then stays evaluated per event).
-    REQUIRE_FALSE(predicate->value_for_event_type(7).has_value());
+    REQUIRE(!predicate->value_for_event_type(7).has_value());
   }
   REQUIRE(type_checks == 3);
   // The name check for event1 is false for event2's type, and vice versa: a
@@ -150,15 +151,16 @@ TEST_CASE(
     REQUIRE(plan != nullptr);
     // Every type check is folded: none is left to evaluate per event.
     for (const auto& [index, predicate] : plan->run) {
-      REQUIRE_FALSE(is_type_check(predicate));
+      REQUIRE(!is_type_check(predicate));
     }
     // The base holds each type check's value for this type.
     for (size_t i = 0; i < pair.original.predicates.size(); i++) {
       const CEA::PhysicalPredicate* predicate = pair.original.predicates[i].get();
       if (is_type_check(predicate)) {
-        REQUIRE(plan->base.test(i) == predicate->value_for_event_type(type).value());
+        REQUIRE(predicate->value_for_event_type(type)
+                == std::optional<bool>(plan->base.test(i)));
       } else {
-        REQUIRE_FALSE(plan->base.test(i));
+        REQUIRE(!plan->base.test(i));
       }
     }
   }

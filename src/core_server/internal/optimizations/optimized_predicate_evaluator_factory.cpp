@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "core_server/internal/evaluation/evaluation_context.hpp"
 #include "core_server/internal/evaluation/physical_predicate/physical_predicate.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"

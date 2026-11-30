@@ -18,6 +18,7 @@
 #include "core_server/internal/optimizations/predicate_evaluation_strategy.hpp"
 #include "core_server/internal/optimizations/string_equality_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
+#include "shared/datatypes/aliases/event_type_id.hpp"
 #include "shared/datatypes/bitset.hpp"
 #include "shared/datatypes/eventWrapper.hpp"
 
@@ -158,11 +159,9 @@ struct PredicateEvaluator {
   }
 
   const TypePlan* plan_for(Types::UniqueEventTypeId event_type) const {
-    if (type_plans == nullptr || event_type >= type_plans->size()
-        || !(*type_plans)[event_type].has_value()) {
-      return nullptr;
-    }
-    return &*(*type_plans)[event_type];
+    if (type_plans == nullptr || event_type >= type_plans->size()) return nullptr;
+    const std::optional<TypePlan>& plan = (*type_plans)[event_type];
+    return plan.has_value() ? &*plan : nullptr;
   }
 
   std::string to_string() const {
