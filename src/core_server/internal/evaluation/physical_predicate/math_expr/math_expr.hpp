@@ -31,5 +31,17 @@ class MathExpr {
   // none (the default), which keeps any predicate containing it from being
   // merged. See PhysicalPredicate::structural_key() and structural_key.hpp.
   virtual std::optional<std::string> structural_key() const { return std::nullopt; }
+
+  // A copy of this expression for events of `event_type` only, computing
+  // exactly the same value for them, in which every weakly typed attribute
+  // whose position and stored type can be resolved is read directly instead of
+  // being looked up by name on every event (EngineSwitches::
+  // specialize_weak_attributes, backlog item 8). Never null. The default, a
+  // plain copy, is right for every node that holds no other expression and is
+  // not itself a weakly typed attribute.
+  virtual std::unique_ptr<MathExpr<Type>>
+  specialize_for(Types::UniqueEventTypeId /*event_type*/) const {
+    return clone();
+  }
 };
 }  // namespace CORE::Internal::CEA

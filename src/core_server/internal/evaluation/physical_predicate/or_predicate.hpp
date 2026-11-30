@@ -58,6 +58,18 @@ class OrPredicate : public PhysicalPredicate {
     return combined.has_value() ? *combined : builder.constant_false();
   }
 
+  // Every child that admits the type, specialized (see
+  // PhysicalPredicate::specialize_for). The others are left out: Or evaluates
+  // its children through operator(), which returns false for a type they do not
+  // admit.
+  std::unique_ptr<PhysicalPredicate>
+  specialize_for(Types::UniqueEventTypeId event_type) const override {
+    auto children = specialize_all(predicates, event_type, /*drop_not_admitting=*/true);
+    if (!children.has_value()) return nullptr;
+    return admitting_the_same(
+      std::make_unique<OrPredicate>(admissible_event_types, std::move(*children)));
+  }
+
   std::string to_string() const override {
     std::string out = predicates[0]->to_string();
     for (int i = 1; i < predicates.size(); i++) {

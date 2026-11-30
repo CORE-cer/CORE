@@ -8,6 +8,7 @@
 
 #include "core_server/internal/evaluation/physical_predicate/structural_key.hpp"
 #include "math_expr.hpp"
+#include "shared/datatypes/aliases/event_type_id.hpp"
 #include "shared/datatypes/eventWrapper.hpp"
 
 namespace CORE::Internal::CEA {
@@ -38,6 +39,13 @@ class Division : public MathExpr<Type> {
   // Both operands, in order.
   std::optional<std::string> structural_key() const override {
     return StructuralKey::node(*this, {left->structural_key(), right->structural_key()});
+  }
+
+  // Both operands specialized (see MathExpr::specialize_for).
+  std::unique_ptr<MathExpr<Type>>
+  specialize_for(Types::UniqueEventTypeId event_type) const override {
+    return std::make_unique<Division<Type>>(left->specialize_for(event_type),
+                                            right->specialize_for(event_type));
   }
 
   std::string to_string() const override {

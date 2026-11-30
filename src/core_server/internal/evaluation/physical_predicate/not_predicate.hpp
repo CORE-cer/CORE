@@ -41,6 +41,15 @@ class NotPredicate : public PhysicalPredicate {
     return builder.negation(predicate->translate(builder, event_type, /*gated=*/false));
   }
 
+  // The child specialized (see PhysicalPredicate::specialize_for).
+  std::unique_ptr<PhysicalPredicate>
+  specialize_for(Types::UniqueEventTypeId event_type) const override {
+    std::unique_ptr<PhysicalPredicate> child = predicate->specialize_for(event_type);
+    if (child == nullptr) return nullptr;
+    return admitting_the_same(
+      std::make_unique<NotPredicate>(admissible_event_types, std::move(child)));
+  }
+
   std::string to_string() const override { return "NOT " + predicate->to_string(); }
 
   bool is_compound() const override { return true; }

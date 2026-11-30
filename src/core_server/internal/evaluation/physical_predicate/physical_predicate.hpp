@@ -1,9 +1,11 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core_server/internal/evaluation/physical_predicate/formula_builder.hpp"
@@ -124,6 +126,50 @@ class PhysicalPredicate {
   virtual std::optional<bool>
   value_for_event_type(Types::UniqueEventTypeId /*event_type*/) const {
     return std::nullopt;
+  }
+
+  // A copy of this predicate for events of `event_type` only, giving exactly
+  // the same answer for them (through eval() and through operator()), in which
+  // weakly typed attributes are read at their resolved position instead of
+  // being looked up by name on every event. nullptr, the default, means "no
+  // such copy, use the original", and is always safe.
+  //
+  // Used by EngineSwitches::specialize_weak_attributes (backlog item 8). The
+  // copy admits exactly the event types the original does. It must not be
+  // given events of any other type: attributes were resolved for this one.
+  virtual std::unique_ptr<PhysicalPredicate>
+  specialize_for(Types::UniqueEventTypeId /*event_type*/) const {
+    return nullptr;
+  }
+
+ protected:
+  // For specialize_for: makes `copy` admit exactly what this predicate admits.
+  std::unique_ptr<PhysicalPredicate>
+  admitting_the_same(std::unique_ptr<PhysicalPredicate> copy) const {
+    copy->admissible_event_types = admissible_event_types;
+    copy->admits_any_event_type = admits_any_event_type;
+    return copy;
+  }
+
+  // For specialize_for of the predicates that combine others: the children
+  // specialized one by one, or nullopt if one has no specialized copy (then
+  // the whole predicate has none).
+  static std::optional<std::vector<std::unique_ptr<PhysicalPredicate>>>
+  specialize_all(const std::vector<std::unique_ptr<PhysicalPredicate>>& children,
+                 Types::UniqueEventTypeId event_type,
+                 bool drop_not_admitting) {
+    std::vector<std::unique_ptr<PhysicalPredicate>> copies;
+    copies.reserve(children.size());
+    for (const auto& child : children) {
+      if (drop_not_admitting && !child->admits_any_event_type
+          && !child->admissible_event_types.contains(event_type)) {
+        continue;
+      }
+      std::unique_ptr<PhysicalPredicate> copy = child->specialize_for(event_type);
+      if (copy == nullptr) return std::nullopt;
+      copies.push_back(std::move(copy));
+    }
+    return copies;
   }
 };
 }  // namespace CORE::Internal::CEA

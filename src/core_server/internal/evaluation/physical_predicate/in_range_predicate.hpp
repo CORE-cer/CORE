@@ -89,6 +89,16 @@ class InRangePredicate : public PhysicalPredicate {
                                 upper_bound->structural_key()});
   }
 
+  // The value and both bounds specialized (see PhysicalPredicate::specialize_for).
+  std::unique_ptr<PhysicalPredicate>
+  specialize_for(Types::UniqueEventTypeId event_type) const override {
+    return admitting_the_same(std::make_unique<InRangePredicate<ValueType>>(
+      admissible_event_types,
+      left->specialize_for(event_type),
+      lower_bound->specialize_for(event_type),
+      upper_bound->specialize_for(event_type)));
+  }
+
   std::string to_string() const override {
     return left->to_string() + "IN RANGE (" + lower_bound->to_string()
            + upper_bound->to_string() + ")";

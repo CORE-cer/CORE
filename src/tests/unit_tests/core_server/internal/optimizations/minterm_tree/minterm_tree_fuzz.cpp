@@ -36,6 +36,7 @@
 #include <utility>
 #include <vector>
 
+#include "core_server/internal/evaluation/evaluation_context.hpp"
 #include "core_server/internal/evaluation/physical_predicate/and_predicate.hpp"
 #include "core_server/internal/evaluation/physical_predicate/compare_math_exprs.hpp"
 #include "core_server/internal/evaluation/physical_predicate/compare_with_attribute.hpp"
@@ -769,6 +770,41 @@ TEST_CASE("Random weakly typed CEQL filters give the baseline's bitsets",
   if (kSeeds >= 50) {
     REQUIRE(seeds_fully_modeled >= kSeeds / 8);
     REQUIRE(seeds_with_a_split_tree >= kSeeds / 2);
+  }
+}
+
+TEST_CASE(
+  "Random weakly typed CEQL filters give the baseline's bitsets with every switch",
+  "[MintermTreeEvaluator][Optimizations][Fuzz][Weak][Specialize]") {
+  // The same filters with every engine switch on (items 18, 35 and 8), cycling
+  // through the layouts. check() compares the original baseline (no switch)
+  // with the improved baseline and with the tree, through operator() and
+  // evaluate().
+  const uint64_t kSeeds = seeds_to_run();
+  constexpr TreeLayoutStrategy kLayouts[] = {TreeLayoutStrategy::PointerDirectEval,
+                                             TreeLayoutStrategy::Pointer,
+                                             TreeLayoutStrategy::ArrayCompact,
+                                             TreeLayoutStrategy::ArrayImplicit};
+  for (uint64_t seed = 0; seed < kSeeds; seed++) {
+    RandomWeakFilter generator(seed);
+    std::string filter = generator.filter();
+    INFO("seed " << seed << ", filter: " << filter);
+    Evaluation::EngineSwitches switches;
+    switches.specialize_weak_attributes = true;
+    switches.bitset_by_reference = true;
+    switches.fold_type_checks = seed % 3 != 0;  // also without folding
+    CeqlParityChecker parity(filter,
+                             process_catalog,
+                             StringEqualityStrategy::Opaque,
+                             seed % 2 == 0
+                               ? OpaqueAtomMergingStrategy::StructurallyIdentical
+                               : OpaqueAtomMergingStrategy::Off,
+                             kLayouts[seed % 4],
+                             switches);
+    for (int i = 0; i < 100; i++) {
+      auto event = generator.event();
+      parity.check(event, "random event #" + std::to_string(i));
+    }
   }
 }
 

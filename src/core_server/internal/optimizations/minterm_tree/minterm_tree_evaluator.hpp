@@ -159,13 +159,9 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
       CORE_ZONE_FINE("MintermTree::catch_all");
       if (const Bitset* base = folded_base_for(event_type); base != nullptr) {
         result = *base;  // same size: copy-assign reuses the buffer
-        for (const auto& [index, predicate] : runtime_catch_all_) {
-          if ((*predicate)(event)) result.set(index);
-        }
+        evaluate_listed(runtime_catch_all_, event, result);
       } else {
-        for (const auto& [index, predicate] : catch_all_) {
-          if ((*predicate)(event)) result.set(index);
-        }
+        evaluate_listed(catch_all_, event, result);
       }
     }
 
@@ -176,11 +172,8 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     }
 
     if (direct_event_types_.contains(event_type)) {
-      CORE_ZONE_FINE("MintermTree::direct_fallback");
       // No tree for this event type (see SAFETY NET): evaluate as the baseline.
-      for (size_t index : optimizable_indices_) {
-        if ((*predicates_[index])(event)) result.set(index);
-      }
+      evaluate_directly(event, result);
     }
     // Otherwise no optimizable predicate admits this event type: all bits 0.
     return result;
@@ -207,9 +200,7 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
       scratch = leaf != nullptr ? *leaf : *base;
       {
         CORE_ZONE_FINE("MintermTree::catch_all");
-        for (const auto& [index, predicate] : runtime_catch_all_) {
-          if ((*predicate)(event)) scratch.set(index);
-        }
+        evaluate_listed(runtime_catch_all_, event, scratch);
       }
       if (leaf == nullptr && direct) evaluate_directly(event, scratch);
       return scratch;
@@ -223,9 +214,7 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     }
     {
       CORE_ZONE_FINE("MintermTree::catch_all");
-      for (const auto& [index, predicate] : catch_all_) {
-        if ((*predicate)(event)) scratch.set(index);
-      }
+      evaluate_listed(catch_all_, event, scratch);
     }
     if (const Bitset* leaf = walk_to_leaf(event, event_type); leaf != nullptr) {
       scratch |= *leaf;
@@ -239,8 +228,35 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   // predicates as the baseline does.
   void evaluate_directly(Types::EventWrapper& event, Bitset& result) const {
     CORE_ZONE_FINE("MintermTree::direct_fallback");
+    const std::vector<CEA::PhysicalPredicate*>* specialized = specialized_for(
+      event.get_unique_event_type_id());
+    if (specialized == nullptr) {
+      for (size_t index : optimizable_indices_) {
+        if ((*predicates_[index])(event)) result.set(index);
+      }
+      return;
+    }
     for (size_t index : optimizable_indices_) {
-      if ((*predicates_[index])(event)) result.set(index);
+      if ((*(*specialized)[index])(event)) result.set(index);
+    }
+  }
+
+  // Evaluates the predicates in `list` (catch_all_ or its runtime part) on
+  // `event`, setting their bits.
+  void evaluate_listed(const std::vector<std::pair<size_t, CEA::PhysicalPredicate*>>& list,
+                       Types::EventWrapper& event,
+                       Bitset& result) const {
+    if (list.empty()) return;
+    const std::vector<CEA::PhysicalPredicate*>* specialized = specialized_for(
+      event.get_unique_event_type_id());
+    if (specialized == nullptr) {
+      for (const auto& [index, predicate] : list) {
+        if ((*predicate)(event)) result.set(index);
+      }
+      return;
+    }
+    for (const auto& [index, predicate] : list) {
+      if ((*(*specialized)[index])(event)) result.set(index);
     }
   }
 
@@ -500,6 +516,10 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
       out += "; type checks folded: " + std::to_string(type_only_catch_all_.size());
     }
     // Same convention: only mentioned when non-default.
+    if (context_.switches.specialize_weak_attributes) {
+      out += "; weak attributes specialized";
+    }
+    // Same convention: only mentioned when non-default.
     switch (tree_layout_) {
       case TreeLayoutStrategy::Pointer:
         out += "; tree layout: pointer, checked operator()";
@@ -632,6 +652,39 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   // Event types without a tree, with the reason (for describe()).
   std::map<Types::UniqueEventTypeId, std::string> direct_event_types_;
 
+  // ---- Weak attributes specialized (EngineSwitches, backlog item 8) --------
+  //
+  // The trees are built from the query's own atoms (translation, merging and
+  // the Z3 caches all know them by address), and only then is each atom of an
+  // event type's tree replaced by its copy specialized for that type (see
+  // PhysicalPredicate::specialize_for): the walks are the same, the atoms they
+  // call are cheaper. All empty when the switch is off.
+
+  // The copies, owned here for the evaluator's life.
+  std::vector<std::unique_ptr<CEA::PhysicalPredicate>> specialized_copies_;
+  // Tree atoms only: copy -> the query's own atom, for printing.
+  std::unordered_map<const CEA::PhysicalPredicate*, const CEA::PhysicalPredicate*>
+    original_atoms_;
+  // Indexed by event type id, then by predicate index: what to call for the
+  // predicates evaluated outside the trees (catch_all_, and for a type without
+  // a tree all of them): the specialized copy, or the predicate itself if it
+  // has none. Empty for a type where nothing has a copy.
+  std::vector<std::vector<CEA::PhysicalPredicate*>> specialized_predicates_;
+
+  const std::vector<CEA::PhysicalPredicate*>*
+  specialized_for(Types::UniqueEventTypeId event_type) const {
+    if (event_type >= specialized_predicates_.size()
+        || specialized_predicates_[event_type].empty()) {
+      return nullptr;
+    }
+    return &specialized_predicates_[event_type];
+  }
+
+  const CEA::PhysicalPredicate* original_of(const CEA::PhysicalPredicate* atom) const {
+    auto it = original_atoms_.find(atom);
+    return it == original_atoms_.end() ? atom : it->second;
+  }
+
   // ---- Array layouts (TreeLayoutStrategy::ArrayCompact / ArrayImplicit) ----
   //
   // The same tree as trees_ (built, then reduced), copied into contiguous
@@ -750,6 +803,67 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     node.atom_id = ids.at(node.split_atom);
     assign_atom_ids(*node.left, ids);
     assign_atom_ids(*node.right, ids);
+  }
+
+  // Replaces every internal node's atom by `copies[atom_id]`.
+  static void replace_atoms(MintermTreeNode<z3::expr>& node,
+                            const std::vector<CEA::PhysicalPredicate*>& copies) {
+    if (node.isLeaf()) return;
+    node.split_atom = copies[node.atom_id];
+    replace_atoms(*node.left, copies);
+    replace_atoms(*node.right, copies);
+  }
+
+  // `atoms`, each one replaced by its copy specialized for `event_type` (or
+  // kept, if it has none).
+  std::vector<CEA::PhysicalPredicate*>
+  specialize_atoms(const std::vector<CEA::PhysicalPredicate*>& atoms,
+                   Types::UniqueEventTypeId event_type) {
+    std::vector<CEA::PhysicalPredicate*> out;
+    out.reserve(atoms.size());
+    for (CEA::PhysicalPredicate* atom : atoms) {
+      std::unique_ptr<CEA::PhysicalPredicate> copy = atom->specialize_for(event_type);
+      if (copy == nullptr) {
+        out.push_back(atom);
+        continue;
+      }
+      original_atoms_.emplace(copy.get(), atom);
+      out.push_back(copy.get());
+      specialized_copies_.push_back(std::move(copy));
+    }
+    return out;
+  }
+
+  // Fills specialized_predicates_ for `event_type`: the predicates evaluated
+  // outside its tree.
+  void specialize_outside_tree(Types::UniqueEventTypeId event_type) {
+    std::vector<CEA::PhysicalPredicate*> row;
+    auto specialize = [&](size_t index) {
+      std::unique_ptr<CEA::PhysicalPredicate> copy = predicates_[index]->specialize_for(
+        event_type);
+      if (copy == nullptr) return;
+      if (row.empty()) {
+        row.reserve(predicates_.size());
+        for (const auto& predicate : predicates_) row.push_back(predicate.get());
+      }
+      row[index] = copy.get();
+      specialized_copies_.push_back(std::move(copy));
+    };
+    // A predicate that can't hold for the type keeps the original: operator()
+    // stops at the admitted-type check before reading anything.
+    auto can_hold = [&](size_t index) {
+      return predicates_[index]->admits_any_event_type
+             || predicates_[index]->admissible_event_types.contains(event_type);
+    };
+    for (const auto& [index, predicate] : catch_all_) {
+      if (can_hold(index)) specialize(index);
+    }
+    if (direct_event_types_.contains(event_type)) {
+      for (size_t index : optimizable_indices_) {
+        if (can_hold(index)) specialize(index);
+      }
+    }
+    if (!row.empty()) put(specialized_predicates_, event_type, std::move(row));
   }
 
   // Types whose tree was too deep for ArrayImplicit (type -> depth).
@@ -920,6 +1034,14 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
         use_direct_evaluation(event_type, error.msg());
       }
     }
+
+    // Item 8, once it is known which types have no tree.
+    if (context_.switches.specialize_weak_attributes) {
+      event_types.insert(context_.event_types.begin(), context_.event_types.end());
+      for (Types::UniqueEventTypeId event_type : event_types) {
+        specialize_outside_tree(event_type);
+      }
+    }
   }
 
   // Why a predicate must be evaluated directly, or nullopt if the trees can
@@ -985,7 +1107,8 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   MintermTreeNode<z3::expr>::Printer make_printer(const TreePrintOptions& options) const {
     MintermTreeNode<z3::expr>::Printer printer;
     printer.atom_label = [this](const CEA::PhysicalPredicate* atom) {
-      return atom->to_string() + (translator_.is_opaque(atom) ? " [opaque]" : "");
+      const CEA::PhysicalPredicate* original = original_of(atom);
+      return original->to_string() + (translator_.is_opaque(original) ? " [opaque]" : "");
     };
     printer.leaf_label = [this](const MintermTreeNode<z3::expr>& leaf) {
       std::string bits;
@@ -1208,6 +1331,12 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
         ids.emplace(selected_atoms[k], static_cast<uint32_t>(k));
       }
       assign_atom_ids(*tree, ids);
+      // Item 8: from here on this type's tree calls the specialized atoms (the
+      // arrays below are copied from it, so they get them too).
+      if (context_.switches.specialize_weak_attributes) {
+        selected_atoms = specialize_atoms(selected_atoms, event_type);
+        replace_atoms(*tree, selected_atoms);
+      }
       atoms_per_type_[event_type] = selected_atoms;
     }
 

@@ -40,14 +40,47 @@ struct PredicateEvaluator {
   // The baseline's per-event-type precomputation (EngineSwitches
   // fold_type_checks, backlog item 18; specialize_weak_attributes, item 8).
   // For one event type: `base` holds the bits that are a constant for that
-  // type (the folded type checks), `run` the predicates that can still hold
-  // for it, evaluated through eval() directly (the type is admitted, so the
-  // admitted-type check operator() would do could only pass). Predicates that
-  // cannot hold for the type (not admitted, not admitting any type) are in
-  // neither: their bit stays 0, exactly what operator() returns for them.
+  // type (the folded type checks), `run` the predicates still evaluated on
+  // every event of it: copies specialized for the type (item 8, owned by the
+  // plan) or the query's own predicates.
+  //
+  // How `run` is evaluated depends on fold_type_checks, so that each switch
+  // only changes what it is about:
+  //   - on: `run` leaves out the predicates that cannot hold for the type (not
+  //     admitted, not admitting any type: their bit stays 0, what operator()
+  //     returns for them) and the rest go through eval() directly, since the
+  //     admitted-type check operator() would do could only pass;
+  //   - off (`gated`): every predicate is there and goes through operator(),
+  //     admitted-type check included, exactly as without any switch.
   struct TypePlan {
     Bitset base;
     std::vector<std::pair<size_t, CEA::PhysicalPredicate*>> run;
+    bool gated = false;
+    std::vector<std::unique_ptr<CEA::PhysicalPredicate>> owned;
+
+    // Move-only, and explicitly so: it owns the copies, and a vector of plans
+    // must not try to copy them when it grows.
+    TypePlan() = default;
+    ~TypePlan() = default;
+    TypePlan(const TypePlan&) = delete;
+    TypePlan& operator=(const TypePlan&) = delete;
+    TypePlan(TypePlan&&) = default;
+    TypePlan& operator=(TypePlan&&) = default;
+
+    // The bitset of `event` (of this plan's type), into `out`: it ends up the
+    // size of `base`, so a buffer of that size is reused without allocating.
+    void evaluate(Types::EventWrapper& event, Bitset& out) const {
+      out = base;
+      if (gated) {
+        for (const auto& [index, predicate] : run) {
+          if ((*predicate)(event)) out.set(index);
+        }
+      } else {
+        for (const auto& [index, predicate] : run) {
+          if (predicate->eval(event)) out.set(index);
+        }
+      }
+    }
   };
 
   // Indexed by event type id; empty unless the baseline is used with one of
@@ -109,10 +142,7 @@ struct PredicateEvaluator {
     Bitset out_event(predicates.size());
     if (const TypePlan* plan = plan_for(event.get_unique_event_type_id());
         plan != nullptr) {
-      out_event = plan->base;  // same size: copy-assign reuses the buffer
-      for (const auto& [index, predicate] : plan->run) {
-        if (predicate->eval(event)) out_event.set(index);
-      }
+      plan->evaluate(event, out_event);
       return out_event;
     }
     for (size_t i = 0; i < predicates.size(); i++) {
@@ -141,10 +171,7 @@ struct PredicateEvaluator {
     }
     if (const TypePlan* plan = plan_for(event.get_unique_event_type_id());
         plan != nullptr) {
-      scratch = plan->base;  // same size after the first event: no allocation
-      for (const auto& [index, predicate] : plan->run) {
-        if (predicate->eval(event)) scratch.set(index);
-      }
+      plan->evaluate(event, scratch);  // allocates on the first event only
       return scratch;
     }
     if (scratch.size() == predicates.size()) {
@@ -186,10 +213,13 @@ struct PredicateEvaluator {
   // nothing to build: every event then takes the original loop.
   void build_type_plans(const EvaluationContext& context) {
     const bool fold = context.switches.fold_type_checks;
-    if (!fold || context.event_types.empty()) return;
+    const bool specialize = context.switches.specialize_weak_attributes;
+    if ((!fold && !specialize) || context.event_types.empty()) return;
     auto plans = std::make_shared<std::vector<std::optional<TypePlan>>>();
     for (Types::UniqueEventTypeId type : context.event_types) {
-      TypePlan plan{Bitset(predicates.size()), {}};
+      TypePlan plan;
+      plan.base = Bitset(predicates.size());
+      plan.gated = !fold;
       for (size_t i = 0; i < predicates.size(); i++) {
         CEA::PhysicalPredicate* predicate = predicates[i].get();
         if (fold) {
@@ -198,9 +228,15 @@ struct PredicateEvaluator {
             continue;
           }
         }
-        if (!predicate->admits_any_event_type
-            && !predicate->admissible_event_types.contains(type)) {
-          continue;  // operator() returns false for this type: the bit stays 0
+        const bool can_hold = predicate->admits_any_event_type
+                              || predicate->admissible_event_types.contains(type);
+        // operator() returns false for this type: the bit stays 0.
+        if (fold && !can_hold) continue;
+        if (specialize && can_hold) {
+          if (auto copy = predicate->specialize_for(type); copy != nullptr) {
+            predicate = copy.get();
+            plan.owned.push_back(std::move(copy));
+          }
         }
         plan.run.emplace_back(i, predicate);
       }

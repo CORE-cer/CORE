@@ -65,6 +65,13 @@ class Multiplication : public MathExpr<Type> {
     return StructuralKey::node(*this, {left->structural_key(), right->structural_key()});
   }
 
+  // Both operands specialized (see MathExpr::specialize_for).
+  std::unique_ptr<MathExpr<Type>>
+  specialize_for(Types::UniqueEventTypeId event_type) const override {
+    return std::make_unique<Multiplication<Type>>(left->specialize_for(event_type),
+                                                  right->specialize_for(event_type));
+  }
+
   std::string to_string() const override {
     return "(" + left->to_string() + " * " + right->to_string() + ")";
   }
