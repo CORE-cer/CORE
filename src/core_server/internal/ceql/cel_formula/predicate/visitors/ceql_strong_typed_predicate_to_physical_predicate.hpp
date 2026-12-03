@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "core_server/internal/ceql/cel_formula/predicate/and_predicate.hpp"
+#include "core_server/internal/ceql/cel_formula/predicate/has_predicate.hpp"
 #include "core_server/internal/ceql/cel_formula/predicate/in_range_predicate.hpp"
 #include "core_server/internal/ceql/cel_formula/predicate/inequality_predicate.hpp"
 #include "core_server/internal/ceql/cel_formula/predicate/like_predicate.hpp"
@@ -30,6 +31,7 @@
 #include "core_server/internal/evaluation/physical_predicate/compare_with_attribute.hpp"
 #include "core_server/internal/evaluation/physical_predicate/compare_with_constant.hpp"
 #include "core_server/internal/evaluation/physical_predicate/comparison_type.hpp"
+#include "core_server/internal/evaluation/physical_predicate/has_predicate.hpp"
 #include "core_server/internal/evaluation/physical_predicate/in_range_predicate.hpp"
 #include "core_server/internal/evaluation/physical_predicate/like_predicate/compare_with_regex_strongly_typed.hpp"
 #include "core_server/internal/evaluation/physical_predicate/math_expr/math_expr.hpp"
@@ -180,9 +182,29 @@ class CEQLStrongTypedPredicateToPhysicalPredicate final : public PredicateVisito
     }
   }
 
-  // std::make_unique<CEA::InRangePredicate<ValueType>> create_in_range_predicate<ValueType>(std::unique_ptr<CEQL::Value>&){
-
-  // }
+  void visit(HasPredicate& has_predicate) override {
+    has_predicate.math_expr->accept_visitor(final_data_type_visitor);
+    auto final_type = final_data_type_visitor.get_final_data_type();
+    switch (final_type) {
+      case FinalType::Integer:
+        predicate = std::make_unique<CEA::HasPredicate<int64_t>>(
+          event_info.id, get_expr<int64_t>(has_predicate.math_expr));
+        break;
+      case FinalType::Double:
+        predicate = create_has_predicate<double>(has_predicate.math_expr);
+        break;
+      case FinalType::String:
+        predicate = create_has_predicate<std::string_view>(has_predicate.math_expr);
+        break;
+      case FinalType::Date:
+        predicate = create_has_predicate<std::time_t>(has_predicate.math_expr);
+        break;
+      case FinalType::Invalid:
+        throw std::runtime_error("Invalid mix of types in value");
+      case FinalType::Undetermined:
+        throw std::runtime_error("No type was deduced from Value");
+    }
+  }
 
   void visit(NotPredicate& not_predicate) override {
     not_predicate.predicate->accept_visitor(*this);
@@ -567,6 +589,13 @@ class CEQLStrongTypedPredicateToPhysicalPredicate final : public PredicateVisito
       std::move(get_expr<ValueType>(left)),
       std::move(get_expr<ValueType>(lower_bound)),
       std::move(get_expr<ValueType>(upper_bound)));
+  }
+
+  template <typename ValueType>
+  std::unique_ptr<CEA::HasPredicate<ValueType>>
+  create_has_predicate(std::unique_ptr<CEQL::Value>& math_expr) {
+    return std::make_unique<CEA::HasPredicate<ValueType>>(event_info.id,
+                                                          get_expr<ValueType>(math_expr));
   }
 };
 

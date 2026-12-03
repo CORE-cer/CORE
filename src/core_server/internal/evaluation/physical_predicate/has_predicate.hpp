@@ -24,9 +24,6 @@ class HasPredicate : public PhysicalPredicate {
                std::unique_ptr<MathExpr<ValueType>>&& expr)
       : PhysicalPredicate(admissible_event_types), math_expr(std::move(expr)) {}
 
-  HasPredicate(std::unique_ptr<MathExpr<ValueType>>&& expr)
-      : PhysicalPredicate(), math_expr(std::move(expr)) {}
-
   ~HasPredicate() override = default;
 
   TruthValue eval(Types::EventWrapper& event) override {

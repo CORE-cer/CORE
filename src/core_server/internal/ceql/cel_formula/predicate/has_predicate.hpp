@@ -39,7 +39,9 @@ struct HasPredicate : public Predicate {
     return false;
   }
 
-  std::string to_string() const override { return "Has " + math_expr->to_string(); }
+  std::string to_string() const override {
+    return "Has (" + math_expr->to_string() + ")";
+  }
 
   void accept_visitor(PredicateVisitor& visitor) override { visitor.visit(*this); }
 };
