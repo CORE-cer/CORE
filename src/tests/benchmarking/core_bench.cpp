@@ -253,6 +253,43 @@ void emit(const std::string& summary, const std::string& out_json) {
   }
 }
 
+// Hardware counters around the timed loop only (S10, backlog items 45/46/50).
+// perf stat started with `--control fifo:CTL,ACK -D -1` counts nothing until it
+// reads "enable" from CTL, and answers each command with "ack\n" on ACK. So the
+// counts cover exactly the events loop: not Z3, not compiling the query, not
+// reading the CSV, which a plain `perf stat core_bench` would mix in. Without the
+// FIFOs (the default) every call is a no-op.
+class PerfControl {
+ public:
+  PerfControl(const std::string& ctl_path, const std::string& ack_path) {
+    if (ctl_path.empty()) return;
+    if (ack_path.empty())
+      throw std::runtime_error("--perf-ctl-fifo needs --perf-ack-fifo too");
+    // Opening a FIFO blocks until the other end opens it; perf opens both at
+    // start-up, before running this process, so this returns at once.
+    ctl_.open(ctl_path);
+    ack_.open(ack_path);
+    if (!ctl_.is_open() || !ack_.is_open())
+      throw std::runtime_error("cannot open the perf control FIFOs");
+  }
+
+  void enable() { command("enable"); }
+
+  void disable() { command("disable"); }
+
+ private:
+  void command(const char* what) {
+    if (!ctl_.is_open()) return;
+    ctl_ << what << std::endl;  // perf reads whole lines: flush now
+    std::string reply;
+    if (!std::getline(ack_, reply) || reply != "ack")
+      throw std::runtime_error(std::string("perf did not acknowledge ") + what);
+  }
+
+  std::ofstream ctl_;
+  std::ifstream ack_;
+};
+
 int run(int argc, char** argv) {
   argparse::ArgumentParser program("core_bench");
   program.add_argument("--dataset").required().help("smart_homes, taxis or stocks");
@@ -294,6 +331,14 @@ int run(int argc, char** argv) {
     .default_value(false)
     .implicit_value(true)
     .help("only build the query and print its minterm trees (no events, no timing)");
+  program.add_argument("--perf-ctl-fifo")
+    .default_value(std::string{})
+    .help(
+      "perf's control FIFO (perf stat --control fifo:CTL,ACK -D -1): the counters are "
+      "enabled just before the timed loop and disabled just after it");
+  program.add_argument("--perf-ack-fifo")
+    .default_value(std::string{})
+    .help("perf's acknowledgement FIFO, read after each command (with --perf-ctl-fifo)");
   program.add_argument("--path-diff")
     .default_value(std::string{})
     .help(
@@ -494,6 +539,9 @@ int run(int argc, char** argv) {
   }
   size_t walk_decisions = 0;
 
+  PerfControl perf(program.get<std::string>("--perf-ctl-fifo"),
+                   program.get<std::string>("--perf-ack-fifo"));
+  perf.enable();
   const auto loop_start = std::chrono::steady_clock::now();
   std::optional<Bench::BenchEvaluator::SplitTiming> split;
   std::optional<uint64_t> checksum;
@@ -517,6 +565,7 @@ int run(int argc, char** argv) {
     engine.send_all(events);
   }
   const auto loop_end = std::chrono::steady_clock::now();
+  perf.disable();
   // replay/replay_no_out sink nothing inside the loop; their checksum is taken
   // afterwards, over the same recorded bitsets.
   if (!checksum && is_replay) checksum = engine.send_calibration(events, bitsets);
