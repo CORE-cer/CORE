@@ -29,9 +29,13 @@ guides/benchmarking/08-tracy-profiling.md.
 import argparse
 import csv
 import json
+import os
+import re
+import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
@@ -45,7 +49,52 @@ FIELDS = ["label", "dataset", "query", "query_dir", "strategy", "method", "repea
           "expected_matches", "verified", "compile_s", "loop_s",
           "split_predicate_s", "split_process_s", "bitset_checksum", "walk_decisions", "walk_expected_decisions", "profile_level", "mode", "build_dir",
           "trace", "process_wall_s", "attempts",
-          "cpu_mhz", "cpu_mhz_min", "pkg_temp_c_start", "pkg_temp_c_max", "aslr"]
+          "cpu_mhz", "cpu_mhz_min", "pkg_temp_c_start", "pkg_temp_c_max", "aslr",
+          "perf_cycles", "perf_instructions", "perf_branches", "perf_branch_misses",
+          "perf_l1d_misses"]
+
+# --perf (S10, backlog items 45/46/50): hardware counters around the timed loop
+# only. User space only (:u, so kernel.perf_event_paranoid <= 2 is enough), on
+# the P-core PMU: this laptop is a hybrid CPU and core_bench is pinned to
+# P-cores (--taskset 2,4), so the cpu_atom counters would read nothing.
+PERF_EVENTS = {
+    "perf_cycles": "cpu_core/cycles/u",
+    "perf_instructions": "cpu_core/instructions/u",
+    "perf_branches": "cpu_core/branches/u",
+    "perf_branch_misses": "cpu_core/branch-misses/u",
+    "perf_l1d_misses": "cpu_core/L1-dcache-load-misses/u",
+}
+
+
+def perf_paranoid() -> int | None:
+    try:
+        return int(Path("/proc/sys/kernel/perf_event_paranoid").read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def parse_perf_csv(path: Path) -> dict:
+    """perf stat -x, output -> {manifest column: count}. Lines are
+    value,unit,event,...; '<not counted>' / '<not supported>' are left out."""
+    # perf echoes the event as given ("cpu_core/cycles/u"), but versions differ
+    # in how they print the PMU and the modifier, so names are compared without
+    # either ("cycles").
+    def bare(name):
+        return re.sub(r"^cpu_core/|[/:]u$|/$", "", name.strip())
+
+    by_event = {bare(event): column for column, event in PERF_EVENTS.items()}
+    out = {}
+    for line in path.read_text().splitlines():
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split(",")
+        if len(parts) < 3 or bare(parts[2]) not in by_event:
+            continue
+        try:
+            out[by_event[bare(parts[2])]] = int(float(parts[0]))
+        except ValueError:  # <not counted>, <not supported>
+            pass
+    return out
 
 # Machine state per run (guides/benchmarking/09-replay-decomposition.md, "Drift
 # between nights"): on this laptop the clock follows the package temperature,
@@ -165,12 +214,28 @@ def attempt(args, out_dir, dataset, query, strategy, repeat, label):
     # --no-aslr: setarch -R turns address-space layout randomization off for
     # this one process, so every run gets the same memory layout (backlog
     # item 34: with ASLR, timings jump between two levels per process).
-    cmd = (["setarch", "-R"] if args.no_aslr else []) + (
+    perf_csv = out_dir / f"{label}.perf.csv"
+    perf_prefix, perf_args, fifo_dir = [], [], None
+    if args.perf:
+        # perf starts with every counter off (-D -1) and switches them on and
+        # off when core_bench writes to the control FIFO around its timed loop
+        # (core_bench --perf-ctl-fifo/--perf-ack-fifo). perf opens both FIFOs
+        # before it starts the command, so core_bench's own opens do not block.
+        fifo_dir = Path(tempfile.mkdtemp(prefix="core_bench_perf_"))
+        ctl, ack = fifo_dir / "ctl", fifo_dir / "ack"
+        os.mkfifo(ctl)
+        os.mkfifo(ack)
+        perf_csv.unlink(missing_ok=True)
+        perf_prefix = ["perf", "stat", "-x,", "-o", str(perf_csv),
+                       "--control", f"fifo:{ctl},{ack}", "-D", "-1",
+                       "-e", ",".join(PERF_EVENTS.values()), "--"]
+        perf_args = ["--perf-ctl-fifo", str(ctl), "--perf-ack-fifo", str(ack)]
+    cmd = perf_prefix + (["setarch", "-R"] if args.no_aslr else []) + (
         ["taskset", "-c", args.taskset] if args.taskset else []) + [
         str(args.build_dir / "core_bench"), "--dataset", dataset, "--query", query,
         "--query-dir", args.query_dir, "--strategy", strategy, "--method", args.method,
         "--max-events", str(args.max_events), "--repeat", str(repeat),
-        "--out-json", str(json_path)]
+        "--out-json", str(json_path)] + perf_args
     with open(out_dir / f"{label}.log", "a") as log:
         capture = None
         if args.mode == "tracy":
@@ -212,9 +277,18 @@ def attempt(args, out_dir, dataset, query, strategy, repeat, label):
                 kill(capture)
                 return "capture_hung", None
 
+    if fifo_dir is not None:
+        shutil.rmtree(fifo_dir, ignore_errors=True)
     if not json_path.exists():
         return f"exit_{bench.returncode}", None
     summary = json.loads(json_path.read_text())
+    if args.perf:
+        # perf writes its file when the command exits; a run with no counts
+        # is a failed measurement, not a zero.
+        counts = parse_perf_csv(perf_csv) if perf_csv.exists() else {}
+        if summary.get("status") == "ok" and not counts:
+            return "no_perf_counts", None
+        summary.update(counts)
     summary["process_wall_s"] = round(time.monotonic() - start, 3)
     summary["aslr"] = "off" if args.no_aslr else "on"
     if mhz:
@@ -274,6 +348,10 @@ def main() -> None:
     parser.add_argument("--exit-grace", type=float, default=120,
                         help="seconds core_bench may take to exit after its summary")
     parser.add_argument("--retries", type=int, default=2)
+    parser.add_argument("--perf", action="store_true",
+                        help="chrono mode: also count hardware events (perf stat) around "
+                             "core_bench's timed loop only; needs "
+                             "kernel.perf_event_paranoid <= 2")
     parser.add_argument("--export-and-delete", action="store_true",
                         help="export each trace to CSV right after capture, delete the .tracy")
     parser.add_argument("--out-dir", type=Path, default=None,
@@ -286,6 +364,15 @@ def main() -> None:
         sys.exit(f"no core_bench in {args.build_dir}")
     if args.mode == "tracy" and not (args.tools_dir / "tracy-capture").exists():
         sys.exit(f"no tracy-capture in {args.tools_dir}; run scripts/build_tracy_tools.sh")
+    if args.perf:
+        if args.mode != "chrono":
+            sys.exit("--perf needs --mode chrono")
+        paranoid = perf_paranoid()
+        if paranoid is None or paranoid > 2:
+            sys.exit(f"--perf: kernel.perf_event_paranoid is {paranoid}, needs <= 2: "
+                     "sudo sysctl kernel.perf_event_paranoid=2 (resets at reboot)")
+        if shutil.which("perf") is None:
+            sys.exit("--perf: no perf binary on PATH")
     methods = args.methods or [args.method]
     if args.mode == "tracy" and any(m != "plain" for m in methods):
         sys.exit("only --method plain runs under Tracy; the others are chrono measurements")

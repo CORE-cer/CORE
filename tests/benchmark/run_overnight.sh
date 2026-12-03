@@ -76,6 +76,25 @@
 #       baselines: with every switch, baseline, the tree and the tree with
 #       _skip, _obdd and _skip_obdd; with no switch, baseline, the tree and the
 #       tree with _skip_obdd. Not in the default stage list.
+#   S10 what a tree decision costs now (backlog items 50, 46, 45): with every
+#       engine switch an atom costs 2.5-5 ns, so is the walk around it now a
+#       real share of a decision, and does the tree's layout matter again?
+#       The tree is minterm_tree_interned_merge. Two parts (--stages S10a,S10b):
+#       S10a the four tree layouts (_checked, default, _array, _array_implicit),
+#           replay decomposition plus the walk methods (walk: the walk alone,
+#           atom outcomes read from a mask; walk_eval: the same loop with the
+#           real atoms), 3 repeats. smart_homes (integer comparisons, incl. the
+#           eq_never_* control: every branch predictable) in both regimes, a
+#           same-night replication of item 26; taxis (interned strings, the AND
+#           families, real q1/q5/q9) with every switch, the AND and real
+#           queries also with _skip in each layout and _obdd (item 45).
+#       S10b hardware counters (tracy_runs.py --perf: cycles, instructions,
+#           branches, branch misses, L1 misses, counted around the timed loop
+#           only), every switch, a few queries of each kind. Needs
+#           kernel.perf_event_paranoid <= 2 (sudo sysctl
+#           kernel.perf_event_paranoid=2); skipped with a warning otherwise.
+#       Analysis: tests/benchmark/decision_cost.py <OUT_DIR>. Not in the
+#       default stage list.
 #
 # Every timing build must be Release (-O3 -DNDEBUG); the script refuses to start
 # otherwise. Runs under systemd-inhibit so the machine cannot suspend mid-run.
@@ -241,6 +260,13 @@ if [ "$SMOKE" = 1 ]; then
   REAL="stocks/q1_*.txt taxis/q1_*.txt"
   S9_SYN="taxis/and_rare_04x2.txt taxis/and_common_04x4.txt"
   S9_REAL="taxis/q1_any.txt"
+  S10_SH="smart_homes/eq_never_04.txt smart_homes/eq_ladder_04.txt"
+  S10_TX_OTHER="taxis/str_rep_eq_08.txt"
+  S10_TX_AND="taxis/and_rare_04x4.txt"
+  S10_TX_REAL="taxis/q1_any.txt"
+  S10P_SH="smart_homes/eq_never_04.txt"
+  S10P_TX="taxis/and_rare_04x4.txt"
+  S10P_TX_REAL="taxis/q1_any.txt"
   EV=20000; FINE_EV=20000; R_CHRONO=1; R_TRACY=1; R_REAL=1; R_DEC=1; R_PROBE=1
   COOL_MAX_S=60
 else
@@ -269,6 +295,24 @@ else
   S9_SYN="taxis/and_* taxis/floor_01.txt taxis/str_eq_ladder_08.txt
           taxis/arith3_rep_08.txt"
   S9_REAL="taxis/*"
+  S10_SH="smart_homes/floor_01.txt smart_homes/rep_eq_04.txt smart_homes/rep_eq_16.txt
+          smart_homes/rep_eq_50.txt smart_homes/rep_eq_100.txt smart_homes/rep_eq_200.txt
+          smart_homes/thr_ladder_08.txt smart_homes/thr_ladder_24.txt
+          smart_homes/eq_ladder_04.txt smart_homes/eq_ladder_08.txt smart_homes/eq_ladder_16.txt
+          smart_homes/eq_ladder_04_guard.txt smart_homes/eq_ladder_08_guard.txt
+          smart_homes/eq_ladder_16_guard.txt smart_homes/eq_never_04.txt
+          smart_homes/eq_never_08.txt smart_homes/eq_never_16.txt
+          smart_homes/worst_mix_08.txt smart_homes/worst_mix_16.txt"
+  S10_TX_OTHER="taxis/floor_01.txt taxis/str_rep_eq_08.txt taxis/str_rep_eq_24.txt
+                taxis/arith3_rep_04.txt taxis/arith3_rep_24.txt taxis/arith3d_ladder_04.txt
+                taxis/arith3d_ladder_08.txt"
+  S10_TX_AND="taxis/and_rare_04x4.txt taxis/and_rare_08x4.txt taxis/and_common_08x4.txt"
+  S10_TX_REAL="taxis/q1_any.txt taxis/q5_any.txt taxis/q9_any.txt"
+  S10P_SH="smart_homes/floor_01.txt smart_homes/rep_eq_16.txt smart_homes/eq_ladder_16.txt
+           smart_homes/eq_never_16.txt smart_homes/thr_ladder_24.txt
+           smart_homes/worst_mix_16.txt"
+  S10P_TX="taxis/str_rep_eq_24.txt taxis/and_rare_08x4.txt taxis/and_common_08x4.txt"
+  S10P_TX_REAL="taxis/q1_any.txt"
   EV=0; FINE_EV=200000; R_CHRONO=5; R_TRACY=3; R_REAL=3; R_DEC=3; R_PROBE=3
 fi
 # smart_homes q3_none/q4_none: 7.85/6.67 GB of expected output, excluded like tests/e2e.
@@ -473,6 +517,67 @@ if want S9; then
     --out-dir "$OUT/s9_real_decomp" >> "$OUT/s9.log" 2>&1
   $PY $DECOMPOSE "$OUT/s9_and_decomp" > "$OUT/s9_and_decompose.log" 2>&1
   $PY $DECOMPOSE "$OUT/s9_real_decomp" > "$OUT/s9_real_decompose.log" 2>&1
+fi
+
+if want S10a || want S10b; then
+  DEC="plain predicate replay replay_no_out calib"
+  DECOMPOSE=tests/benchmark/decompose.py
+  T=minterm_tree_interned_merge
+  # The four layouts (an empty suffix is the default, PointerDirectEval).
+  layouts() { for l in _checked "" _array _array_implicit; do echo "$1$l${2:-}"; done; }
+  # run_s10 <out subdir> <query-dir> <methods> <queries...> -- <strategies...>
+  run_s10() {
+    local sub="$1" qdir="$2" methods="$3"; shift 3
+    local queries=() strategies=()
+    while [ "$1" != "--" ]; do queries+=("$1"); shift; done; shift
+    strategies=("$@")
+    $PY $RUNS --mode chrono --build-dir $PLAIN --query-dir "$qdir" --queries "${queries[@]}" \
+      --methods $methods --strategies "${strategies[@]}" --repeats $R_DEC \
+      --max-events $EV $S10_EXTRA --out-dir "$OUT/$sub" >> "$OUT/s10.log" 2>&1
+  }
+fi
+
+if want S10a; then
+  S10_EXTRA=""
+  SH_TREES="$(layouts $T) $(layouts $T $ALL)"
+  TX_TREES="$(layouts $T $ALL)"
+  AND_TREES="$TX_TREES $(layouts ${T}_skip $ALL) ${T}_obdd$ALL"
+  stage "S10a layouts, smart_homes, both regimes"
+  run_s10 s10a_sh_decomp queries_optimization "$DEC" $S10_SH -- \
+    baseline baseline$ALL $SH_TREES
+  run_s10 s10a_sh_walk queries_optimization "walk walk_eval" $S10_SH -- $SH_TREES
+  stage "S10a layouts, taxis, every switch"
+  run_s10 s10a_tx_decomp queries_optimization "$DEC" $S10_TX_OTHER -- \
+    baseline$ALL $TX_TREES
+  run_s10 s10a_tx_decomp queries_optimization "$DEC" $S10_TX_AND -- \
+    baseline$ALL $AND_TREES
+  run_s10 s10a_tx_walk queries_optimization "walk walk_eval" $S10_TX_OTHER -- $TX_TREES
+  run_s10 s10a_tx_walk queries_optimization "walk walk_eval" $S10_TX_AND -- $AND_TREES
+  run_s10 s10a_txreal_decomp queries "$DEC" $S10_TX_REAL -- baseline$ALL $AND_TREES
+  run_s10 s10a_txreal_walk queries "walk walk_eval" $S10_TX_REAL -- $AND_TREES
+  for d in s10a_sh_decomp s10a_tx_decomp s10a_txreal_decomp; do
+    $PY $DECOMPOSE "$OUT/$d" > "$OUT/${d}ose.log" 2>&1 || true
+  done
+fi
+
+if want S10b; then
+  PARANOID=$(cat /proc/sys/kernel/perf_event_paranoid 2>/dev/null || echo 99)
+  if [ "$PARANOID" -gt 2 ] || ! command -v perf > /dev/null; then
+    echo "WARNING: S10b skipped: kernel.perf_event_paranoid is $PARANOID (needs <= 2:" \
+      "sudo sysctl kernel.perf_event_paranoid=2) or perf is missing" \
+      | tee -a "$OUT/run_info.txt"
+  else
+    S10_EXTRA="--perf"
+    P_TREES="$T$ALL ${T}_array_implicit$ALL"
+    P_AND_TREES="$P_TREES ${T}_skip$ALL ${T}_obdd$ALL"
+    stage "S10b hardware counters"
+    run_s10 s10b_perf queries_optimization "predicate calib" $S10P_SH -- baseline$ALL $P_TREES
+    run_s10 s10b_perf queries_optimization "walk walk_eval" $S10P_SH -- $P_TREES
+    run_s10 s10b_perf queries_optimization "predicate calib" $S10P_TX -- baseline$ALL $P_AND_TREES
+    run_s10 s10b_perf queries_optimization "walk walk_eval" $S10P_TX -- $P_AND_TREES
+    run_s10 s10b_perf_real queries "predicate calib" $S10P_TX_REAL -- baseline$ALL $P_AND_TREES
+    run_s10 s10b_perf_real queries "walk walk_eval" $S10P_TX_REAL -- $P_AND_TREES
+  fi
 fi
 
 probe end
