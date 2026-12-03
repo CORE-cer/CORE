@@ -3,6 +3,7 @@
 #include <z3++.h>
 
 #include <cstddef>
+#include <optional>
 #include <stdexcept>
 #include <unordered_map>
 
@@ -108,6 +109,16 @@ class PhysicalPredicateZ3Algebra : public BooleanAlgebra<z3::expr> {
     bool satisfiable = (result == z3::sat);
     sat_cache_.emplace(phi, satisfiable);
     return satisfiable;
+  }
+
+  // isSat, with "unknown" reported as nullopt instead of thrown (an unknown is
+  // never cached, exactly as in isSat).
+  std::optional<bool> trySat(const z3::expr& phi) const override {
+    try {
+      return isSat(phi);
+    } catch (const SatUnknownError&) {
+      return std::nullopt;
+    }
   }
 };
 

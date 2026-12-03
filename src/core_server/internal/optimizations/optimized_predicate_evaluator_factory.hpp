@@ -9,6 +9,7 @@
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
 #include "core_server/internal/optimizations/optimized_predicate_evaluator.hpp"
 #include "core_server/internal/optimizations/predicate_evaluation_strategy.hpp"
+#include "core_server/internal/optimizations/short_circuit_strategy.hpp"
 #include "core_server/internal/optimizations/string_equality_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
 
@@ -25,7 +26,8 @@ bool is_minterm_tree_available();
 // `atom_ordering`/`string_equality`/`tree_layout`/`opaque_atom_merging` are
 // only meaningful for
 // MintermTree; ignored otherwise. `context` carries the engine switches and the
-// query's event types (see evaluation/evaluation_context.hpp).
+// query's event types (see evaluation/evaluation_context.hpp). `short_circuit`
+// (backlog items 36, 38) is only meaningful for MintermTree, too.
 //
 // Lives in a .cpp so that only that one translation unit ever includes the
 // optimization's heavy dependencies.
@@ -36,6 +38,7 @@ std::shared_ptr<OptimizedPredicateEvaluator> make_optimized_predicate_evaluator(
   StringEqualityStrategy string_equality = StringEqualityStrategy::Opaque,
   TreeLayoutStrategy tree_layout = TreeLayoutStrategy::PointerDirectEval,
   OpaqueAtomMergingStrategy opaque_atom_merging = OpaqueAtomMergingStrategy::Off,
-  const Evaluation::EvaluationContext& context = {});
+  const Evaluation::EvaluationContext& context = {},
+  ShortCircuitStrategy short_circuit = ShortCircuitStrategy::Off);
 
 }  // namespace CORE::Internal::Optimizations

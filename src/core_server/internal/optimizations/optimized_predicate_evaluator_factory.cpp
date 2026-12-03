@@ -10,6 +10,7 @@
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
 #include "core_server/internal/optimizations/optimized_predicate_evaluator.hpp"
 #include "core_server/internal/optimizations/predicate_evaluation_strategy.hpp"
+#include "core_server/internal/optimizations/short_circuit_strategy.hpp"
 #include "core_server/internal/optimizations/string_equality_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
 
@@ -43,7 +44,8 @@ std::shared_ptr<OptimizedPredicateEvaluator> make_optimized_predicate_evaluator(
   StringEqualityStrategy string_equality,
   TreeLayoutStrategy tree_layout,
   OpaqueAtomMergingStrategy opaque_atom_merging,
-  const Evaluation::EvaluationContext& context) {
+  const Evaluation::EvaluationContext& context,
+  ShortCircuitStrategy short_circuit) {
   switch (strategy) {
     case PredicateEvaluationStrategy::Default:
       return nullptr;
@@ -57,7 +59,8 @@ std::shared_ptr<OptimizedPredicateEvaluator> make_optimized_predicate_evaluator(
         string_equality,
         tree_layout,
         opaque_atom_merging,
-        context);
+        context,
+        short_circuit);
 
       // Make the run self-documenting so a benchmark can confirm the
       // optimization was really active. (There is no logger when no server

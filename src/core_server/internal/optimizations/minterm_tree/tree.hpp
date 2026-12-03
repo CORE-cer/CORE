@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <ostream>
 #include <queue>
 #include <sstream>
@@ -44,6 +45,11 @@ class MintermTreeNode {
   // built. Only the walk benchmark reads it (MintermTreeEvaluator's
   // debug_walk_with_masks); kept last so the walked fields keep their offsets.
   uint32_t atom_id = 0;
+  // Internal nodes: the formula of split_atom (what refine() split on). Only
+  // the optional don't-care reduction (reduce_dont_cares, backlog item 38)
+  // reads it, to rebuild regions after nodes are removed; never read while
+  // events are evaluated. Last, for the same reason as atom_id.
+  std::optional<Predicate> split_formula;
 
   explicit MintermTreeNode(Predicate p) : phi(std::move(p)) {}
 
@@ -54,9 +60,20 @@ class MintermTreeNode {
   // satisfiable inside it; otherwise psi is already decided there and nothing
   // changes (this is the pruning that makes correlated atoms cheap).
   // Returns how many leaves were split, so callers can track the tree size.
+  //
+  // `owners` (optional; ShortCircuitStrategy::SkipDecidedAtoms, backlog item
+  // 36): the formulas of the predicates that contain `atom`. A leaf whose
+  // region already decides every one of them (each is true everywhere in it,
+  // or false everywhere) is not split: whatever the atom says there, no
+  // predicate's answer changes, so testing it would be wasted. Checked at leaves
+  // only, since a region deep in the tree is more decided than its ancestors.
+  // Every predicate still has one value on every leaf (the predicates of a
+  // skipped atom are decided there already, the others do not contain it), so
+  // the leaves' bitsets are computed exactly as before.
   size_t refine(CEA::PhysicalPredicate* atom,
                 const Predicate& psi,
-                const BooleanAlgebra<Predicate>& algebra) {
+                const BooleanAlgebra<Predicate>& algebra,
+                const std::vector<Predicate>* owners = nullptr) {
     Predicate phi_and_psi = algebra.And(phi, psi);
     Predicate phi_and_not_psi = algebra.And(phi, algebra.Not(psi));
 
@@ -66,12 +83,15 @@ class MintermTreeNode {
     }
 
     if (isLeaf()) {
+      if (owners != nullptr && all_decided(*owners, algebra)) return 0;
       split_atom = atom;
+      split_formula = psi;
       left = std::make_unique<MintermTreeNode<Predicate>>(std::move(phi_and_psi));
       right = std::make_unique<MintermTreeNode<Predicate>>(std::move(phi_and_not_psi));
       return 1;
     }
-    return left->refine(atom, psi, algebra) + right->refine(atom, psi, algebra);
+    return left->refine(atom, psi, algebra, owners)
+           + right->refine(atom, psi, algebra, owners);
   }
 
   // Collapses this subtree wherever a split turned out to teach nothing: after
@@ -112,9 +132,91 @@ class MintermTreeNode {
       left.reset();
       right.reset();
       split_atom = nullptr;
+      split_formula.reset();
       collapsed++;
     }
     return collapsed;
+  }
+
+  // ---- Don't-care reduction (ShortCircuitStrategy::DontCareReduction) -----
+  //
+  // reduce() removes a test whose two children are the same leaf. This removes
+  // a test whose children DIFFER, when one of them still gives the right answer
+  // for every event that reaches the test: OBDD reduction "with don't-cares"
+  // (backlog item 38). Z3 has pruned the regions no event can be in, so a
+  // child can be right for the other child's events too.
+  //
+  // Example (taxis q1, predicates `pickup = A AND dropoff = B`): under
+  // "pickup != East Harlem North", the test "dropoff = Midwood?" has a leaf
+  // (none) on its true side and the rest of the tree on its false side. A trip
+  // with dropoff Midwood that walks the false side instead also ends in a leaf
+  // that says (none), since it cannot have the other predicates' dropoffs. So
+  // the test goes, and the typical trip tests one atom fewer.
+  //
+  // Unlike reduce(), this can make SOME paths longer: the events that went to
+  // the removed child now walk the kept one (the Midwood trips above walk the
+  // remaining pickup tests). The typical path gets shorter when those events
+  // are rare.
+  //
+  // Must run after every leaf's satisfied_predicates is final (after reduce()).
+  // `formulas` are the predicates the leaves' bits stand for, as (bit index,
+  // formula); `region` is the region reaching this node (the root's: true).
+  // Post-order: a node is examined after its children are reduced, while its
+  // own region is still exact (its ancestors are untouched). Each candidate is
+  // checked with the solver (one check per reachable leaf, plus one per node to
+  // skip unreachable branches); `budget` is how many checks may still be spent.
+  // Once it runs out nothing more is removed, and every removal already made
+  // was checked, so the tree stays exact. An undecidable check (trySat) keeps
+  // the node. Returns how many tests were removed. Leaves the phi of nodes
+  // below a removal stale: call recompute_regions afterwards.
+  size_t reduce_dont_cares(const BooleanAlgebra<Predicate>& algebra,
+                           const std::vector<std::pair<size_t, Predicate>>& formulas,
+                           const Predicate& region,
+                           size_t& budget) {
+    if (isLeaf()) return 0;
+    const Predicate true_side = algebra.And(region, *split_formula);
+    const Predicate false_side = algebra.And(region, algebra.Not(*split_formula));
+    size_t removed = left->reduce_dont_cares(algebra, formulas, true_side, budget)
+                     + right->reduce_dont_cares(algebra, formulas, false_side, budget);
+
+    // Keep the false child if it is right for the events of the true side,
+    // or the true child if it is right for those of the false side.
+    const bool keep_right = right->exact_for(algebra, formulas, true_side, budget);
+    const bool keep_left = left->exact_for(algebra, formulas, false_side, budget);
+    if (!keep_right && !keep_left) return removed;
+    // Both work: keep the smaller one (fewer tests below it).
+    const bool use_right = keep_right
+                           && (!keep_left
+                               || right->internal_node_count()
+                                    <= left->internal_node_count());
+    std::unique_ptr<MintermTreeNode<Predicate>> kept = use_right ? std::move(right)
+                                                                 : std::move(left);
+    left.reset();
+    right.reset();
+    // Take the kept child's place, keeping this node's own (exact) region.
+    split_atom = kept->split_atom;
+    split_formula = std::move(kept->split_formula);
+    satisfied_predicates = std::move(kept->satisfied_predicates);
+    atom_id = kept->atom_id;
+    left = std::move(kept->left);
+    right = std::move(kept->right);
+    return removed + 1;
+  }
+
+  // Sets every node's phi to the region that actually reaches it, from the
+  // root (`region`, i.e. true) down. After reduce_dont_cares the leaves are
+  // then an exact partition of the space again, as they are after refine().
+  void
+  recompute_regions(const BooleanAlgebra<Predicate>& algebra, const Predicate& region) {
+    phi = region;
+    if (isLeaf()) return;
+    left->recompute_regions(algebra, algebra.And(region, *split_formula));
+    right->recompute_regions(algebra, algebra.And(region, algebra.Not(*split_formula)));
+  }
+
+  size_t internal_node_count() const {
+    if (isLeaf()) return 0;
+    return 1 + left->internal_node_count() + right->internal_node_count();
   }
 
   void collectLeaves(std::vector<MintermTreeNode<Predicate>*>& leaves) {
@@ -197,6 +299,60 @@ class MintermTreeNode {
   }
 
  private:
+  // True if every formula in `owners` has one value throughout this node's
+  // region (refine's skip rule). An undecidable check counts as "not decided",
+  // so the atom is split on as without the rule.
+  bool all_decided(const std::vector<Predicate>& owners,
+                   const BooleanAlgebra<Predicate>& algebra) const {
+    if (owners.empty()) return false;
+    for (const Predicate& owner : owners) {
+      std::optional<bool> can_hold = algebra.trySat(algebra.And(phi, owner));
+      if (!can_hold.has_value()) return false;
+      if (!*can_hold) continue;  // false everywhere here
+      std::optional<bool> can_fail = algebra.trySat(algebra.And(phi, algebra.Not(owner)));
+      if (!can_fail.has_value() || *can_fail) return false;  // undecided (or unknown)
+    }
+    return true;
+  }
+
+  // True if every event of `region` that walks this subtree ends in a leaf
+  // whose bits are right for it: for each leaf, the part of `region` that
+  // reaches it must make each formula exactly what the leaf says (bit set:
+  // the formula holds; bit clear: it does not). Spends `budget` per check;
+  // false once it is spent or a check is undecidable (the caller then keeps
+  // the node).
+  bool exact_for(const BooleanAlgebra<Predicate>& algebra,
+                 const std::vector<std::pair<size_t, Predicate>>& formulas,
+                 const Predicate& region,
+                 size_t& budget) const {
+    if (budget == 0) return false;
+    budget--;
+    std::optional<bool> reachable = algebra.trySat(region);
+    if (!reachable.has_value()) return false;
+    if (!*reachable) return true;  // no event of `region` gets here
+    if (!isLeaf()) {
+      return left->exact_for(algebra, formulas, algebra.And(region, *split_formula), budget)
+             && right->exact_for(algebra,
+                                 formulas,
+                                 algebra.And(region, algebra.Not(*split_formula)),
+                                 budget);
+    }
+    // What the leaf claims, as one formula: the conjunction over every
+    // predicate of "it holds" (bit set) or "it does not" (bit clear).
+    Predicate claim = algebra.truePredicate();
+    for (const auto& [index, formula] : formulas) {
+      const bool set = index < satisfied_predicates.size()
+                       && satisfied_predicates.test(index);
+      claim = algebra.And(claim, set ? formula : algebra.Not(formula));
+    }
+    if (budget == 0) return false;
+    budget--;
+    // Right iff no event of the region contradicts the claim.
+    std::optional<bool> contradicted = algebra.trySat(
+      algebra.And(region, algebra.Not(claim)));
+    return contradicted.has_value() && !*contradicted;
+  }
+
   std::string leaf_text(const Printer& printer, size_t& next_leaf) const {
     std::string text = "leaf #" + std::to_string(next_leaf++) + " -> "
                        + printer.leaf_label(*this);

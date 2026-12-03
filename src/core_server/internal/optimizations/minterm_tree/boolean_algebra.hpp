@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <optional>
 #include <vector>
 
 namespace CORE::Internal::Optimizations::MintermTree {
@@ -27,6 +28,12 @@ class BooleanAlgebra {
   // True when at least one assignment of the underlying data satisfies p.
   // This is the only operation that may be expensive (it runs the solver).
   virtual bool isSat(const Predicate& p) const = 0;
+
+  // The same question, for callers that can live without an answer: nullopt
+  // when the algebra cannot decide (Z3's "unknown"), instead of throwing. The
+  // optional tree reductions (ShortCircuitStrategy) use it and then simply keep
+  // the tree as it is, rather than losing the whole tree over one check.
+  virtual std::optional<bool> trySat(const Predicate& p) const { return isSat(p); }
 
   // De Morgan: a OR b == NOT(NOT a AND NOT b). Implementations may override it
   // when they have a cheaper native form.

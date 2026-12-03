@@ -72,7 +72,8 @@ class SimpleQuery : public GenericQuery {
                               options.opaque_atom_merging,
                               Internal::Evaluation::EvaluationContext{
                                 options.switches,
-                                this->query_catalog.relevant_event_types()});
+                                this->query_catalog.relevant_event_types()},
+                              options.short_circuit);
     }
 
     std::optional<Internal::CEA::CEA> nondet_cea;

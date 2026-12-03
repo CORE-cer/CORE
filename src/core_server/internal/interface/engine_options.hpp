@@ -4,6 +4,7 @@
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
 #include "core_server/internal/optimizations/predicate_evaluation_strategy.hpp"
+#include "core_server/internal/optimizations/short_circuit_strategy.hpp"
 #include "core_server/internal/optimizations/string_equality_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
 
@@ -40,6 +41,13 @@ struct EngineOptions {
   // predicate_evaluation == MintermTree; inert otherwise.
   Optimizations::OpaqueAtomMergingStrategy
     opaque_atom_merging = Optimizations::OpaqueAtomMergingStrategy::Off;
+
+  // Whether the minterm-tree optimization removes tests that cannot change the
+  // answer, like the baseline's AND stopping at its first false atom (backlog
+  // items 36 and 38). Only meaningful when predicate_evaluation == MintermTree;
+  // inert otherwise. Never changes a result.
+  Optimizations::ShortCircuitStrategy
+    short_circuit = Optimizations::ShortCircuitStrategy::Off;
 
   // Engine-level fixes of per-event predicate-evaluation costs (backlog items
   // 18, 35, 8), each off by default. Unlike the fields above they apply to
