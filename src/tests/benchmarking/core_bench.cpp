@@ -386,7 +386,9 @@ int run(int argc, char** argv) {
                      config.string_equality,
                      config.tree_layout,
                      config.opaque_atom_merging,
-                     /*keep_predicate_copy=*/method != "plain",
+                     // optimized_evaluator() (walk, --path-diff) needs the copy.
+                     /*keep_predicate_copy=*/method != "plain"
+                       || !program.get<std::string>("--path-diff").empty(),
                      config.switches,
                      config.short_circuit);
   } catch (const Bench::UnsupportedQuery& error) {
@@ -416,7 +418,7 @@ int run(int argc, char** argv) {
                     other_config.string_equality,
                     other_config.tree_layout,
                     other_config.opaque_atom_merging,
-                    /*keep_predicate_copy=*/false,
+                    /*keep_predicate_copy=*/true,
                     other_config.switches,
                     other_config.short_circuit);
     auto mine = engine.optimized_evaluator();
