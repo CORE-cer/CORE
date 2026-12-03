@@ -25,6 +25,12 @@
 //                 trees printed through the engine's own log line
 //                 (optimized_predicate_evaluator_factory.cpp, CORE_PRINT_MINTERM_TREES),
 //                 for tests/benchmark/path_length_model.py.
+// --path-diff S   no timing: builds the query a second time with strategy S and
+//                 walks every event through both trees (debug_path_length),
+//                 reporting how many events test fewer / as many / more atoms
+//                 under --strategy than under S, and the largest change either
+//                 way (backlog items 36/38: the reductions shorten the typical
+//                 path but may lengthen rarer ones). Both must be tree strategies.
 //
 // Usage:
 //   core_bench --dataset smart_homes --query rep_eq_24.txt --strategy minterm_tree
@@ -38,6 +44,7 @@
 #include "quill/Backend.h"  // must precede the ANTLR headers, see bench_common.hpp
 // clang-format on
 
+#include <algorithm>
 #include <argparse/argparse.hpp>
 #include <chrono>
 #include <cstddef>
@@ -61,6 +68,7 @@
 #include "core_server/internal/optimizations/optimized_predicate_evaluator.hpp"
 #include "core_server/internal/optimizations/optimized_predicate_evaluator_factory.hpp"
 #include "core_server/internal/optimizations/predicate_evaluation_strategy.hpp"
+#include "core_server/internal/optimizations/short_circuit_strategy.hpp"
 #include "core_server/internal/optimizations/string_equality_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
 #include "shared/datatypes/bitset.hpp"
@@ -74,6 +82,7 @@ using CORE::Internal::Evaluation::EngineSwitches;
 using CORE::Internal::Optimizations::AtomOrderingStrategy;
 using CORE::Internal::Optimizations::OpaqueAtomMergingStrategy;
 using CORE::Internal::Optimizations::PredicateEvaluationStrategy;
+using CORE::Internal::Optimizations::ShortCircuitStrategy;
 using CORE::Internal::Optimizations::StringEqualityStrategy;
 using CORE::Internal::Optimizations::TreeLayoutStrategy;
 namespace Bench = CORE::Internal::Benchmarking;
@@ -93,6 +102,7 @@ struct StrategyConfig {
   TreeLayoutStrategy tree_layout = TreeLayoutStrategy::PointerDirectEval;
   OpaqueAtomMergingStrategy opaque_atom_merging = OpaqueAtomMergingStrategy::Off;
   EngineSwitches switches;
+  ShortCircuitStrategy short_circuit = ShortCircuitStrategy::Off;
 };
 
 // Strategy names, as used by tests/benchmark/tracy_runs.py --strategies.
@@ -107,6 +117,11 @@ struct StrategyConfig {
 // Before the layout suffix, a minterm_tree* name can also end in `_merge`
 // (backlog item 33): structurally identical opaque atoms share one boolean,
 // e.g. minterm_tree_merge or minterm_tree_interned_merge_array.
+//
+// Between `_merge` and the layout suffix (or at the end without them), a
+// short-circuit suffix (backlog items 36, 38): `_skip` (SkipDecidedAtoms),
+// `_obdd` (DontCareReduction) or `_skip_obdd` (Both), e.g.
+// minterm_tree_interned_merge_skip_obdd or minterm_tree_obdd_array.
 //
 // After all of that, ANY name, baseline included, can carry engine switches
 // (evaluation/evaluation_context.hpp) as `+` tokens in any order: `+fold`
@@ -166,7 +181,22 @@ StrategyConfig strategy_without_switches(const std::string& full_name) {
       break;
     }
   }
-  // Then the opaque-atom merging suffix, which sits before the layout's.
+  // Then the short-circuit suffix, which sits before the layout's (the
+  // longest first, since "_skip_obdd" also ends in "_obdd").
+  auto short_circuit = ShortCircuitStrategy::Off;
+  const std::pair<std::string, ShortCircuitStrategy> short_circuit_suffixes[] = {
+    {"_skip_obdd", ShortCircuitStrategy::Both},
+    {"_obdd", ShortCircuitStrategy::DontCareReduction},
+    {"_skip", ShortCircuitStrategy::SkipDecidedAtoms},
+  };
+  for (const auto& [suffix, value] : short_circuit_suffixes) {
+    if (name.size() > suffix.size() && name.ends_with(suffix)) {
+      name.resize(name.size() - suffix.size());
+      short_circuit = value;
+      break;
+    }
+  }
+  // Then the opaque-atom merging suffix, which sits before both.
   auto merging = OpaqueAtomMergingStrategy::Off;
   const std::string merge_suffix = "_merge";
   if (name.size() > merge_suffix.size() && name.ends_with(merge_suffix)) {
@@ -175,6 +205,7 @@ StrategyConfig strategy_without_switches(const std::string& full_name) {
   }
 
   StrategyConfig tree{PES::MintermTree, AOS::AsDiscovered, SES::Opaque, layout, merging};
+  tree.short_circuit = short_circuit;
   if (name == "minterm_tree") {
   } else if (name == "minterm_tree_ordered") {
     tree.atom_ordering = AOS::MostSharedAttributesFirst;
@@ -235,7 +266,8 @@ int run(int argc, char** argv) {
     .help(
       "baseline, minterm_tree, minterm_tree_ordered, minterm_tree_interned, "
       "minterm_tree_interned_ordered; any minterm_tree* name may end in _merge (merge "
-      "identical opaque atoms) and then in a tree-layout suffix: _checked (the original "
+      "identical opaque atoms), then in _skip, _obdd or _skip_obdd (short-circuit, items "
+      "36/38), and then in a tree-layout suffix: _checked (the original "
       "walk through operator()), _array or _array_implicit; without one, the default "
       "pointer walk with direct eval() (_direct names it too). Any name, baseline "
       "included, may then carry engine switches: +fold (type checks folded, item 18), "
@@ -262,6 +294,11 @@ int run(int argc, char** argv) {
     .default_value(false)
     .implicit_value(true)
     .help("only build the query and print its minterm trees (no events, no timing)");
+  program.add_argument("--path-diff")
+    .default_value(std::string{})
+    .help(
+      "compare every event's tree path under --strategy with the one under this "
+      "strategy (no timing; both must be tree strategies)");
   program.parse_args(argc, argv);
 
   const std::string dataset = program.get<std::string>("--dataset");
@@ -315,7 +352,8 @@ int run(int argc, char** argv) {
                        config.tree_layout,
                        config.opaque_atom_merging,
                        /*keep_predicate_copy=*/false,
-                       config.switches);
+                       config.switches,
+                       config.short_circuit);
     } catch (const Bench::UnsupportedQuery& error) {
       std::cerr << "core_bench: " << error.what() << std::endl;
       code = 3;
@@ -349,7 +387,8 @@ int run(int argc, char** argv) {
                      config.tree_layout,
                      config.opaque_atom_merging,
                      /*keep_predicate_copy=*/method != "plain",
-                     config.switches);
+                     config.switches,
+                     config.short_circuit);
   } catch (const Bench::UnsupportedQuery& error) {
     json << ",\"status\":\"unsupported\",\"reason\":\"" << json_escape(error.what())
          << "\",\"profile_level\":\"" << profile_level() << "\"}";
@@ -363,6 +402,54 @@ int run(int argc, char** argv) {
   events.reserve(all_events.size());
   for (auto& event : all_events) {
     if (engine.is_relevant(event->get_event_type_id())) events.push_back(event);
+  }
+
+  // --path-diff: per-event path lengths under two strategies, then exit.
+  if (const std::string other_name = program.get<std::string>("--path-diff");
+      !other_name.empty()) {
+    const StrategyConfig other_config = strategy_from_name(other_name);
+    Bench::BenchEvaluator other;
+    other.declare_stream(Bench::read_file(base + "/declaration.core"));
+    other.add_query(query_text,
+                    other_config.strategy,
+                    other_config.atom_ordering,
+                    other_config.string_equality,
+                    other_config.tree_layout,
+                    other_config.opaque_atom_merging,
+                    /*keep_predicate_copy=*/false,
+                    other_config.switches,
+                    other_config.short_circuit);
+    auto mine = engine.optimized_evaluator();
+    auto theirs = other.optimized_evaluator();
+    if (mine == nullptr || theirs == nullptr) {
+      throw std::runtime_error("--path-diff needs two tree strategies");
+    }
+    size_t decisions = 0, other_decisions = 0, shorter = 0, equal = 0, longer = 0;
+    size_t max_increase = 0, max_decrease = 0;
+    for (auto& event : events) {
+      CORE::Types::EventWrapper wrapper(event);
+      const size_t here = mine->debug_path_length(wrapper);
+      const size_t there = theirs->debug_path_length(wrapper);
+      decisions += here;
+      other_decisions += there;
+      if (here < there) {
+        shorter++;
+        max_decrease = std::max(max_decrease, there - here);
+      } else if (here > there) {
+        longer++;
+        max_increase = std::max(max_increase, here - there);
+      } else {
+        equal++;
+      }
+    }
+    json << ",\"status\":\"ok\",\"path_diff_against\":\"" << json_escape(other_name)
+         << "\",\"event_count\":" << events.size() << ",\"decisions\":" << decisions
+         << ",\"other_decisions\":" << other_decisions << ",\"shorter\":" << shorter
+         << ",\"equal\":" << equal << ",\"longer\":" << longer
+         << ",\"max_increase\":" << max_increase << ",\"max_decrease\":" << max_decrease
+         << ",\"profile_level\":\"" << profile_level() << "\"}";
+    emit(json.str(), out_json);
+    return 0;
   }
 
   // Replay methods: every event's bitset is recorded first, outside the timing.

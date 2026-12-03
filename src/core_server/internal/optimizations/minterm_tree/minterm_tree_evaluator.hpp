@@ -32,6 +32,7 @@
 #include "core_server/internal/optimizations/minterm_tree/tree_printing.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
 #include "core_server/internal/optimizations/optimized_predicate_evaluator.hpp"
+#include "core_server/internal/optimizations/short_circuit_strategy.hpp"
 #include "core_server/internal/optimizations/string_equality_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
 #include "shared/datatypes/aliases/event_type_id.hpp"
@@ -112,6 +113,12 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   // (32 MB) the type's tree uses ArrayCompact instead, and describe() says so.
   static constexpr size_t kMaxImplicitTreeDepth = 20;
 
+  // ShortCircuitStrategy::DontCareReduction checks each removal with the
+  // solver; at most this many checks per tree, so a large tree (up to
+  // kMaxLeavesPerTree leaves) cannot make compiling a query slow. Past it the
+  // tree keeps the tests not yet removed (still exact).
+  static constexpr size_t kMaxDontCareChecks = 20000;
+
   // `predicates` is the query's full predicate list; bit i of the result
   // corresponds to predicates[i]. The evaluator co-owns the predicates, so it
   // stays valid however the caller's copies come and go. `max_leaves_per_tree`
@@ -130,7 +137,8 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     StringEqualityStrategy string_equality = StringEqualityStrategy::Opaque,
     TreeLayoutStrategy tree_layout = TreeLayoutStrategy::PointerDirectEval,
     OpaqueAtomMergingStrategy opaque_atom_merging = OpaqueAtomMergingStrategy::Off,
-    const Evaluation::EvaluationContext& context = {})
+    const Evaluation::EvaluationContext& context = {},
+    ShortCircuitStrategy short_circuit = ShortCircuitStrategy::Off)
       : predicates_(predicates),
         context_(context),
         max_leaves_per_tree_(max_leaves_per_tree),
@@ -138,6 +146,7 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
         string_equality_(string_equality),
         tree_layout_(tree_layout),
         opaque_atom_merging_(opaque_atom_merging),
+        short_circuit_(short_circuit),
         translator_(ctx_, string_equality, opaque_atom_merging),
         algebra_(ctx_) {
     build();
@@ -350,11 +359,33 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     return leaves.size();
   }
 
+  // True when the leaves' regions (phi) of event_type's tree are a partition:
+  // satisfiable, pairwise disjoint, covering. Only the tree printer reads the
+  // regions after the build, but a reduction that left them stale (backlog
+  // item 38 without recompute_regions) would print wrong regions; tests check
+  // it here. False if the type has no tree.
+  bool debug_leaves_partition(Types::UniqueEventTypeId event_type) {
+    MintermTreeNode<z3::expr>* tree = tree_for(event_type);
+    if (tree == nullptr) return false;
+    std::vector<MintermTreeNode<z3::expr>*> leaves;
+    tree->collectLeaves(leaves);
+    std::vector<z3::expr> regions;
+    for (MintermTreeNode<z3::expr>* leaf : leaves) regions.push_back(leaf->phi);
+    return algebra_.isPartition(regions);
+  }
+
   // How many internal nodes MintermTreeNode::reduce() collapsed into leaves
   // for event_type's tree (0 if none, or if no tree exists for that type).
   size_t debug_reduced_node_count(Types::UniqueEventTypeId event_type) const {
     auto it = reduced_nodes_per_type_.find(event_type);
     return it == reduced_nodes_per_type_.end() ? 0 : it->second;
+  }
+
+  // How many tests the don't-care reduction (ShortCircuitStrategy, backlog
+  // item 38) removed from event_type's tree (0 if none, or no tree).
+  size_t debug_dont_care_removed_count(Types::UniqueEventTypeId event_type) const {
+    auto it = dont_care_removed_per_type_.find(event_type);
+    return it == dont_care_removed_per_type_.end() ? 0 : it->second;
   }
 
   // The atoms admitting event_type, as to_string(), in the order they were
@@ -520,6 +551,14 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
       out += "; weak attributes specialized";
     }
     // Same convention: only mentioned when non-default.
+    if (skips_decided_atoms(short_circuit_)) {
+      out += "; short-circuit: decided atoms skipped";
+    }
+    if (reduces_dont_cares(short_circuit_)) {
+      out += "; short-circuit: don't-care reduction ("
+             + std::to_string(dont_care_removed_) + " tests removed)";
+    }
+    // Same convention: only mentioned when non-default.
     switch (tree_layout_) {
       case TreeLayoutStrategy::Pointer:
         out += "; tree layout: pointer, checked operator()";
@@ -623,6 +662,7 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   StringEqualityStrategy string_equality_;
   TreeLayoutStrategy tree_layout_;
   OpaqueAtomMergingStrategy opaque_atom_merging_;
+  ShortCircuitStrategy short_circuit_;
   z3::context ctx_;
   PhysicalPredicateZ3Translator translator_;
   PhysicalPredicateZ3Algebra algebra_;
@@ -983,6 +1023,10 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   // Per event type: how many internal nodes MintermTreeNode::reduce()
   // collapsed for that type's tree. Absent for a type with no tree.
   std::unordered_map<Types::UniqueEventTypeId, size_t> reduced_nodes_per_type_;
+  // Per event type, and in total: tests removed by the don't-care reduction
+  // (ShortCircuitStrategy, backlog item 38).
+  std::unordered_map<Types::UniqueEventTypeId, size_t> dont_care_removed_per_type_;
+  size_t dont_care_removed_ = 0;
   // Per event type: the atoms, as to_string(), in the order they were refined
   // in (see debug_atom_order). Testing only.
   std::unordered_map<Types::UniqueEventTypeId, std::vector<std::string>> atom_order_per_type_;
@@ -1189,6 +1233,32 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     direct_event_types_[event_type] = reason;
   }
 
+  // For each atom (in `atoms`' order), the formulas of the tree predicates
+  // containing it, for SkipDecidedAtoms (backlog item 36). Ownership is by atom
+  // pointer, found by walking each predicate down to its atoms; a predicate
+  // that has no formula for this event type (it does not admit it) is false
+  // here whatever the atom says, so it is left out.
+  std::vector<std::vector<z3::expr>>
+  owner_formulas(const std::vector<CEA::PhysicalPredicate*>& atoms,
+                 const std::vector<std::pair<size_t, z3::expr>>& predicate_formulas) const {
+    std::unordered_map<const CEA::PhysicalPredicate*, std::vector<z3::expr>> by_atom;
+    for (const auto& [index, formula] : predicate_formulas) {
+      std::vector<CEA::PhysicalPredicate*> found;
+      GetAllAtomicPhysicalPredicates(predicates_[index].get(), found);
+      std::set<const CEA::PhysicalPredicate*> seen;
+      for (CEA::PhysicalPredicate* atom : found) {
+        if (seen.insert(atom).second) by_atom[atom].push_back(formula);
+      }
+    }
+    std::vector<std::vector<z3::expr>> owners;
+    owners.reserve(atoms.size());
+    for (CEA::PhysicalPredicate* atom : atoms) {
+      auto it = by_atom.find(atom);
+      owners.push_back(it == by_atom.end() ? std::vector<z3::expr>{} : it->second);
+    }
+    return owners;
+  }
+
   // Steps 2-6 of the build phase for one event type.
   void build_tree_for_event_type(Types::UniqueEventTypeId event_type,
                                  const std::vector<CEA::PhysicalPredicate*>& atoms) {
@@ -1270,14 +1340,21 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
       atom_order.push_back(atom->to_string());
     atom_order_per_type_[event_type] = std::move(atom_order);
 
-    // Step 3: refine a tree with the atoms.
+    // Step 3: refine a tree with the atoms. With SkipDecidedAtoms (backlog
+    // item 36) each atom also comes with the formulas of the predicates that
+    // contain it, and is not split on where all of those are already decided.
     std::unique_ptr<MintermTreeNode<z3::expr>> tree;
     {
       ZoneScopedN("MintermTree::refine");
+      std::optional<std::vector<std::vector<z3::expr>>> owners;
+      if (skips_decided_atoms(short_circuit_)) {
+        owners = owner_formulas(selected_atoms, predicate_formulas);
+      }
       tree = buildMintermTree<z3::expr>(selected_atoms,
                                         selected_formulas,
                                         algebra_,
-                                        max_leaves_per_tree_);
+                                        max_leaves_per_tree_,
+                                        owners.has_value() ? &*owners : nullptr);
     }
 
     // Step 4: per-leaf bitmask. A leaf sets bit i when its region implies
@@ -1312,6 +1389,23 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
       reduced_nodes_per_type_[event_type] = tree->reduce();
     }
     reduced_nodes_ += reduced_nodes_per_type_[event_type];
+
+    // Step 5c (DontCareReduction, backlog item 38): remove the tests whose
+    // other child gives the right answer anyway (MintermTreeNode::
+    // reduce_dont_cares), then make every node's region exact again. Before the
+    // atoms are numbered, specialized and flattened, so every layout and the
+    // walk benchmark see the reduced tree.
+    if (reduces_dont_cares(short_circuit_)) {
+      ZoneScopedN("MintermTree::reduce_dont_cares");
+      size_t budget = kMaxDontCareChecks;
+      const size_t removed = tree->reduce_dont_cares(algebra_,
+                                                     predicate_formulas,
+                                                     algebra_.truePredicate(),
+                                                     budget);
+      tree->recompute_regions(algebra_, algebra_.truePredicate());
+      dont_care_removed_per_type_[event_type] = removed;
+      dont_care_removed_ += removed;
+    }
 
     // Some of the leaves collected above may no longer exist after the
     // collapse (reduce() frees a collapsed node's children), and the vector's

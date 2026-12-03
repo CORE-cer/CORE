@@ -16,6 +16,7 @@
 #include "core_server/internal/optimizations/optimized_predicate_evaluator.hpp"
 #include "core_server/internal/optimizations/optimized_predicate_evaluator_factory.hpp"
 #include "core_server/internal/optimizations/predicate_evaluation_strategy.hpp"
+#include "core_server/internal/optimizations/short_circuit_strategy.hpp"
 #include "core_server/internal/optimizations/string_equality_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
 #include "shared/datatypes/aliases/event_type_id.hpp"
@@ -104,14 +105,17 @@ struct PredicateEvaluator {
       Optimizations::TreeLayoutStrategy::PointerDirectEval,
     Optimizations::OpaqueAtomMergingStrategy opaque_atom_merging =
       Optimizations::OpaqueAtomMergingStrategy::Off,
-    const EvaluationContext& context = {})
+    const EvaluationContext& context = {},
+    Optimizations::ShortCircuitStrategy short_circuit =
+      Optimizations::ShortCircuitStrategy::Off)
       : PredicateEvaluator(to_shared(std::move(unique_predicates)),
                            strategy,
                            atom_ordering,
                            string_equality,
                            tree_layout,
                            opaque_atom_merging,
-                           context) {}
+                           context,
+                           short_circuit) {}
 
   // The same, from predicates that are already shared (e.g. a test comparing
   // two evaluators built over the very same predicate objects).
@@ -121,7 +125,9 @@ struct PredicateEvaluator {
                      Optimizations::StringEqualityStrategy string_equality,
                      Optimizations::TreeLayoutStrategy tree_layout,
                      Optimizations::OpaqueAtomMergingStrategy opaque_atom_merging,
-                     const EvaluationContext& context)
+                     const EvaluationContext& context,
+                     Optimizations::ShortCircuitStrategy short_circuit =
+                       Optimizations::ShortCircuitStrategy::Off)
       : predicates(std::move(shared_predicates)), switches(context.switches) {
     optimized_evaluator = Optimizations::make_optimized_predicate_evaluator(
       strategy,
@@ -130,7 +136,8 @@ struct PredicateEvaluator {
       string_equality,
       tree_layout,
       opaque_atom_merging,
-      context);
+      context,
+      short_circuit);
     if (optimized_evaluator == nullptr) build_type_plans(context);
   }
 

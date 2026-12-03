@@ -27,6 +27,7 @@
 #include "core_server/internal/optimizations/minterm_tree/tree_printing.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
 #include "core_server/internal/optimizations/predicate_evaluation_strategy.hpp"
+#include "core_server/internal/optimizations/short_circuit_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
 #include "shared/datatypes/event.hpp"
 #include "shared/datatypes/eventWrapper.hpp"
@@ -112,7 +113,8 @@ class ParityChecker {
     StringEqualityStrategy string_equality = StringEqualityStrategy::Opaque,
     TreeLayoutStrategy tree_layout = TreeLayoutStrategy::PointerDirectEval,
     OpaqueAtomMergingStrategy opaque_atom_merging = OpaqueAtomMergingStrategy::Off,
-    const Evaluation::EvaluationContext& context = {})
+    const Evaluation::EvaluationContext& context = {},
+    ShortCircuitStrategy short_circuit = ShortCircuitStrategy::Off)
       : baseline(std::move(predicates)),
         improved(baseline.predicates,
                  PredicateEvaluationStrategy::Default,
@@ -127,7 +129,8 @@ class ParityChecker {
                 string_equality,
                 tree_layout,
                 opaque_atom_merging,
-                context) {
+                context,
+                short_circuit) {
     // Debugging aid: CORE_PRINT_MINTERM_TREES=1 shows the trees every test builds.
     if (print_trees_requested()) {
       std::cout << "\n" << minterm.trees_to_string() << std::endl;
@@ -173,7 +176,8 @@ class CeqlParityChecker {
     StringEqualityStrategy string_equality = StringEqualityStrategy::Opaque,
     OpaqueAtomMergingStrategy opaque_atom_merging = OpaqueAtomMergingStrategy::Off,
     TreeLayoutStrategy tree_layout = TreeLayoutStrategy::Pointer,
-    Evaluation::EngineSwitches switches = {})
+    Evaluation::EngineSwitches switches = {},
+    ShortCircuitStrategy short_circuit = ShortCircuitStrategy::Off)
       : compiled_(filter_clause, setup),
         checker(std::move(compiled_.predicates),
                 MintermTreeEvaluator::kMaxLeavesPerTree,
@@ -183,7 +187,8 @@ class CeqlParityChecker {
                 opaque_atom_merging,
                 Evaluation::EvaluationContext{switches,
                                               compiled_.query_catalog()
-                                                .relevant_event_types()}) {}
+                                                .relevant_event_types()},
+                short_circuit) {}
 
   CeqlParityChecker(const CeqlParityChecker&) = delete;
   CeqlParityChecker& operator=(const CeqlParityChecker&) = delete;

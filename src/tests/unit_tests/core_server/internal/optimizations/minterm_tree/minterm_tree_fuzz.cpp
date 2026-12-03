@@ -55,6 +55,7 @@
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
 #include "core_server/internal/optimizations/minterm_tree/minterm_tree_evaluator.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
+#include "core_server/internal/optimizations/short_circuit_strategy.hpp"
 #include "core_server/internal/optimizations/string_equality_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
 #include "shared/datatypes/bitset.hpp"
@@ -801,6 +802,94 @@ TEST_CASE(
                                : OpaqueAtomMergingStrategy::Off,
                              kLayouts[seed % 4],
                              switches);
+    for (int i = 0; i < 100; i++) {
+      auto event = generator.event();
+      parity.check(event, "random event #" + std::to_string(i));
+    }
+  }
+}
+
+TEST_CASE("Random predicates give the baseline's bitsets with every short-circuit option",
+          "[MintermTreeEvaluator][Optimizations][Fuzz][ShortCircuit]") {
+  // ShortCircuitStrategy (backlog items 36, 38) on the random workloads, which
+  // nest And/Or/Not: each option, cycling through the layouts, must give the
+  // baseline's bitset for every event. Neither option promises fewer decisions
+  // than today's tree for EVERY event (a test either one removes can be the one
+  // that let an untypical event stop early), so only "some events got shorter
+  // paths" is required, to show the options are exercised.
+  const uint64_t kSeeds = seeds_to_run();
+  constexpr ShortCircuitStrategy kOptions[] = {ShortCircuitStrategy::SkipDecidedAtoms,
+                                               ShortCircuitStrategy::DontCareReduction,
+                                               ShortCircuitStrategy::Both};
+  constexpr TreeLayoutStrategy kLayouts[] = {TreeLayoutStrategy::PointerDirectEval,
+                                             TreeLayoutStrategy::Pointer,
+                                             TreeLayoutStrategy::ArrayCompact,
+                                             TreeLayoutStrategy::ArrayImplicit};
+  size_t seeds_where_a_test_went = 0;
+  for (uint64_t seed = 0; seed < kSeeds; seed++) {
+    bool wide = seed % 4 == 3;
+    RandomWorkload workload(seed, wide);
+    ParityChecker parity(workload.predicates(), kLeafCap);
+    std::vector<std::unique_ptr<MintermTreeEvaluator>> options;
+    for (ShortCircuitStrategy option : kOptions) {
+      options.push_back(
+        std::make_unique<MintermTreeEvaluator>(parity.baseline.predicates,
+                                               kLeafCap,
+                                               AtomOrderingStrategy::AsDiscovered,
+                                               StringEqualityStrategy::Opaque,
+                                               kLayouts[seed % 4],
+                                               OpaqueAtomMergingStrategy::Off,
+                                               Evaluation::EvaluationContext{},
+                                               option));
+    }
+
+    INFO("seed " << seed << (wide ? " (wide ints)" : " (narrow ints)"));
+    INFO("predicates:\n" << parity.baseline.to_string());
+    bool shorter = false;
+    for (int i = 0; i < kEventsPerSeed; i++) {
+      auto event = workload.event();
+      INFO("random event #" << i);
+      Bitset expected = parity.baseline(event);
+      const size_t off_steps = parity.minterm.debug_path_length(event);
+      for (size_t o = 0; o < options.size(); o++) {
+        INFO("option #" << o << ": " << options[o]->describe());
+        REQUIRE((*options[o])(event) == expected);
+        if (options[o]->debug_path_length(event) < off_steps) shorter = true;
+      }
+    }
+    if (shorter) seeds_where_a_test_went++;
+  }
+  // The options must actually do something on these workloads.
+  INFO("seeds where some event took fewer decisions: " << seeds_where_a_test_went);
+  if (kSeeds >= 50) REQUIRE(seeds_where_a_test_went >= kSeeds / 10);
+}
+
+TEST_CASE(
+  "Random weakly typed CEQL filters give the baseline's bitsets with short-circuit",
+  "[MintermTreeEvaluator][Optimizations][Fuzz][Weak][ShortCircuit]") {
+  // The same, on real CEQL (weakly typed aliases), with every engine switch on
+  // for half of the seeds, so the options also meet items 18, 35 and 8.
+  const uint64_t kSeeds = seeds_to_run();
+  constexpr ShortCircuitStrategy kOptions[] = {ShortCircuitStrategy::SkipDecidedAtoms,
+                                               ShortCircuitStrategy::DontCareReduction,
+                                               ShortCircuitStrategy::Both};
+  for (uint64_t seed = 0; seed < kSeeds; seed++) {
+    RandomWeakFilter generator(seed);
+    std::string filter = generator.filter();
+    INFO("seed " << seed << ", filter: " << filter);
+    Evaluation::EngineSwitches switches;
+    if (seed % 2 == 0) {
+      switches.fold_type_checks = true;
+      switches.bitset_by_reference = true;
+      switches.specialize_weak_attributes = true;
+    }
+    CeqlParityChecker parity(filter,
+                             process_catalog,
+                             StringEqualityStrategy::Opaque,
+                             OpaqueAtomMergingStrategy::Off,
+                             TreeLayoutStrategy::PointerDirectEval,
+                             switches,
+                             kOptions[seed % 3]);
     for (int i = 0; i < 100; i++) {
       auto event = generator.event();
       parity.check(event, "random event #" + std::to_string(i));

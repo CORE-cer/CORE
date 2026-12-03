@@ -25,18 +25,26 @@ class MintermTreeTooLargeError : public std::runtime_error {
 // with each atom in turn. `atoms[i]` is the PhysicalPredicate whose Z3 formula
 // is `predicates[i]`; the two vectors must have the same length and order.
 // Throws MintermTreeTooLargeError if more than `max_leaves` leaves appear.
+// `owners` (optional, ShortCircuitStrategy::SkipDecidedAtoms): owners[i] are
+// the formulas of the predicates containing atoms[i]; a region where all of
+// them are already decided is not split on atoms[i] (see refine).
 template <typename Predicate>
 std::unique_ptr<MintermTreeNode<Predicate>>
 buildMintermTree(const std::vector<CEA::PhysicalPredicate*>& atoms,
                  const std::vector<Predicate>& predicates,
                  const BooleanAlgebra<Predicate>& algebra,
-                 size_t max_leaves) {
+                 size_t max_leaves,
+                 const std::vector<std::vector<Predicate>>* owners = nullptr) {
   assert(atoms.size() == predicates.size());
+  assert(owners == nullptr || owners->size() == atoms.size());
 
   auto tree = std::make_unique<MintermTreeNode<Predicate>>(algebra.truePredicate());
   size_t leaf_count = 1;
   for (size_t i = 0; i < predicates.size(); i++) {
-    leaf_count += tree->refine(atoms[i], predicates[i], algebra);
+    leaf_count += tree->refine(atoms[i],
+                               predicates[i],
+                               algebra,
+                               owners != nullptr ? &(*owners)[i] : nullptr);
     if (leaf_count > max_leaves) {
       throw MintermTreeTooLargeError("minterm tree exceeded " + std::to_string(max_leaves)
                                      + " leaves");

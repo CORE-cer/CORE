@@ -89,6 +89,25 @@ Interface::EngineOptions test_engine_options() {
       "'array_implicit', got '"
       + layout_value + "'");
   }
+
+  // CORE_TEST_SHORT_CIRCUIT (backlog items 36, 38): skip, obdd or both (off,
+  // or unset, is the default), so the whole suite can be rerun with the
+  // tree's short-circuit options.
+  // NOLINTNEXTLINE(concurrency-mt-unsafe): read once, before any thread starts
+  const char* short_circuit = std::getenv("CORE_TEST_SHORT_CIRCUIT");
+  const std::string short_circuit_value = short_circuit == nullptr ? "" : short_circuit;
+  using SCS = Optimizations::ShortCircuitStrategy;
+  if (short_circuit_value == "skip") {
+    options.short_circuit = SCS::SkipDecidedAtoms;
+  } else if (short_circuit_value == "obdd") {
+    options.short_circuit = SCS::DontCareReduction;
+  } else if (short_circuit_value == "both") {
+    options.short_circuit = SCS::Both;
+  } else if (!short_circuit_value.empty() && short_circuit_value != "off") {
+    throw std::runtime_error(
+      "CORE_TEST_SHORT_CIRCUIT must be 'off', 'skip', 'obdd' or 'both', got '"
+      + short_circuit_value + "'");
+  }
   return options;
 }
 
