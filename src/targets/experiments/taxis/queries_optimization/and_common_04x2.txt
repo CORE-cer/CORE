@@ -1,0 +1,11 @@
+SELECT * FROM S
+WHERE (TRIP as A1; TRIP as A2; TRIP as A3; TRIP as A4; TRIP as G1)
+FILTER
+    A1[fare_amount > 3.0 AND pickup_zone = 'West Village'] AND
+    A2[fare_amount > 3.0 AND pickup_zone = 'Kensington'] AND
+    A3[fare_amount > 3.0 AND pickup_zone = 'Soundview/Castle Hill'] AND
+    A4[fare_amount > 3.0 AND pickup_zone = 'East Village'] AND
+    G1[total_amount < 0]
+WITHIN 1000 EVENTS
+CONSUME BY ANY
+LIMIT 1000

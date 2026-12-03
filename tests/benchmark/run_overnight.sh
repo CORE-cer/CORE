@@ -65,6 +65,17 @@
 #       S8c the synthetic corpus (without S7's own queries): baseline and
 #           tree, each with no switch and with all.
 #       Not in the default stage list.
+#   S9  short-circuit options for the tree (items 36 and 38), replay
+#       decomposition, 3 repeats. Queries: the 24 real taxis queries (the only
+#       real ones whose predicates combine several conditions), the 8 AND
+#       families (taxis/and_{rare,common}_{04,08}x{2,4}: m predicates of k
+#       conjuncts; rare = the first conjunct seldom holds, common = it almost
+#       always does) and 3 controls with one condition per predicate, whose
+#       trees the options must leave unchanged (floor_01, str_eq_ladder_08,
+#       arith3_rep_08). The tree is minterm_tree_interned_merge. Against both
+#       baselines: with every switch, baseline, the tree and the tree with
+#       _skip, _obdd and _skip_obdd; with no switch, baseline, the tree and the
+#       tree with _skip_obdd. Not in the default stage list.
 #
 # Every timing build must be Release (-O3 -DNDEBUG); the script refuses to start
 # otherwise. Runs under systemd-inhibit so the machine cannot suspend mid-run.
@@ -228,6 +239,8 @@ if [ "$SMOKE" = 1 ]; then
   ABL="smart_homes/rep_eq_04.txt taxis/rep_like_single_03.txt"
   ABL_REAL="taxis/q1_any.txt"
   REAL="stocks/q1_*.txt taxis/q1_*.txt"
+  S9_SYN="taxis/and_rare_04x2.txt taxis/and_common_04x4.txt"
+  S9_REAL="taxis/q1_any.txt"
   EV=20000; FINE_EV=20000; R_CHRONO=1; R_TRACY=1; R_REAL=1; R_DEC=1; R_PROBE=1
   COOL_MAX_S=60
 else
@@ -253,6 +266,9 @@ else
   ABL_REAL="taxis/q1_any.txt taxis/q7_any.txt stocks/q1_any.txt stocks/q5_any.txt
             stocks/q10_any.txt smart_homes/q1_any.txt smart_homes/q10_any.txt"
   REAL="stocks/* smart_homes/* taxis/*"
+  S9_SYN="taxis/and_* taxis/floor_01.txt taxis/str_eq_ladder_08.txt
+          taxis/arith3_rep_08.txt"
+  S9_REAL="taxis/*"
   EV=0; FINE_EV=200000; R_CHRONO=5; R_TRACY=3; R_REAL=3; R_DEC=3; R_PROBE=3
 fi
 # smart_homes q3_none/q4_none: 7.85/6.67 GB of expected output, excluded like tests/e2e.
@@ -439,6 +455,24 @@ if want S8c; then
     minterm_tree_interned_merge$ALL --repeats $R_DEC --max-events $EV --out-dir "$OUT/s8c_corpus_decomp" \
     >> "$OUT/s8c.log" 2>&1
   $PY $DECOMPOSE "$OUT/s8c_corpus_decomp" > "$OUT/s8c_decompose.log" 2>&1
+fi
+
+if want S9; then
+  DEC="plain predicate replay replay_no_out calib"
+  DECOMPOSE=tests/benchmark/decompose.py
+  T=minterm_tree_interned_merge
+  CONFIGS="baseline$ALL $T$ALL ${T}_skip$ALL ${T}_obdd$ALL ${T}_skip_obdd$ALL
+           baseline $T ${T}_skip_obdd"
+  stage "S9 short-circuit, AND families and controls"
+  $PY $RUNS --mode chrono --build-dir $PLAIN --queries $S9_SYN --methods $DEC \
+    --strategies $CONFIGS --repeats $R_DEC --max-events $EV \
+    --out-dir "$OUT/s9_and_decomp" >> "$OUT/s9.log" 2>&1
+  stage "S9 short-circuit, real taxis queries"
+  $PY $RUNS --mode chrono --build-dir $PLAIN --query-dir queries --queries $S9_REAL \
+    --methods $DEC --strategies $CONFIGS --repeats $R_DEC --max-events $EV \
+    --out-dir "$OUT/s9_real_decomp" >> "$OUT/s9.log" 2>&1
+  $PY $DECOMPOSE "$OUT/s9_and_decomp" > "$OUT/s9_and_decompose.log" 2>&1
+  $PY $DECOMPOSE "$OUT/s9_real_decomp" > "$OUT/s9_real_decompose.log" 2>&1
 fi
 
 probe end
