@@ -55,6 +55,13 @@ class MintermTreeNode {
 
   bool isLeaf() const { return left == nullptr && right == nullptr; }
 
+  // The formula an internal node splits on. Every internal node has one
+  // (refine() sets it with split_atom, reduce() clears both together), so the
+  // checked access only turns a broken invariant into an exception instead of
+  // undefined behaviour; it is read only by the don't-care reduction, never
+  // while events are evaluated.
+  const Predicate& split() const { return split_formula.value(); }
+
   // Refines this subtree with one more atom (`atom`, whose formula is `psi`).
   // A region is split only if BOTH "psi holds" and "psi does not hold" are
   // satisfiable inside it; otherwise psi is already decided there and nothing
@@ -174,8 +181,8 @@ class MintermTreeNode {
                            const Predicate& region,
                            size_t& budget) {
     if (isLeaf()) return 0;
-    const Predicate true_side = algebra.And(region, *split_formula);
-    const Predicate false_side = algebra.And(region, algebra.Not(*split_formula));
+    const Predicate true_side = algebra.And(region, split());
+    const Predicate false_side = algebra.And(region, algebra.Not(split()));
     size_t removed = left->reduce_dont_cares(algebra, formulas, true_side, budget)
                      + right->reduce_dont_cares(algebra, formulas, false_side, budget);
 
@@ -210,8 +217,8 @@ class MintermTreeNode {
   recompute_regions(const BooleanAlgebra<Predicate>& algebra, const Predicate& region) {
     phi = region;
     if (isLeaf()) return;
-    left->recompute_regions(algebra, algebra.And(region, *split_formula));
-    right->recompute_regions(algebra, algebra.And(region, algebra.Not(*split_formula)));
+    left->recompute_regions(algebra, algebra.And(region, split()));
+    right->recompute_regions(algebra, algebra.And(region, algebra.Not(split())));
   }
 
   size_t internal_node_count() const {
@@ -331,10 +338,10 @@ class MintermTreeNode {
     if (!reachable.has_value()) return false;
     if (!*reachable) return true;  // no event of `region` gets here
     if (!isLeaf()) {
-      return left->exact_for(algebra, formulas, algebra.And(region, *split_formula), budget)
+      return left->exact_for(algebra, formulas, algebra.And(region, split()), budget)
              && right->exact_for(algebra,
                                  formulas,
-                                 algebra.And(region, algebra.Not(*split_formula)),
+                                 algebra.And(region, algebra.Not(split())),
                                  budget);
     }
     // What the leaf claims, as one formula: the conjunction over every
