@@ -1,0 +1,11 @@
+SELECT * FROM S
+WHERE (TRIP as A1; TRIP as A2; TRIP as A3; TRIP as A4; TRIP as G1)
+FILTER
+    A1[fare_amount > 3.0 AND long_time_in_secs > 60 AND pickup_zone = 'West Village' AND dropoff_zone = 'Longwood'] AND
+    A2[fare_amount > 3.0 AND long_time_in_secs > 60 AND pickup_zone = 'Kensington' AND dropoff_zone = 'Melrose South'] AND
+    A3[fare_amount > 3.0 AND long_time_in_secs > 60 AND pickup_zone = 'Soundview/Castle Hill' AND dropoff_zone = 'Astoria'] AND
+    A4[fare_amount > 3.0 AND long_time_in_secs > 60 AND pickup_zone = 'East Village' AND dropoff_zone = 'East New York'] AND
+    G1[total_amount < 0]
+WITHIN 1000 EVENTS
+CONSUME BY ANY
+LIMIT 1000
