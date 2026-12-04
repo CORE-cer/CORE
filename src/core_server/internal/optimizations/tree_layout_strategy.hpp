@@ -32,6 +32,16 @@ namespace CORE::Internal::Optimizations {
 //                      stored and the walk is `i = 2i + 1 + atom(event)`.
 //                      It needs 2^(depth+1) slots, so trees deeper than
 //                      kMaxImplicitTreeDepth use ArrayCompact instead.
+//   PointerBranch      backlog item 53: PointerDirectEval with the child picked
+//                      by a real conditional jump. The compiler turns
+//                      PointerDirectEval's `outcome ? left : right` into a
+//                      cmov (checked in the Release binary, 2026-12-04), and
+//                      the arrays index by the outcome, so in every other
+//                      layout the next node's address depends as DATA on the
+//                      atom's result: the CPU cannot start the next atom until
+//                      this one returns, even when it would predict the side.
+//                      With a branch it predicts the side and runs ahead; a
+//                      wrong prediction costs a pipeline flush instead.
 // This header is deliberately free of any dependency (e.g. Z3), like
 // predicate_evaluation_strategy.hpp, so the rest of the engine can refer to the
 // strategy without knowing how it is implemented.
@@ -40,6 +50,7 @@ enum class TreeLayoutStrategy {
   PointerDirectEval,
   ArrayCompact,
   ArrayImplicit,
+  PointerBranch,
 };
 
 }  // namespace CORE::Internal::Optimizations

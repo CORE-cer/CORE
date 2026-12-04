@@ -34,7 +34,8 @@ using TLS = TreeLayoutStrategy;
 constexpr TLS kAllLayouts[] = {TLS::Pointer,
                                TLS::PointerDirectEval,
                                TLS::ArrayCompact,
-                               TLS::ArrayImplicit};
+                               TLS::ArrayImplicit,
+                               TLS::PointerBranch};
 
 const std::vector<std::string> kFilters = {
   "X[Integer1 > 5] AND Y[Integer2 < 3]",  // a tree for each type

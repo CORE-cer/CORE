@@ -29,7 +29,8 @@ using TLS = TreeLayoutStrategy;
 constexpr TLS kAllLayouts[] = {TLS::Pointer,
                                TLS::PointerDirectEval,
                                TLS::ArrayCompact,
-                               TLS::ArrayImplicit};
+                               TLS::ArrayImplicit,
+                               TLS::PointerBranch};
 
 Evaluation::EngineSwitches switches_with(bool fold, bool by_reference) {
   Evaluation::EngineSwitches switches;

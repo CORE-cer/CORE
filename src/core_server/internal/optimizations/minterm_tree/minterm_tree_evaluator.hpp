@@ -277,8 +277,7 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   walk_to_leaf(Types::EventWrapper& event, Types::UniqueEventTypeId event_type) const {
     // The layout is fixed for the evaluator's life, so this branch always goes
     // the same way and costs (next to) nothing; every layout pays it equally.
-    if (tree_layout_ == TreeLayoutStrategy::Pointer
-        || tree_layout_ == TreeLayoutStrategy::PointerDirectEval) {
+    if (is_pointer_layout()) {
       MintermTreeNode<z3::expr>* node = tree_for(event_type);
       if (node == nullptr) return nullptr;
       CORE_ZONE_FINE("MintermTree::tree_walk");
@@ -287,6 +286,12 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
         // operator() re-checks that the atom admits this event type.
         while (!node->isLeaf()) {
           node = (*node->split_atom)(event) ? node->left.get() : node->right.get();
+        }
+      } else if (tree_layout_ == TreeLayoutStrategy::PointerBranch) {
+        // Item 53: the same eval() call, but the side is taken by a real
+        // jump (see branch_child), so the CPU can start the next atom early.
+        while (!node->isLeaf()) {
+          node = branch_child(node, node->split_atom->eval(event));
         }
       } else {
         // eval() skips that check: every atom in this type's tree admits the
@@ -445,8 +450,17 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   size_t debug_walk_with_masks(Types::UniqueEventTypeId event_type,
                                const std::vector<uint64_t>& masks) override {
     size_t decisions = 0;
-    if (tree_layout_ == TreeLayoutStrategy::Pointer
-        || tree_layout_ == TreeLayoutStrategy::PointerDirectEval) {
+    if (tree_layout_ == TreeLayoutStrategy::PointerBranch) {
+      const MintermTreeNode<z3::expr>* root = &checked_tree(event_type);
+      for (uint64_t mask : masks) {
+        decisions += pointer_walk_steps</*kBranch=*/true>(
+          root, [mask](const MintermTreeNode<z3::expr>* node) {
+            return ((mask >> node->atom_id) & 1U) != 0;
+          });
+      }
+      return decisions;
+    }
+    if (is_pointer_layout()) {
       const MintermTreeNode<z3::expr>* root = &checked_tree(event_type);
       for (uint64_t mask : masks) {
         decisions += pointer_walk_steps(root,
@@ -486,6 +500,16 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
                                         [&event](const MintermTreeNode<z3::expr>* node) {
                                           return (*node->split_atom)(event);
                                         });
+      }
+      return decisions;
+    }
+    if (tree_layout_ == TreeLayoutStrategy::PointerBranch) {
+      const MintermTreeNode<z3::expr>* root = &checked_tree(event_type);
+      for (Types::EventWrapper& event : events) {
+        decisions += pointer_walk_steps</*kBranch=*/true>(
+          root, [&event](const MintermTreeNode<z3::expr>* node) {
+            return node->split_atom->eval(event);
+          });
       }
       return decisions;
     }
@@ -570,6 +594,9 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
         break;
       case TreeLayoutStrategy::ArrayImplicit:
         out += "; tree layout: implicit array";
+        break;
+      case TreeLayoutStrategy::PointerBranch:
+        out += "; tree layout: pointer, branch";
         break;
     }
     for (const auto& [event_type, depth] : implicit_fallbacks_) {
@@ -944,15 +971,43 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   // The pointer tree's walk with the outcome supplied by `outcome(node)`, as
   // flat_walk. Benchmark only (debug_walk_with_*): the engine's own pointer
   // walk in operator() stays as it was. Returns the number of decisions.
-  template <typename Outcome>
+  // kBranch picks the child through branch_child (PointerBranch, item 53).
+  template <bool kBranch = false, typename Outcome>
   static size_t
   pointer_walk_steps(const MintermTreeNode<z3::expr>* node, Outcome&& outcome) {
     size_t steps = 0;
     while (!node->isLeaf()) {
       steps++;
-      node = outcome(node) ? node->left.get() : node->right.get();
+      if constexpr (kBranch) {
+        node = branch_child(node, outcome(node));
+      } else {
+        node = outcome(node) ? node->left.get() : node->right.get();
+      }
     }
     return steps;
+  }
+
+  // The child of `node` for `outcome`, chosen by a conditional jump (backlog
+  // item 53, TreeLayoutStrategy::PointerBranch). Written as `outcome ? left :
+  // right`, clang emits a cmov: no branch, so the next node's address (and the
+  // next atom's loads) waits for this atom's result. An asm statement with
+  // side effects cannot be if-converted, so with one in a single arm the
+  // compiler must keep the jump; the CPU then predicts the side and starts the
+  // next atom before this one returns. The asm emits no instruction.
+  template <typename Node>
+  static Node* branch_child(Node* node, bool outcome) {
+    if (outcome) {
+      asm volatile("");  // NOLINT(hicpp-no-assembler): keeps the branch, emits nothing
+      return node->left.get();
+    }
+    return node->right.get();
+  }
+
+  // The layouts walked over the pointer nodes (no flat copy is built).
+  bool is_pointer_layout() const {
+    return tree_layout_ == TreeLayoutStrategy::Pointer
+           || tree_layout_ == TreeLayoutStrategy::PointerDirectEval
+           || tree_layout_ == TreeLayoutStrategy::PointerBranch;
   }
 
   // Copies a built (and reduced) pointer tree into the compact array, breadth
