@@ -40,8 +40,9 @@ You can also use Dockers, a Docker setup is available:
 # Start the Docker container
 sudo docker-compose run core-terminal bash
 
-# Inside the docker terminal run:
-make test
+# Inside the container, CORE is already built and tested: the binaries are in build/Debug and build/Release
+# (for example ./build/Release/tests), and pycer is installed in /CORE/.venv
+./build/Release/tests
 ```
 
 Following these steps you will be building the project in Debug mode. There are another build options, which are Release, RelWithDebInfo and MinSizeRel:

@@ -21,9 +21,12 @@ Nothing.
    `make e2e`.
 3. **litespec's settings for the monorepo**: when #182 (`chore/monorepo`) merges, add the frontend's and backend's
    sides to `.claude/litespec.toml` (their commands and folders) and decide whether the frontend gets screen checks.
-4. **Require the benchmarks in CI**: `run-benchmarks-release` runs on every pull request but isn't required to merge,
+4. **pycer wheels for every supported Python**: `pyproject.toml` says Python 3.10 or newer, but
+   `.github/workflows/pypi-publish.yaml` builds only a CPython 3.13 wheel and uploads no source package, so
+   `pip install pycer` fails on 3.10 to 3.12. Build wheels for each version it supports, or raise `requires-python`.
+5. **Require the benchmarks in CI**: `run-benchmarks-release` runs on every pull request but isn't required to merge,
    and reports numbers without comparing them with `main`. Decide what regression fails it (constitution II).
-5. **Online e2e tests in CI without a sanitizer**: CI runs online mode only under the sanitizers, and only for the
+6. **Online e2e tests in CI without a sanitizer**: CI runs online mode only under the sanitizers, and only for the
    bluesky datasets; add a full online run to the `build-pycer` job.
 
 ## Later (not ordered)

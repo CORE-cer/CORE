@@ -10,9 +10,11 @@ belongs here only if it should outlive the features that first needed it.
 ### I. Exact, reproducible output
 
 - For the same stream declarations, option declarations, query and stream, the offline engine MUST produce the same
-  output on every run, on every supported compiler and build type.
-- A change to any expected result (`src/targets/experiments/*/expected_results`) MUST say, in its spec or commit, why
-  the new output is the correct one, not only that it is the output the code now gives.
+  output on every run, on every supported compiler and build type. Under a quarantine policy that reads the clock
+  (`FIXED_TIME`, `BOUNDED_TIME`), the events' arrival times are part of the input: the same arrival spacing MUST give
+  the same output, as the e2e tests replay it.
+- A change to any expected result (`src/targets/experiments/*/expected_results.tar.xz`) MUST say, in its spec or
+  commit, why the new output is the correct one, not only that it is the output the code now gives.
 
 Rationale: the e2e tests compare the engine's output byte for byte, and they are how CORE knows its semantics still
 hold. Output that varies between runs can't be tested, and expected results rewritten to match the code make the tests
@@ -30,7 +32,7 @@ claim. A regression here is invisible to the tests and only shows up in the benc
 
 ### III. Memory and thread safe
 
-- The engine MUST pass the address sanitizer, the thread sanitizer and valgrind, in unit and e2e tests.
+- The engine MUST pass the address and thread sanitizers, in unit and e2e tests, and valgrind, in unit tests.
 - A new suppression (`asan_suppressions.txt`, `lsan_suppressions.txt`, `tsan_suppressions.txt`,
   `valgrind_suppressions.txt`) MUST name the third-party cause and why the report is not CORE's.
 

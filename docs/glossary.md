@@ -22,7 +22,8 @@ changes them.
 
 - **CEQL**: CORE's query language, in which a query selects complex events from streams (`SELECT … FROM … WHERE …`).
   _Avoid_: SQL.
-- **Event**: one record of a stream, of one declared event type, with typed attributes (int, double, string, bool).
+- **Event**: one record of a stream, of one declared event type, with typed attributes (`int`, `double`, `string`,
+  `boolean`, and `primary_time` for the attribute that holds the event's time).
   _Avoid_: tuple, row, message.
 - **Stream**: a named sequence of events, declared with `CREATE STREAM` and the event types it carries.
 - **Stream declaration**: the `CREATE STREAM` statement that names a stream, its event types and their attributes.
@@ -31,7 +32,8 @@ changes them.
 - **Complex event**: one result of a query: the events that together match it. _Avoid_: match, result (alone).
 - **Selection strategy**: which of the matching complex events a query reports (`ALL`, `ANY`, `NEXT`, `LAST`, `MAX`,
   `STRICT`).
-- **Time window**: how far apart in time the events of one complex event may be (`WITHIN`).
+- **Time window**: how far apart the events of one complex event may be (`WITHIN`): in time, in number of events
+  (`WITHIN 1000 EVENTS`), or in an attribute's values.
 - **Quarantine**: how a stream's events are held before evaluation so that events arriving out of order are
   evaluated in order; its policy is `FIXED_TIME`, `BOUNDED_TIME` or `DIRECT`.
 - **CEA**: a complex event automaton, the automaton a query compiles to; logical, then determinized for evaluation.

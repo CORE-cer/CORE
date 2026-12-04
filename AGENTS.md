@@ -11,7 +11,7 @@ Use `make` from the repository root; `make help` lists every target. The Makefil
 | `make install` | Install vcpkg dependencies and the ANTLR generation scripts |
 | `make build` | Configure and build |
 | `make test` | Build + run unit tests and third-party tests |
-| `make test-files FILES="src/tests/unit_tests/.../x.cpp"` | Build + run only those files' unit tests |
+| `make test-files FILES="src/tests/unit_tests/.../x.cpp"` | Build + run those files' unit tests (selected by file name: a test file of the same name elsewhere runs too) |
 | `make valgrind` | Build + run the unit tests under valgrind |
 | `make fmt` / `make fmt-check` | Reformat `src/` / fail if anything is unformatted (requires clang-format 21, CI's version) |
 | `make tidy` | clang-tidy static analysis (slow) |
@@ -47,7 +47,7 @@ Use the appropriate tier based on where you are in the development cycle:
    default; sanitizer e2e tests are slow)
    Builds pycer with the sanitizer and runs e2e query tests through sanitizer-instrumented C++ code. The target
    preloads the sanitizer runtime (clang doesn't add it to pycer.so's NEEDED entries), passes the suppression files,
-   and runs `.venv/bin/pytest`, since `uv run` would rebuild pycer without sanitizer flags.
+   and runs pytest from `.venv`, since `uv run` would rebuild pycer without sanitizer flags.
 
 5. **Online mode E2E tests** (exercises ZMQ/serialization path): `make e2e-online`
    Runs all queries per dataset through `PyOnlineServer` (ZMQ transport, Cereal serialization). No output comparison —
