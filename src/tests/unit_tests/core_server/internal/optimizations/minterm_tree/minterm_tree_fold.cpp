@@ -31,7 +31,8 @@ using TLS = TreeLayoutStrategy;
 constexpr TLS kAllLayouts[] = {TLS::Pointer,
                                TLS::PointerDirectEval,
                                TLS::ArrayCompact,
-                               TLS::ArrayImplicit};
+                               TLS::ArrayImplicit,
+                               TLS::PointerBranch};
 
 Evaluation::EngineSwitches fold_switches(bool fold) {
   Evaluation::EngineSwitches switches;

@@ -42,10 +42,11 @@ namespace {
 
 using TLS = TreeLayoutStrategy;
 
-constexpr std::array<TLS, 4> kLayouts = {TLS::Pointer,
+constexpr std::array<TLS, 5> kLayouts = {TLS::Pointer,
                                          TLS::PointerDirectEval,
                                          TLS::ArrayCompact,
-                                         TLS::ArrayImplicit};
+                                         TLS::ArrayImplicit,
+                                         TLS::PointerBranch};
 
 const char* layout_name(TLS layout) {
   switch (layout) {
@@ -57,6 +58,8 @@ const char* layout_name(TLS layout) {
       return "compact array";
     case TLS::ArrayImplicit:
       return "implicit array";
+    case TLS::PointerBranch:
+      return "pointer, branch";
   }
   return "?";
 }
@@ -310,6 +313,8 @@ TEST_CASE("describe() names the layout only when it is not the default",
   REQUIRE(parity.with(TLS::ArrayCompact).describe().find("tree layout: compact array")
           != std::string::npos);
   REQUIRE(parity.with(TLS::ArrayImplicit).describe().find("tree layout: implicit array")
+          != std::string::npos);
+  REQUIRE(parity.with(TLS::PointerBranch).describe().find("tree layout: pointer, branch")
           != std::string::npos);
 }
 

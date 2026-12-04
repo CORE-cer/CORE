@@ -515,7 +515,8 @@ TEST_CASE("Random predicates and events give the baseline's bitsets in every tre
   const uint64_t kSeeds = std::max<uint64_t>(1, seeds_to_run() / 4);
   const TreeLayoutStrategy kLayouts[] = {TreeLayoutStrategy::PointerDirectEval,
                                          TreeLayoutStrategy::ArrayCompact,
-                                         TreeLayoutStrategy::ArrayImplicit};
+                                         TreeLayoutStrategy::ArrayImplicit,
+                                         TreeLayoutStrategy::PointerBranch};
   for (uint64_t seed = 0; seed < kSeeds; seed++) {
     bool wide = seed % 4 == 3;
     RandomWorkload workload(seed, wide);
@@ -785,7 +786,8 @@ TEST_CASE(
   constexpr TreeLayoutStrategy kLayouts[] = {TreeLayoutStrategy::PointerDirectEval,
                                              TreeLayoutStrategy::Pointer,
                                              TreeLayoutStrategy::ArrayCompact,
-                                             TreeLayoutStrategy::ArrayImplicit};
+                                             TreeLayoutStrategy::ArrayImplicit,
+                                             TreeLayoutStrategy::PointerBranch};
   for (uint64_t seed = 0; seed < kSeeds; seed++) {
     RandomWeakFilter generator(seed);
     std::string filter = generator.filter();
@@ -824,7 +826,8 @@ TEST_CASE("Random predicates give the baseline's bitsets with every short-circui
   constexpr TreeLayoutStrategy kLayouts[] = {TreeLayoutStrategy::PointerDirectEval,
                                              TreeLayoutStrategy::Pointer,
                                              TreeLayoutStrategy::ArrayCompact,
-                                             TreeLayoutStrategy::ArrayImplicit};
+                                             TreeLayoutStrategy::ArrayImplicit,
+                                             TreeLayoutStrategy::PointerBranch};
   size_t seeds_where_a_test_went = 0;
   for (uint64_t seed = 0; seed < kSeeds; seed++) {
     bool wide = seed % 4 == 3;

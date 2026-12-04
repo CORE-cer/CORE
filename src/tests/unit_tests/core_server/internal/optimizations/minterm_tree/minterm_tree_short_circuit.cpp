@@ -35,7 +35,8 @@ constexpr SCS kOptions[] = {SCS::SkipDecidedAtoms, SCS::DontCareReduction, SCS::
 constexpr TLS kAllLayouts[] = {TLS::Pointer,
                                TLS::PointerDirectEval,
                                TLS::ArrayCompact,
-                               TLS::ArrayImplicit};
+                               TLS::ArrayImplicit,
+                               TLS::PointerBranch};
 
 // taxis q1, with zones as integers: pickups 1, 2, 3 and dropoffs 11, 12, 13.
 const std::string kTaxisShaped =

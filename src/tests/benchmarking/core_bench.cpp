@@ -109,8 +109,9 @@ struct StrategyConfig {
 //
 // Any minterm_tree* name can end in a tree-layout suffix (backlog item 26):
 // `_checked` (Pointer: the original walk, atoms through operator()), `_array`
-// (ArrayCompact) or `_array_implicit` (ArrayImplicit), e.g. minterm_tree_array
-// or minterm_tree_interned_array. Without a suffix the layout is the default,
+// (ArrayCompact), `_array_implicit` (ArrayImplicit) or `_branch`
+// (PointerBranch: the child taken by a real jump, item 53), e.g.
+// minterm_tree_array or minterm_tree_interned_array. Without a suffix the layout is the default,
 // PointerDirectEval (since 2026-11-25; before that the default was Pointer).
 // `_direct` still names PointerDirectEval, so older run manifests still parse.
 //
@@ -173,6 +174,7 @@ StrategyConfig strategy_without_switches(const std::string& full_name) {
     {"_array", TLS::ArrayCompact},
     {"_direct", TLS::PointerDirectEval},
     {"_checked", TLS::Pointer},
+    {"_branch", TLS::PointerBranch},
   };
   for (const auto& [suffix, value] : suffixes) {
     if (name.size() > suffix.size() && name.ends_with(suffix)) {
@@ -309,7 +311,8 @@ int run(int argc, char** argv) {
       "minterm_tree_interned_ordered; any minterm_tree* name may end in _merge (merge "
       "identical opaque atoms), then in _skip, _obdd or _skip_obdd (short-circuit, items "
       "36/38), and then in a tree-layout suffix: _checked (the original "
-      "walk through operator()), _array or _array_implicit; without one, the default "
+      "walk through operator()), _array, _array_implicit or _branch (child taken by a "
+      "real jump, item 53); without one, the default "
       "pointer walk with direct eval() (_direct names it too). Any name, baseline "
       "included, may then carry engine switches: +fold (type checks folded, item 18), "
       "+ref (bitset by reference, item 35), +weak (weak attributes specialized, item "
