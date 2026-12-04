@@ -95,6 +95,18 @@
 #           kernel.perf_event_paranoid=2); skipped with a warning otherwise.
 #       Analysis: tests/benchmark/decision_cost.py <OUT_DIR>. Not in the
 #       default stage list.
+#   S11 the branch walk (backlog item 53): the default walk picks the child
+#       with a cmov, so each atom waits for the previous one's result even
+#       when its side is perfectly predictable; layout _branch
+#       (PointerBranch) takes the side with a real jump instead. S10's
+#       queries and methods, T and T_branch side by side on the same night:
+#       smart_homes in both regimes (with baseline and baseline+every
+#       switch), taxis with every switch (the AND and real queries also with
+#       _skip/_skip_branch, and_rare also _obdd/_obdd_branch), then hardware
+#       counters on S10b's queries if kernel.perf_event_paranoid <= 2
+#       (skipped with a warning otherwise). Analysis:
+#       tests/benchmark/decision_cost.py <OUT_DIR> (section 7). Not in the
+#       default stage list.
 #
 # Every timing build must be Release (-O3 -DNDEBUG); the script refuses to start
 # otherwise. Runs under systemd-inhibit so the machine cannot suspend mid-run.
@@ -519,7 +531,7 @@ if want S9; then
   $PY $DECOMPOSE "$OUT/s9_real_decomp" > "$OUT/s9_real_decompose.log" 2>&1
 fi
 
-if want S10a || want S10b; then
+if want S10a || want S10b || want S11; then
   DEC="plain predicate replay replay_no_out calib"
   DECOMPOSE=tests/benchmark/decompose.py
   T=minterm_tree_interned_merge
@@ -533,7 +545,7 @@ if want S10a || want S10b; then
     strategies=("$@")
     $PY $RUNS --mode chrono --build-dir $PLAIN --query-dir "$qdir" --queries "${queries[@]}" \
       --methods $methods --strategies "${strategies[@]}" --repeats $R_DEC \
-      --max-events $EV $S10_EXTRA --out-dir "$OUT/$sub" >> "$OUT/s10.log" 2>&1
+      --max-events $EV $S10_EXTRA --out-dir "$OUT/$sub" >> "$OUT/${S10_LOG:-s10.log}" 2>&1
   }
 fi
 
@@ -578,6 +590,50 @@ if want S10b; then
     run_s10 s10b_perf_real queries "predicate calib" $S10P_TX_REAL -- baseline$ALL $P_AND_TREES
     run_s10 s10b_perf_real queries "walk walk_eval" $S10P_TX_REAL -- $P_AND_TREES
   fi
+fi
+
+if want S11; then
+  S10_EXTRA=""
+  S10_LOG=s11.log
+  B=_branch
+  SH_TREES="$T $T$B $T$ALL $T$B$ALL"
+  TX_TREES="$T$ALL $T$B$ALL"
+  AND_TREES="$TX_TREES ${T}_skip$ALL ${T}_skip$B$ALL"
+  RARE_TREES="${T}_obdd$ALL ${T}_obdd$B$ALL"
+  S11_RARE=$(echo $S10_TX_AND | tr ' ' '\n' | grep and_rare | tr '\n' ' ')
+  stage "S11 branch walk, smart_homes, both regimes"
+  run_s10 s11_sh_decomp queries_optimization "$DEC" $S10_SH -- \
+    baseline baseline$ALL $SH_TREES
+  run_s10 s11_sh_walk queries_optimization "walk walk_eval" $S10_SH -- $SH_TREES
+  stage "S11 branch walk, taxis, every switch"
+  run_s10 s11_tx_decomp queries_optimization "$DEC" $S10_TX_OTHER -- baseline$ALL $TX_TREES
+  run_s10 s11_tx_decomp queries_optimization "$DEC" $S10_TX_AND -- baseline$ALL $AND_TREES
+  run_s10 s11_tx_decomp queries_optimization "$DEC" $S11_RARE -- $RARE_TREES
+  run_s10 s11_tx_walk queries_optimization "walk walk_eval" $S10_TX_OTHER -- $TX_TREES
+  run_s10 s11_tx_walk queries_optimization "walk walk_eval" $S10_TX_AND -- $AND_TREES
+  run_s10 s11_tx_walk queries_optimization "walk walk_eval" $S11_RARE -- $RARE_TREES
+  run_s10 s11_txreal_decomp queries "$DEC" $S10_TX_REAL -- baseline$ALL $AND_TREES
+  run_s10 s11_txreal_walk queries "walk walk_eval" $S10_TX_REAL -- $AND_TREES
+  for d in s11_sh_decomp s11_tx_decomp s11_txreal_decomp; do
+    $PY $DECOMPOSE "$OUT/$d" > "$OUT/${d}ose.log" 2>&1 || true
+  done
+  PARANOID=$(cat /proc/sys/kernel/perf_event_paranoid 2>/dev/null || echo 99)
+  if [ "$PARANOID" -gt 2 ] || ! command -v perf > /dev/null; then
+    echo "WARNING: S11's counters skipped: kernel.perf_event_paranoid is $PARANOID" \
+      "(needs <= 2: sudo sysctl kernel.perf_event_paranoid=2) or perf is missing" \
+      | tee -a "$OUT/run_info.txt"
+  else
+    S10_EXTRA="--perf"
+    P_TREES="$T$ALL $T$B$ALL"
+    P_AND_TREES="$P_TREES ${T}_skip$ALL ${T}_skip$B$ALL ${T}_obdd$ALL ${T}_obdd$B$ALL"
+    stage "S11 hardware counters"
+    run_s10 s11_perf queries_optimization "predicate calib walk walk_eval" $S10P_SH -- $P_TREES
+    run_s10 s11_perf queries_optimization "predicate calib walk walk_eval" $S10P_TX -- \
+      $P_AND_TREES
+    run_s10 s11_perf_real queries "predicate calib walk walk_eval" $S10P_TX_REAL -- \
+      $P_AND_TREES
+  fi
+  $PY tests/benchmark/decision_cost.py "$OUT" > "$OUT/s11_decision_cost.log" 2>&1 || true
 fi
 
 probe end

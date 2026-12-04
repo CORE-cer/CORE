@@ -1,4 +1,4 @@
-"""What a tree decision costs now: the analysis of overnight stage S10.
+"""What a tree decision costs now: the analysis of overnight stages S10 and S11.
 
 Backlog items 50 (do the tree layouts matter once atoms are cheap?), 46 (why a
 decision costs ~3x a baseline predicate) and 45 (obdd's shorter paths on
@@ -26,9 +26,14 @@ S10b adds hardware counters around the timed loop (tracy_runs.py --perf):
 per event, and per decision for the trees, with the calib run's counts
 subtracted from the predicate run's, as H is.
 
+S11 (backlog item 53) runs the same methods for the branch walk (layout suffix
+`_branch`, TreeLayoutStrategy::PointerBranch) next to the default select walk
+on the same night; section 7 compares the two query by query.
+
   .venv/bin/python tests/benchmark/decision_cost.py <OUT_DIR>
 
-Writes S10_ANALYSIS.md into OUT_DIR and prints it.
+Writes S10_ANALYSIS.md (S11_ANALYSIS.md for an S11 run) into OUT_DIR and
+prints it.
 """
 
 import argparse
@@ -42,7 +47,8 @@ from pathlib import Path
 ALL = "+fold+ref+weak"
 TREE = "minterm_tree_interned_merge"
 LAYOUTS = [("_checked", "pointer, checked"), ("", "pointer, direct (default)"),
-           ("_array", "compact array"), ("_array_implicit", "implicit array")]
+           ("_array", "compact array"), ("_array_implicit", "implicit array"),
+           ("_branch", "pointer, branch")]
 PERF = ["perf_cycles", "perf_instructions", "perf_branches", "perf_branch_misses",
         "perf_l1d_misses"]
 # Families whose baseline evaluates n predicates per event, n read from the name.
@@ -51,7 +57,9 @@ N_FAMILIES = re.compile(r"^(rep_eq|eq_ladder|eq_never|thr_ladder)_(\d+)(_guard)?
 
 def load(out_dir):
     rows = []
-    for manifest in sorted(out_dir.glob("s10*/manifest.csv")):
+    manifests = sorted(out_dir.glob("s10*/manifest.csv")) + sorted(
+        out_dir.glob("s11*/manifest.csv"))
+    for manifest in manifests:
         for r in csv.DictReader(open(manifest)):
             if r.get("status") == "ok" and r.get("event_count"):
                 r["_stage"] = manifest.parent.name
@@ -102,7 +110,8 @@ def main():
     args = ap.parse_args()
     rows = load(args.out_dir)
     if not rows:
-        raise SystemExit(f"no ok S10 runs under {args.out_dir}")
+        raise SystemExit(f"no ok S10/S11 runs under {args.out_dir}")
+    stage_name = "S11" if any(r["_stage"].startswith("s11") for r in rows) else "S10"
 
     # ns/event per (dataset, query, strategy, method) over repeats; perf counts
     # per event the same way (minimum over repeats, like the time).
@@ -154,7 +163,7 @@ def main():
         "taxis (interned strings, AND, real)": [x for x in queries if x[0] == "taxis"],
     }
 
-    md = ["# S10: what a tree decision costs now\n",
+    md = [f"# {stage_name}: what a tree decision costs now\n",
           f"Source: `{args.out_dir}`. ns per event; slopes are ns per decision (trees) "
           "or per predicate (baseline). **min** = minimum over repeats (headline, "
           "item 26's estimator), **med** = median over repeats (check). "
@@ -239,7 +248,7 @@ def main():
     md.append("|---|---|---|---|---|")
     for s in strategies:
         regime, variant, suffix = split_strategy(s)
-        if suffix not in ("", None):
+        if suffix not in ("", None, "_branch"):
             continue
         for fam in ("eq_never", "eq_ladder"):
             qs = [(d, q) for d, q in queries
@@ -305,7 +314,44 @@ def main():
                       f"{fmt(stat((d, q, s, 'walk'), 'min'))} | "
                       f"{fmt(stat((d, q, s, 'walk_eval'), 'min'))} | {fmt(misses, 3)} |")
 
-    # 7. Checks.
+    # 7. Item 53: the branch walk against the default select walk, per query.
+    pairs = [(s, s.replace(v, v + "_branch", 1)) for s in strategies
+             for (_, v, suffix) in [split_strategy(s)]
+             if v != "baseline" and suffix == "" and
+             s.replace(v, v + "_branch", 1) in strategies]
+    if pairs:
+        md.append("\n## 7. Item 53: branch walk vs select walk (default layout)\n")
+        md.append("ns per event, minimum over repeats; ratio = branch / select (below 1: "
+                  "the branch is faster). Branch misses per event from the walk_eval "
+                  "runs' counters (measured directly, no subtraction), when S11's perf "
+                  "part ran.\n")
+        md.append("| query | select strategy | L | predicate select | predicate branch | "
+                  "ratio | walk_eval select | walk_eval branch | ratio | walk select | "
+                  "walk branch | misses/event select | misses/event branch |")
+        md.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+
+        def ratio(a, b):
+            return b / a if a and b is not None and a > 0 else None
+
+        def misses(d, q, s):
+            v = counts.get((d, q, s, "walk_eval"), {}).get("perf_branch_misses")
+            return min(v) if v else None
+
+        for d, q in queries:
+            for sel, br in pairs:
+                ps, pb = pred(d, q, sel, "min"), pred(d, q, br, "min")
+                es, eb = stat((d, q, sel, "walk_eval"), "min"), stat((d, q, br, "walk_eval"),
+                                                                     "min")
+                if ps is None and es is None:
+                    continue
+                md.append(f"| {d}/{q} | {sel} | {fmt(L(d, q, sel), 2)} | {fmt(ps)} | "
+                          f"{fmt(pb)} | {fmt(ratio(ps, pb), 2)} | {fmt(es)} | {fmt(eb)} | "
+                          f"{fmt(ratio(es, eb), 2)} | "
+                          f"{fmt(stat((d, q, sel, 'walk'), 'min'))} | "
+                          f"{fmt(stat((d, q, br, 'walk'), 'min'))} | "
+                          f"{fmt(misses(d, q, sel), 3)} | {fmt(misses(d, q, br), 3)} |")
+
+    # 8. Checks.
     checksums = defaultdict(set)
     for r in rows:
         if r.get("bitset_checksum"):
@@ -313,14 +359,14 @@ def main():
     for k, v in checksums.items():
         if len(v) > 1:
             checks.append(f"FAIL bitset checksum differs across strategies for {k}: {v}")
-    md.append("\n## 7. Checks\n")
+    md.append("\n## 8. Checks\n")
     md.append("\n".join(f"* {c}" for c in checks) if checks else
               "* all walk decision counts equal the real walk's; L identical across "
               "layouts and regimes; bitset checksums identical across strategies")
     md.append(f"\n{len(rows)} ok runs read.")
 
     text = "\n".join(md) + "\n"
-    (args.out_dir / "S10_ANALYSIS.md").write_text(text)
+    (args.out_dir / f"{stage_name}_ANALYSIS.md").write_text(text)
     print(text)
 
 
