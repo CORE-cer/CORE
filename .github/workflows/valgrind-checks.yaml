@@ -36,7 +36,7 @@ jobs:
       - name: ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
-          key: ${{ github.job }}-${{ matrix.os }}
+          key: ${{ github.job }}-${{ matrix.compiler_profile }}
           create-symlink: true
 
       - name: Install LLVM and Clang
@@ -71,7 +71,7 @@ jobs:
           clang-format --version
           gcc -v
 
-      - name: Run valgrind
+      - name: Install valgrind
         run: sudo apt install -y valgrind
 
       - name: Install vcpkg system dependencies
@@ -83,8 +83,6 @@ jobs:
       - name: base build
         run: chmod +x ./scripts/build.sh && ./scripts/build.sh -b Debug -c ${{ matrix.compiler_profile }}
 
-      - name: build with grammar
-        run: chmod +x ./scripts/build_grammar.sh && ./scripts/build_grammar.sh -b Debug -c ${{ matrix.compiler_profile }}
 
       - name: run valgrind with no sanitizer
         run: chmod +x ./scripts/build_and_valgrind.sh && ./scripts/build_and_valgrind.sh -b Debug -c ${{ matrix.compiler_profile }}
