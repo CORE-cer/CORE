@@ -18,7 +18,7 @@ env:
 
 jobs:
   build-wheel:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out repository code
         uses: actions/checkout@v6
@@ -58,7 +58,7 @@ jobs:
 
   publish:
     needs: build-wheel
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     environment: pypi
     permissions:
       id-token: write

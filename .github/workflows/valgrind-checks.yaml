@@ -23,7 +23,7 @@ jobs:
           - compiler_profile: gcc-libstdcxx
             check_name: x86_64-linux-gcc-libstdc
     name: run-valgrind-debug (${{ matrix.check_name }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out repository code
         uses: actions/checkout@v6
@@ -85,9 +85,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .vcpkg-cache
-          key: vcpkg-ubuntu-latest-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}
+          key: vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}
           restore-keys: |
-            vcpkg-ubuntu-latest-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-
+            vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-
 
       - name: Create the vcpkg cache folder
         run: mkdir -p .vcpkg-cache

@@ -14,7 +14,7 @@ env:
 
 jobs:
   check-ceql-query-grammar-up-to-date:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out repository code
         uses: actions/checkout@v6
@@ -73,9 +73,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .vcpkg-cache
-          key: vcpkg-ubuntu-latest-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}
+          key: vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}
           restore-keys: |
-            vcpkg-ubuntu-latest-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-
+            vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-
 
       - name: Create the vcpkg cache folder
         run: mkdir -p .vcpkg-cache
@@ -104,7 +104,7 @@ jobs:
           echo "$FOLDER_TO_CHECK has not changed."
           fi
   check-code-format:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out repository code
         uses: actions/checkout@v6
@@ -155,7 +155,7 @@ jobs:
           chmod +x ./scripts/clang_format_all_files.sh
           ./scripts/clang_format_all_files.sh
   check-clang-tidy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out repository code
         uses: actions/checkout@v6
@@ -220,9 +220,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .vcpkg-cache
-          key: vcpkg-ubuntu-latest-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}
+          key: vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}
           restore-keys: |
-            vcpkg-ubuntu-latest-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-
+            vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-
 
       - name: Create the vcpkg cache folder
         run: mkdir -p .vcpkg-cache
