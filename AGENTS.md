@@ -1,24 +1,26 @@
 C++20 complex event recognition engine. Built with CMake + Ninja, dependencies managed via vcpkg.
 
-## Build Scripts
+## Commands
 
-All scripts are in `scripts/` and accept common flags defined in `scripts/common.sh`.
+Use `make` from the repository root; `make help` lists every target. The Makefile is a thin layer over `scripts/`
+(which CI and the Dockerfile still call directly). Variables: `BUILD_TYPE` (Debug), `COMPILER` (clang-libstdcxx),
+`SANITIZER` (address | thread), `FILES`, `K`.
 
-- **To compile only** (e.g. checking that edits build): use `scripts/build.sh`
-- **To compile and run tests**: use `scripts/build_and_test.sh`
-
-Key scripts:
-
-| Script | Purpose |
+| Target | Purpose |
 |--------|---------|
-| `scripts/build.sh` | Configure and build |
-| `scripts/build_and_test.sh` | Build + run unit tests and third-party tests |
-| `scripts/build_and_valgrind.sh` | Build + run valgrind memory checks |
-| `scripts/clang_format_all_files.sh` | Run clang-format on all source files (exits 1 if files changed) |
-| `scripts/clang_tidy_check_all_files.sh` | Run clang-tidy static analysis (slow) |
-| `scripts/install_dependencies.sh` | Install vcpkg dependencies |
-| `scripts/build_grammar.sh` | Regenerate ANTLR grammar files |
-| `scripts/build_pycer.sh` | Build Python bindings wheel (supports `-s address`/`-s thread` for sanitizers, `-b Debug`/`-b Release` for build type) |
+| `make install` | Install vcpkg dependencies and the ANTLR generation scripts |
+| `make build` | Configure and build |
+| `make test` | Build + run unit tests and third-party tests |
+| `make test-files FILES="src/tests/unit_tests/.../x.cpp"` | Build + run only those files' unit tests |
+| `make valgrind` | Build + run the unit tests under valgrind |
+| `make fmt` / `make fmt-check` | Reformat `src/` / fail if anything is unformatted (requires clang-format 21, CI's version) |
+| `make tidy` | clang-tidy static analysis (slow) |
+| `make grammar` | Regenerate ANTLR grammar files |
+| `make pycer` | Rebuild and reinstall the Python bindings |
+| `make e2e`, `make e2e-online` | Rebuild pycer, then run the e2e query tests |
+| `make e2e-asan`, `make e2e-tsan` | e2e tests under a sanitizer |
+| `make check` | The fast gate after every change: `fmt-check`, `test` |
+| `make compile-commands` | Link `compile_commands.json` for clangd and editors |
 
 ## Testing
 
@@ -28,43 +30,34 @@ Use the appropriate tier based on where you are in the development cycle:
 
 **During development — run these for fast feedback on every change:**
 
-1. **Compile + unit tests**: `scripts/build_and_test.sh`
+1. **Compile + unit tests**: `make test` (or `make test-files FILES=...` for the tests you touched)
    Builds the project and runs Catch2 unit tests + third-party tests. Fast once compiled.
 
-2. **Unit tests with sanitizers**: `scripts/build_and_test.sh -s address` (or `-s thread`)
+2. **Unit tests with sanitizers**: `make test SANITIZER=address` (or `SANITIZER=thread`)
    Same as above but catches memory/threading bugs. Still fast.
 
 **When validating broader correctness:**
 
-3. **E2E integration query tests** (via pycer Python bindings):
-   ```
-   uv run pytest tests/e2e/ -v
-   ```
-   Runs all query datasets (stocks, unordered_stocks, smart_homes, taxis, ordered_bluesky, unordered_bluesky) via `PyOfflineServer` and compares output against expected results. Requires pycer to be built first (`scripts/build_pycer.sh`).
+3. **E2E integration query tests** (via pycer Python bindings): `make e2e`
+   Runs all query datasets (stocks, unordered_stocks, smart_homes, taxis, ordered_bluesky, unordered_bluesky) via
+   `PyOfflineServer` and compares output against expected results. It rebuilds pycer first: plain `uv run pytest`
+   does not rebuild pycer after C++ changes, so it can test stale bindings.
 
-4. **E2E tests with sanitizers** (run alongside tier 3):
-   Build pycer with sanitizers and run e2e tests. Example with address sanitizer:
-   ```
-   scripts/build_pycer.sh -s address
-   LD_PRELOAD=$(clang -print-file-name=libclang_rt.asan-x86_64.so) .venv/bin/pytest tests/e2e/ -v -s -k "q1_ or q10_"
-   ```
-   Runs e2e query tests through sanitizer-instrumented C++ code for memory/threading bug detection.
-   - Do NOT use `uv run` — it silently rebuilds pycer without sanitizer flags. Use `.venv/bin/pytest` directly instead.
-   - `LD_PRELOAD` is needed because clang doesn't add the sanitizer runtime to pycer.so's NEEDED entries. It force-loads the runtime before Python loads the extension.
-   - Use `-k "q1_ or q10_"` to run a subset of tests — sanitizer e2e tests are slow.
-   - **Pass suppression files** when running e2e tests — `scripts/common.sh` sets these for build scripts, but pytest runs outside that shell. Use `TSAN_OPTIONS="suppressions=tsan_suppressions.txt"` or `ASAN_OPTIONS="suppressions=asan_suppressions.txt"` as needed.
+4. **E2E tests with sanitizers** (run alongside tier 3): `make e2e-asan` / `make e2e-tsan` (`K="q1_ or q10_"` by
+   default; sanitizer e2e tests are slow)
+   Builds pycer with the sanitizer and runs e2e query tests through sanitizer-instrumented C++ code. The target
+   preloads the sanitizer runtime (clang doesn't add it to pycer.so's NEEDED entries), passes the suppression files,
+   and runs `.venv/bin/pytest`, since `uv run` would rebuild pycer without sanitizer flags.
 
-5. **Online mode E2E tests** (exercises ZMQ/serialization path):
-   ```
-   uv run pytest tests/e2e/ -v -s --server-mode online
-   ```
-   Runs all queries per dataset through `PyOnlineServer` (ZMQ transport, Cereal serialization). No output comparison — tests pass if no crash. Useful for catching data races, serialization bugs, and use-after-free issues under sanitizers.
+5. **Online mode E2E tests** (exercises ZMQ/serialization path): `make e2e-online`
+   Runs all queries per dataset through `PyOnlineServer` (ZMQ transport, Cereal serialization). No output comparison —
+   tests pass if no crash. Useful for catching data races, serialization bugs, and use-after-free issues under
+   sanitizers.
 
 **Before finishing a task:**
 
-6. **Code quality checks**:
-   - `scripts/clang_format_all_files.sh` — fast, run first
-   - `scripts/clang_tidy_check_all_files.sh` — slow, runs clang-tidy across all files
+6. **Code quality checks**: `make check` (format check, unit tests); `make e2e` when the change can affect query
+   results (see `.claude/litespec.md`, Extra checks); then `make tidy` (slow).
 
 ### Writing tests
 
@@ -76,27 +69,20 @@ Use the appropriate tier based on where you are in the development cycle:
 
 ## Code Quality
 
-Formatting and static analysis rules are defined in `.clang-format` and `.clang-tidy` at the repo root. Do not duplicate those rules — run the scripts to check compliance:
-- `scripts/clang_format_all_files.sh`
-- `scripts/clang_tidy_check_all_files.sh`
+Formatting and static analysis rules are defined in `.clang-format` and `.clang-tidy` at the repo root. Do not duplicate those rules — check compliance with `make fmt-check` (or fix with `make fmt`) and `make tidy`.
 
 ## Git Workflow
 
 - **Conventional commits**: Use `feat:`, `fix:`, `chore:`, `docs:`, `test:`, `refactor:` prefixes
 - **Never push directly to main** — always use feature branches and pull requests
-- **Before committing**: Run `scripts/clang_format_all_files.sh` and `scripts/build_and_test.sh` at minimum
+- **Before committing**: Run `make check`, and `make e2e` when the change can affect query results
 
 ## Python Bindings
 
-Build the `pycer` Python package using the build script:
-
-```
-scripts/build_pycer.sh
-```
-
-This compiles the C++ bindings via scikit-build-core/CMake and installs the `pycer` package. Supports `-s address`/`-s thread` for sanitizers.
+Build the `pycer` Python package with `make pycer`. It compiles the C++ bindings via scikit-build-core/CMake and reinstalls the `pycer` package. Supports `SANITIZER=address`/`SANITIZER=thread`.
 
 ## Dependencies
 
-- Managed via vcpkg (`vcpkg.json`). Install with `scripts/install_dependencies.sh`
-- ANTLR grammars: Regenerate with `scripts/build_grammar.sh` if `.g4` files change
+- Managed via vcpkg (`vcpkg.json`). Install with `make install`
+- ANTLR grammars: Regenerate with `make grammar` if `.g4` files change
+
