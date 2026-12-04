@@ -8,6 +8,7 @@
 #include <ostream>
 #include <queue>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -60,7 +61,14 @@ class MintermTreeNode {
   // checked access only turns a broken invariant into an exception instead of
   // undefined behaviour; it is read only by the don't-care reduction, never
   // while events are evaluated.
-  const Predicate& split() const { return split_formula.value(); }
+  // (clang-tidy's unchecked-optional-access also flags .value(), so the check
+  // is spelled out.)
+  const Predicate& split() const {
+    if (!split_formula.has_value()) {
+      throw std::logic_error("internal node without a split formula");
+    }
+    return *split_formula;
+  }
 
   // Refines this subtree with one more atom (`atom`, whose formula is `psi`).
   // A region is split only if BOTH "psi holds" and "psi does not hold" are
