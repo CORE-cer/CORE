@@ -14,7 +14,7 @@ permissions:
   id-token: write
 
 env:
-  VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
+  VCPKG_BINARY_SOURCES: "clear"
 
 jobs:
   build-wheel:
@@ -22,11 +22,6 @@ jobs:
     steps:
       - name: Check out repository code
         uses: actions/checkout@v6
-
-      - name: Export GitHub Actions cache variables
-        run: |
-          echo "ACTIONS_CACHE_URL=${ACTIONS_CACHE_URL}" >> $GITHUB_ENV
-          echo "ACTIONS_RUNTIME_TOKEN=${ACTIONS_RUNTIME_TOKEN}" >> $GITHUB_ENV
 
       - uses: actions/setup-python@v5
 
@@ -52,7 +47,7 @@ jobs:
             cd {package} &&
             chmod +x ./scripts/install_dependencies.sh &&
             ./scripts/install_dependencies.sh
-          CIBW_ENVIRONMENT_PASS_LINUX: "ACTIONS_CACHE_URL ACTIONS_RUNTIME_TOKEN VCPKG_BINARY_SOURCES"
+          CIBW_ENVIRONMENT_PASS_LINUX: "VCPKG_BINARY_SOURCES"
           CIBW_TEST_COMMAND: >-
             python -c "import pycer; print('pycer loaded successfully')"
 
