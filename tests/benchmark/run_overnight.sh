@@ -107,6 +107,17 @@
 #       (skipped with a warning otherwise). Analysis:
 #       tests/benchmark/decision_cost.py <OUT_DIR> (section 7). Not in the
 #       default stage list.
+#   S12 the branch walk against the improved engine (backlog item 62, the
+#       part that fits in ~2 h): with the branch walk (item 53, the default
+#       since 2026-12-04) a tree decision costs about what a baseline
+#       predicate does, so does the tree now beat the improved engine? Every
+#       switch on, baseline vs the tree (minterm_tree_interned_merge, branch
+#       walk), on S8b's real queries and S8c's synthetic corpus; the corpus
+#       also with the select walk (_select), so the walk's gain per family
+#       comes from the same night. Methods plain, predicate, calib only (E and
+#       P - H; the walk changes only the predicate phase), 3 repeats. Today's
+#       engine (no switch), S9 and the replay split are left for the full
+#       re-run. Not in the default stage list.
 #
 # Every timing build must be Release (-O3 -DNDEBUG); the script refuses to start
 # otherwise. Runs under systemd-inhibit so the machine cannot suspend mid-run.
@@ -644,6 +655,20 @@ if want S11; then
       $P_AND_TREES
   fi
   $PY tests/benchmark/decision_cost.py "$OUT" > "$OUT/s11_decision_cost.log" 2>&1 || true
+fi
+
+if want S12; then
+  S12_METHODS="plain predicate calib"
+  T12="minterm_tree_interned_merge"
+  stage "S12 branch walk vs the improved engine, real queries"
+  $PY $RUNS --mode chrono --build-dir $PLAIN --query-dir queries --queries $REAL \
+    --exclude $REAL_EXCLUDE $REAL_HEAVY --methods $S12_METHODS \
+    --strategies baseline$ALL $T12$ALL --repeats $R_DEC --max-events $EV \
+    --out-dir "$OUT/s12_real" >> "$OUT/s12.log" 2>&1
+  stage "S12 branch walk vs the improved engine, synthetic corpus"
+  $PY $RUNS --mode chrono --build-dir $PLAIN --queries $SYN $SYN_TAXIS --exclude $S7_ONLY \
+    --methods $S12_METHODS --strategies baseline$ALL $T12$ALL ${T12}_select$ALL \
+    --repeats $R_DEC --max-events $EV --out-dir "$OUT/s12_syn" >> "$OUT/s12.log" 2>&1
 fi
 
 probe end
