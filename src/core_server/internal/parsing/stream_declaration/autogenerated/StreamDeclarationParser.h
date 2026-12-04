@@ -17,23 +17,25 @@ public:
     K_FROM = 12, K_HOURS = 13, K_IN = 14, K_LAST = 15, K_LIKE = 16, K_MAX = 17, 
     K_MINUTES = 18, K_NEXT = 19, K_NONE = 20, K_NOT = 21, K_OR = 22, K_PARTITION = 23, 
     K_SECONDS = 24, K_SELECT = 25, K_STREAM = 26, K_STRICT = 27, K_UNLESS = 28, 
-    K_WHERE = 29, K_WITHIN = 30, PERCENT = 31, PLUS = 32, MINUS = 33, STAR = 34, 
-    SLASH = 35, LE = 36, LEQ = 37, GE = 38, GEQ = 39, EQ = 40, NEQ = 41, 
-    INT = 42, STRING = 43, DOUBLE = 44, LONG = 45, BOOLEAN = 46, PRIMARY_TIME = 47, 
-    SEMICOLON = 48, COMMA = 49, DOUBLE_DOT = 50, LEFT_PARENTHESIS = 51, 
-    RIGHT_PARENTHESIS = 52, LEFT_SQUARE_BRACKET = 53, RIGHT_SQUARE_BRACKET = 54, 
-    LEFT_CURLY_BRACKET = 55, RIGHT_CURLY_BRACKET = 56, COLON = 57, IDENTIFIER = 58, 
-    FLOAT_LITERAL = 59, INTEGER_LITERAL = 60, NUMERICAL_EXPONENT = 61, STRING_LITERAL = 62, 
-    REGEXP = 63, SINGLE_LINE_COMMENT = 64, MULTILINE_COMMENT = 65, SPACES = 66, 
-    UNEXPECTED_CHAR = 67
+    K_WHERE = 29, K_WITHIN = 30, K_UPDATE = 31, K_ADD = 32, PERCENT = 33, 
+    PLUS = 34, MINUS = 35, STAR = 36, SLASH = 37, LE = 38, LEQ = 39, GE = 40, 
+    GEQ = 41, EQ = 42, NEQ = 43, INT = 44, STRING = 45, DOUBLE = 46, LONG = 47, 
+    BOOLEAN = 48, PRIMARY_TIME = 49, SEMICOLON = 50, COMMA = 51, DOUBLE_DOT = 52, 
+    LEFT_PARENTHESIS = 53, RIGHT_PARENTHESIS = 54, LEFT_SQUARE_BRACKET = 55, 
+    RIGHT_SQUARE_BRACKET = 56, LEFT_CURLY_BRACKET = 57, RIGHT_CURLY_BRACKET = 58, 
+    COLON = 59, IDENTIFIER = 60, FILTER_IDENTIFIER = 61, FLOAT_LITERAL = 62, 
+    INTEGER_LITERAL = 63, NUMERICAL_EXPONENT = 64, STRING_LITERAL = 65, 
+    REGEXP = 66, SINGLE_LINE_COMMENT = 67, MULTILINE_COMMENT = 68, SPACES = 69, 
+    UNEXPECTED_CHAR = 70
   };
 
   enum {
     RuleParse = 0, RuleError = 1, RuleCore_stmt = 2, RuleCore_declaration = 3, 
-    RuleStream_declaration = 4, RuleEvent_list = 5, RuleEvent_declaration = 6, 
-    RuleAttribute_dec_list = 7, RuleAttribute_declaration = 8, RuleDatatype = 9, 
-    RuleEvent_name = 10, RuleStream_name = 11, RuleAttribute_name = 12, 
-    RuleAny_name = 13, RuleKeyword = 14
+    RuleStream_declaration = 4, RuleStream_update = 5, RuleEvent_list = 6, 
+    RuleEvent_declaration = 7, RuleAttribute_dec_list = 8, RuleFilter_declaration_list = 9, 
+    RuleAttribute_declaration = 10, RuleFilter_declaration = 11, RuleDatatype = 12, 
+    RuleEvent_name = 13, RuleStream_name = 14, RuleAttribute_name = 15, 
+    RuleFilter_name = 16, RuleAny_name = 17, RuleKeyword = 18
   };
 
   explicit StreamDeclarationParser(antlr4::TokenStream *input);
@@ -58,14 +60,18 @@ public:
   class Core_stmtContext;
   class Core_declarationContext;
   class Stream_declarationContext;
+  class Stream_updateContext;
   class Event_listContext;
   class Event_declarationContext;
   class Attribute_dec_listContext;
+  class Filter_declaration_listContext;
   class Attribute_declarationContext;
+  class Filter_declarationContext;
   class DatatypeContext;
   class Event_nameContext;
   class Stream_nameContext;
   class Attribute_nameContext;
+  class Filter_nameContext;
   class Any_nameContext;
   class KeywordContext; 
 
@@ -118,6 +124,7 @@ public:
     Core_declarationContext(antlr4::ParserRuleContext *parent, size_t invokingState);
     virtual size_t getRuleIndex() const override;
     Stream_declarationContext *stream_declaration();
+    Stream_updateContext *stream_update();
 
 
     virtual std::any accept(antlr4::tree::ParseTreeVisitor *visitor) override;
@@ -143,6 +150,27 @@ public:
   };
 
   Stream_declarationContext* stream_declaration();
+
+  class  Stream_updateContext : public antlr4::ParserRuleContext {
+  public:
+    Stream_updateContext(antlr4::ParserRuleContext *parent, size_t invokingState);
+    virtual size_t getRuleIndex() const override;
+    antlr4::tree::TerminalNode *K_UPDATE();
+    antlr4::tree::TerminalNode *K_STREAM();
+    Stream_nameContext *stream_name();
+    antlr4::tree::TerminalNode *K_EVENT();
+    Event_nameContext *event_name();
+    antlr4::tree::TerminalNode *K_ADD();
+    antlr4::tree::TerminalNode *LEFT_CURLY_BRACKET();
+    Filter_declaration_listContext *filter_declaration_list();
+    antlr4::tree::TerminalNode *RIGHT_CURLY_BRACKET();
+
+
+    virtual std::any accept(antlr4::tree::ParseTreeVisitor *visitor) override;
+   
+  };
+
+  Stream_updateContext* stream_update();
 
   class  Event_listContext : public antlr4::ParserRuleContext {
   public:
@@ -193,6 +221,22 @@ public:
 
   Attribute_dec_listContext* attribute_dec_list();
 
+  class  Filter_declaration_listContext : public antlr4::ParserRuleContext {
+  public:
+    Filter_declaration_listContext(antlr4::ParserRuleContext *parent, size_t invokingState);
+    virtual size_t getRuleIndex() const override;
+    std::vector<Filter_declarationContext *> filter_declaration();
+    Filter_declarationContext* filter_declaration(size_t i);
+    std::vector<antlr4::tree::TerminalNode *> COMMA();
+    antlr4::tree::TerminalNode* COMMA(size_t i);
+
+
+    virtual std::any accept(antlr4::tree::ParseTreeVisitor *visitor) override;
+   
+  };
+
+  Filter_declaration_listContext* filter_declaration_list();
+
   class  Attribute_declarationContext : public antlr4::ParserRuleContext {
   public:
     Attribute_declarationContext(antlr4::ParserRuleContext *parent, size_t invokingState);
@@ -207,6 +251,21 @@ public:
   };
 
   Attribute_declarationContext* attribute_declaration();
+
+  class  Filter_declarationContext : public antlr4::ParserRuleContext {
+  public:
+    Filter_declarationContext(antlr4::ParserRuleContext *parent, size_t invokingState);
+    virtual size_t getRuleIndex() const override;
+    Filter_nameContext *filter_name();
+    antlr4::tree::TerminalNode *COLON();
+    DatatypeContext *datatype();
+
+
+    virtual std::any accept(antlr4::tree::ParseTreeVisitor *visitor) override;
+   
+  };
+
+  Filter_declarationContext* filter_declaration();
 
   class  DatatypeContext : public antlr4::ParserRuleContext {
   public:
@@ -264,6 +323,19 @@ public:
   };
 
   Attribute_nameContext* attribute_name();
+
+  class  Filter_nameContext : public antlr4::ParserRuleContext {
+  public:
+    Filter_nameContext(antlr4::ParserRuleContext *parent, size_t invokingState);
+    virtual size_t getRuleIndex() const override;
+    antlr4::tree::TerminalNode *FILTER_IDENTIFIER();
+
+
+    virtual std::any accept(antlr4::tree::ParseTreeVisitor *visitor) override;
+   
+  };
+
+  Filter_nameContext* filter_name();
 
   class  Any_nameContext : public antlr4::ParserRuleContext {
   public:

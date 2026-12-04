@@ -64,11 +64,24 @@ const std::vector<Types::EventInfo>& Catalog::get_all_events_info() const noexce
            (_/ */
 [[nodiscard]] Types::StreamInfo
 Catalog::add_stream_type(Types::StreamInfoParsed&& parsed_stream_info) {
-  assert(!stream_names.contains(parsed_stream_info.name)
-         && "Stream with same name already declared");
-  // if (stream_names.contains(parsed_stream_info.name)) {
-  //   throw std::runtime_error("Stream with same name already declared");
-  // }
+  if (stream_names.contains(parsed_stream_info.name)) {
+    for (Types::StreamInfo& stream_info : streams_info){
+      if (stream_info.name != parsed_stream_info.name)
+        continue;
+      for (Types::EventInfoParsed& parsed_event_info : parsed_stream_info.events_info) {
+        for (Types::EventInfo& event_info : stream_info.events_info){
+	  if (event_info.name != parsed_event_info.name)
+	    continue;
+	  for (Types::AttributeInfo& parsed_att : parsed_event_info.attributes_info){
+	    size_t id = event_info.attributes_info.size();
+	    event_info.attributes_info.push_back(parsed_att);
+	    event_info.attribute_names_to_ids[parsed_att.name] = id;
+	  }
+	}
+      }
+      return stream_info;
+    }
+  }
   stream_names.insert(parsed_stream_info.name);
   Types::StreamTypeId stream_type_id = streams_info.size();
 

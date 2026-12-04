@@ -43,7 +43,6 @@ class StreamParser {
     Declaration::StreamVisitorCatalog stream_visitor(stream_names);
     stream_visitor.visit(tree);
     Types::StreamInfoParsed stream_created = stream_visitor.get_parsed_stream();
-
     return stream_created;
   }
 };

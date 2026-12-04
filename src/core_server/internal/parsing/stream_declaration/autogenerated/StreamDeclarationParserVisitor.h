@@ -29,13 +29,19 @@ public:
 
     virtual std::any visitStream_declaration(StreamDeclarationParser::Stream_declarationContext *context) = 0;
 
+    virtual std::any visitStream_update(StreamDeclarationParser::Stream_updateContext *context) = 0;
+
     virtual std::any visitEvent_list(StreamDeclarationParser::Event_listContext *context) = 0;
 
     virtual std::any visitEvent_declaration(StreamDeclarationParser::Event_declarationContext *context) = 0;
 
     virtual std::any visitAttribute_dec_list(StreamDeclarationParser::Attribute_dec_listContext *context) = 0;
 
+    virtual std::any visitFilter_declaration_list(StreamDeclarationParser::Filter_declaration_listContext *context) = 0;
+
     virtual std::any visitAttribute_declaration(StreamDeclarationParser::Attribute_declarationContext *context) = 0;
+
+    virtual std::any visitFilter_declaration(StreamDeclarationParser::Filter_declarationContext *context) = 0;
 
     virtual std::any visitDatatype(StreamDeclarationParser::DatatypeContext *context) = 0;
 
@@ -44,6 +50,8 @@ public:
     virtual std::any visitStream_name(StreamDeclarationParser::Stream_nameContext *context) = 0;
 
     virtual std::any visitAttribute_name(StreamDeclarationParser::Attribute_nameContext *context) = 0;
+
+    virtual std::any visitFilter_name(StreamDeclarationParser::Filter_nameContext *context) = 0;
 
     virtual std::any visitAny_name(StreamDeclarationParser::Any_nameContext *context) = 0;
 

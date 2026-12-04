@@ -35,6 +35,10 @@ public:
     return visitChildren(ctx);
   }
 
+  virtual std::any visitStream_update(StreamDeclarationParser::Stream_updateContext *ctx) override {
+    return visitChildren(ctx);
+  }
+
   virtual std::any visitEvent_list(StreamDeclarationParser::Event_listContext *ctx) override {
     return visitChildren(ctx);
   }
@@ -47,7 +51,15 @@ public:
     return visitChildren(ctx);
   }
 
+  virtual std::any visitFilter_declaration_list(StreamDeclarationParser::Filter_declaration_listContext *ctx) override {
+    return visitChildren(ctx);
+  }
+
   virtual std::any visitAttribute_declaration(StreamDeclarationParser::Attribute_declarationContext *ctx) override {
+    return visitChildren(ctx);
+  }
+
+  virtual std::any visitFilter_declaration(StreamDeclarationParser::Filter_declarationContext *ctx) override {
     return visitChildren(ctx);
   }
 
@@ -64,6 +76,10 @@ public:
   }
 
   virtual std::any visitAttribute_name(StreamDeclarationParser::Attribute_nameContext *ctx) override {
+    return visitChildren(ctx);
+  }
+
+  virtual std::any visitFilter_name(StreamDeclarationParser::Filter_nameContext *ctx) override {
     return visitChildren(ctx);
   }
 

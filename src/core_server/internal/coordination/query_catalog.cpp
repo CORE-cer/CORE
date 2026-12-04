@@ -448,6 +448,7 @@ void QueryCatalog::populate_stream_event_to_marking_id() {
     for (const Types::EventInfo& event_info_obj : stream_info_obj.events_info) {
       if (stream_event_name_pair_to_marking_id.contains(
             {stream_info_obj.name, event_info_obj.name})) {
+        // std::cerr << "  current markings:" << stream_event_name_pair_to_marking_id << std::lend;
         throw std::runtime_error("Stream name and Event name combination already added");
       }
       stream_event_name_pair_to_marking_id.insert(

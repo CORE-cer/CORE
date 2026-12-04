@@ -9,6 +9,11 @@
 #include "shared/datatypes/parsing/event_info_parsed.hpp"
 
 namespace CORE::Types {
+enum StreamInfoParsedType {
+	CREATE,
+	UPDATE
+};
+
 struct StreamInfoParsed {
   /**
    * A stream is just a collection of events that is being sent to the
@@ -18,12 +23,16 @@ struct StreamInfoParsed {
    */
 
   std::string name;
+  StreamInfoParsedType type;
   std::vector<EventInfoParsed> events_info;
 
   StreamInfoParsed() noexcept = default;
 
   StreamInfoParsed(std::string stream_name, std::vector<EventInfoParsed>&& events_info)
       : name(stream_name), events_info(std::move(events_info)) {}
+
+  StreamInfoParsed(std::string stream_name, StreamInfoParsedType stream_info_type, std::vector<EventInfoParsed>&& events_info)
+      : name(stream_name), type(stream_info_type), events_info(std::move(events_info)) {}
 
   StreamInfoParsed(std::initializer_list<EventInfoParsed>&& events_info)
       : events_info(std::move(events_info)) {}

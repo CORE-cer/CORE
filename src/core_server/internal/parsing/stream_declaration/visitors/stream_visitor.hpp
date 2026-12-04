@@ -13,11 +13,14 @@
 #include "core_server/internal/parsing/stream_declaration/visitors/event_visitor.hpp"
 #include "shared/datatypes/parsing/event_info_parsed.hpp"
 #include "shared/datatypes/parsing/stream_info_parsed.hpp"
+#include "shared/datatypes/catalog/attribute_info.hpp"
+#include "shared/datatypes/catalog/datatypes.hpp"
 
 namespace CORE::Internal::Parsing::Declaration {
 class StreamVisitorCatalog : public StreamDeclarationParserBaseVisitor {
  private:
   std::string name;
+  Types::StreamInfoParsedType type;
   std::vector<Types::EventInfoParsed> parsed_events_info;
   const std::set<std::string>& stream_names;
 
@@ -26,13 +29,19 @@ class StreamVisitorCatalog : public StreamDeclarationParserBaseVisitor {
       : stream_names(stream_names) {}
 
   Types::StreamInfoParsed get_parsed_stream() {
-    return Types::StreamInfoParsed(name, std::move(parsed_events_info));
+    return Types::StreamInfoParsed(name, type, std::move(parsed_events_info));
   }
 
   virtual std::any
   visitCore_declaration(StreamDeclarationParser::Core_declarationContext* ctx) {
     auto stream_declaration_ctx = ctx->stream_declaration();
-    visit(stream_declaration_ctx);
+    if (0 != stream_declaration_ctx) {
+      type = Types::CREATE;
+      visit(stream_declaration_ctx);
+    } else {
+      type = Types::UPDATE;
+      visit(ctx->stream_update());
+    }
     return {};
   }
 
@@ -42,6 +51,35 @@ class StreamVisitorCatalog : public StreamDeclarationParserBaseVisitor {
     check_if_stream_already_exists(stream_names, name);
     auto event_list_ctx = ctx->event_list();
     visit(event_list_ctx);
+    return {};
+  }
+
+  virtual std::any
+  visitStream_update(StreamDeclarationParser::Stream_updateContext* ctx) {
+    name = ctx->stream_name()->getText();
+    auto event_name = ctx->event_name()->getText();
+    auto filter_list_ctx = ctx->filter_declaration_list();
+    auto filters_ctx = filter_list_ctx->filter_declaration();
+    std::vector<Types::AttributeInfo> filters;
+    std::map<std::string, Types::ValueTypes> types_map =
+      {{"int", Types::ValueTypes::INT64},
+       {"string", Types::ValueTypes::STRING_VIEW},
+       {"double", Types::ValueTypes::DOUBLE},
+       {"boolean", Types::ValueTypes::BOOL},
+       {"primary_time", Types::ValueTypes::PRIMARY_TIME}};
+    for (size_t i = 0; i < filters_ctx.size(); ++i) {
+      auto filter_ctx = filters_ctx[i];
+      std::string filter_name = filter_ctx->filter_name()->getText();
+      std::string datatype_string = filter_ctx->datatype()->getText();
+      auto value_type_it = types_map.find(datatype_string);
+      if (value_type_it == types_map.end()) {
+        throw std::runtime_error("Invalid datatype " + datatype_string);
+      }
+      Types::ValueTypes value_type = value_type_it->second;
+      Types::AttributeInfo filter(filter_name, value_type);
+      filters.push_back(filter);
+    }
+    parsed_events_info.push_back(Types::EventInfoParsed(event_name, std::move(filters)));
     return {};
   }
 
