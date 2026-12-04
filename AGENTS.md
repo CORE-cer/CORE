@@ -86,3 +86,19 @@ Build the `pycer` Python package with `make pycer`. It compiles the C++ bindings
 - Managed via vcpkg (`vcpkg.json`). Install with `make install`
 - ANTLR grammars: Regenerate with `make grammar` if `.g4` files change
 
+## How work gets done
+
+Work follows litespec (the `litespec` plugin; its flow is the plugin's `docs/flow.md`); this repository's settings for it are `.claude/litespec.toml` and `.claude/litespec.md`.
+
+## Areas
+
+Each area of the glossary (`docs/glossary.md`) and the file that holds its engineering rules, filled as features settle them.
+
+| Area | Rules |
+|------|-------|
+| Query language | `docs/engineering/query-language.md` |
+| Evaluation | `docs/engineering/evaluation.md` |
+| Streams and events | `docs/engineering/streams-and-events.md` |
+| Time and ordering | `docs/engineering/time-and-ordering.md` |
+| Server and client | `docs/engineering/server-and-client.md` |
+| Python bindings | `docs/engineering/python-bindings.md` |
