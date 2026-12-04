@@ -31,6 +31,9 @@ Nothing.
 
 ## Later (not ordered)
 
+- **CI on Ubuntu 26.04**: the workflows are pinned to `ubuntu-24.04`, since they install clang 21 from LLVM's 24.04
+  (noble) repository; on `ubuntu-latest` (26.04) the thread sanitizer e2e job failed before running any test, with
+  pytest given its own script as a test path. Moving means LLVM's repository for 26.04, then the sanitizer jobs again.
 - **Rewrite the installation guide**: `docs/users/INSTALLATION.md` still describes Conan and
   `scripts/compile_and_test.sh`, both gone since the move to vcpkg; it should describe `make install` and vcpkg.
 - **Test the crypto_market dataset**: `src/targets/experiments/crypto_market/` has queries but no expected results,
