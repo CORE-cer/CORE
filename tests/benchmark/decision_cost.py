@@ -27,8 +27,15 @@ per event, and per decision for the trees, with the calib run's counts
 subtracted from the predicate run's, as H is.
 
 S11 (backlog item 53) runs the same methods for the branch walk (layout suffix
-`_branch`, TreeLayoutStrategy::PointerBranch) next to the default select walk
-on the same night; section 7 compares the two query by query.
+`_branch`, TreeLayoutStrategy::PointerBranch) next to the select walk
+(`_select`, PointerDirectEval) on the same night; section 7 compares the two
+query by query.
+
+Layout names: the branch walk is the default since 2026-12-04; before, the
+select walk was. S10 and S11 runs up to that day name the select walk with no
+suffix, later runs name it `_select`. load() makes every tree's layout
+explicit from the run directory's date (YYYYMMDD_...), so the tables always
+say which walk a row is.
 
   .venv/bin/python tests/benchmark/decision_cost.py <OUT_DIR>
 
@@ -46,23 +53,45 @@ from pathlib import Path
 
 ALL = "+fold+ref+weak"
 TREE = "minterm_tree_interned_merge"
-LAYOUTS = [("_checked", "pointer, checked"), ("", "pointer, direct (default)"),
+LAYOUTS = [("_checked", "pointer, checked"), ("_select", "pointer, select"),
            ("_array", "compact array"), ("_array_implicit", "implicit array"),
            ("_branch", "pointer, branch")]
+# Runs dated up to this day used the select walk when a tree had no layout
+# suffix; later runs use the branch walk (the default since then).
+LAST_SELECT_DEFAULT_DAY = 20261204
 PERF = ["perf_cycles", "perf_instructions", "perf_branches", "perf_branch_misses",
         "perf_l1d_misses"]
 # Families whose baseline evaluates n predicates per event, n read from the name.
 N_FAMILIES = re.compile(r"^(rep_eq|eq_ladder|eq_never|thr_ladder)_(\d+)(_guard)?\.txt$")
 
 
+def explicit_layout(name, default_suffix):
+    """A tree strategy without a layout suffix gets the default it ran with."""
+    if not name.startswith("minterm_tree"):
+        return name
+    base, tail = (name[: -len(ALL)], ALL) if name.endswith(ALL) else (name, "")
+    if any(base.endswith(suffix) for suffix, _ in LAYOUTS):
+        return name
+    return base + default_suffix + tail
+
+
+def run_day(out_dir):
+    m = re.match(r"^(\d{8})_", out_dir.resolve().name)
+    return int(m.group(1)) if m else None
+
+
 def load(out_dir):
     rows = []
     manifests = sorted(out_dir.glob("s10*/manifest.csv")) + sorted(
         out_dir.glob("s11*/manifest.csv"))
+    day = run_day(out_dir)
+    default_suffix = ("_select" if day is not None and day <= LAST_SELECT_DEFAULT_DAY
+                      else "_branch")
     for manifest in manifests:
         for r in csv.DictReader(open(manifest)):
             if r.get("status") == "ok" and r.get("event_count"):
                 r["_stage"] = manifest.parent.name
+                r["strategy"] = explicit_layout(r["strategy"], default_suffix)
                 rows.append(r)
     return rows
 
@@ -218,15 +247,16 @@ def main():
                       f"{fmt(fw[0] if fw else None, 2)} | {fmt(fe[0] if fe else None, 2)} | "
                       f"{fmt(diff, 2)} |")
 
-    # 3. One decision, split (default layout).
-    md.append("\n## 3. One decision, split (default layout, minimum over repeats)\n")
+    # 3. One decision, split (the select and branch walks).
+    md.append("\n## 3. One decision, split (select and branch walks, minimum over "
+              "repeats)\n")
     md.append("| group | regime | tree | walk | atom in the chain | around the walk | "
               "decision (total) | baseline per predicate |")
     md.append("|---|---|---|---|---|---|---|---|")
     for gname, qs in groups.items():
         for s in strategies:
             regime, variant, suffix = split_strategy(s)
-            if variant == "baseline" or suffix != "":
+            if variant == "baseline" or suffix not in ("_select", "_branch"):
                 continue
             fw = fit([(L(d, q, s), stat((d, q, s, "walk"), "min")) for d, q in qs])
             fe = fit([(L(d, q, s), stat((d, q, s, "walk_eval"), "min")) for d, q in qs])
@@ -235,7 +265,8 @@ def main():
             fb = fit([(n_of(q), pred(d, q, b, "min")) for d, q in qs if n_of(q)])
             if not (fw and fe and fp):
                 continue
-            md.append(f"| {gname.split(' ')[0]} | {regime} | {variant} | {fmt(fw[0], 2)} | "
+            md.append(f"| {gname.split(' ')[0]} | {regime} | {variant}{suffix} | "
+                      f"{fmt(fw[0], 2)} | "
                       f"{fmt(fe[0] - fw[0], 2)} | {fmt(fp[0] - fe[0], 2)} | "
                       f"{fmt(fp[0], 2)} | {fmt(fb[0] if fb else None, 2)} |")
 
@@ -248,7 +279,7 @@ def main():
     md.append("|---|---|---|---|---|")
     for s in strategies:
         regime, variant, suffix = split_strategy(s)
-        if suffix not in ("", None, "_branch"):
+        if suffix not in (None, "_select", "_branch"):
             continue
         for fam in ("eq_never", "eq_ladder"):
             qs = [(d, q) for d, q in queries
@@ -297,13 +328,14 @@ def main():
                       f"{fmt(per_dec, 3)} | {fmt(vals['perf_l1d_misses'], 3)} |")
 
     # 6. Item 45: and_rare_x4, skip vs obdd.
-    md.append("\n## 6. Item 45: and_rare_x4, skip vs obdd (every switch, default layout)\n")
+    md.append("\n## 6. Item 45: and_rare_x4, skip vs obdd (every switch, select walk)\n")
     md.append("| query | strategy | L | predicate | walk | walk_eval | branch misses / event |")
     md.append("|---|---|---|---|---|---|---|")
     for d, q in queries:
         if not q.startswith("and_rare_") or not q.endswith("x4.txt"):
             continue
-        for s in ("baseline" + ALL, TREE + ALL, TREE + "_skip" + ALL, TREE + "_obdd" + ALL):
+        for s in ("baseline" + ALL, TREE + "_select" + ALL, TREE + "_skip_select" + ALL,
+                  TREE + "_obdd_select" + ALL):
             p = pred(d, q, s, "min")
             if p is None:
                 continue
@@ -314,13 +346,13 @@ def main():
                       f"{fmt(stat((d, q, s, 'walk'), 'min'))} | "
                       f"{fmt(stat((d, q, s, 'walk_eval'), 'min'))} | {fmt(misses, 3)} |")
 
-    # 7. Item 53: the branch walk against the default select walk, per query.
-    pairs = [(s, s.replace(v, v + "_branch", 1)) for s in strategies
+    # 7. Item 53: the branch walk against the select walk, per query.
+    pairs = [(s, s.replace(v + "_select", v + "_branch", 1)) for s in strategies
              for (_, v, suffix) in [split_strategy(s)]
-             if v != "baseline" and suffix == "" and
-             s.replace(v, v + "_branch", 1) in strategies]
+             if v != "baseline" and suffix == "_select" and
+             s.replace(v + "_select", v + "_branch", 1) in strategies]
     if pairs:
-        md.append("\n## 7. Item 53: branch walk vs select walk (default layout)\n")
+        md.append("\n## 7. Item 53: branch walk vs select walk\n")
         md.append("ns per event, minimum over repeats; ratio = branch / select (below 1: "
                   "the branch is faster). Branch misses per event from the walk_eval "
                   "runs' counters (measured directly, no subtraction), when S11's perf "

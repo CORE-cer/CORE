@@ -99,7 +99,7 @@ struct StrategyConfig {
   PredicateEvaluationStrategy strategy;
   AtomOrderingStrategy atom_ordering;
   StringEqualityStrategy string_equality;
-  TreeLayoutStrategy tree_layout = TreeLayoutStrategy::PointerDirectEval;
+  TreeLayoutStrategy tree_layout = TreeLayoutStrategy::PointerBranch;
   OpaqueAtomMergingStrategy opaque_atom_merging = OpaqueAtomMergingStrategy::Off;
   EngineSwitches switches;
   ShortCircuitStrategy short_circuit = ShortCircuitStrategy::Off;
@@ -108,12 +108,16 @@ struct StrategyConfig {
 // Strategy names, as used by tests/benchmark/tracy_runs.py --strategies.
 //
 // Any minterm_tree* name can end in a tree-layout suffix (backlog item 26):
-// `_checked` (Pointer: the original walk, atoms through operator()), `_array`
-// (ArrayCompact), `_array_implicit` (ArrayImplicit) or `_branch`
-// (PointerBranch: the child taken by a real jump, item 53), e.g.
-// minterm_tree_array or minterm_tree_interned_array. Without a suffix the layout is the default,
-// PointerDirectEval (since 2026-11-25; before that the default was Pointer).
-// `_direct` still names PointerDirectEval, so older run manifests still parse.
+// `_checked` (Pointer: the original walk, atoms through operator()), `_select`
+// (PointerDirectEval: the child picked by a cmov), `_array` (ArrayCompact) or
+// `_array_implicit` (ArrayImplicit), e.g. minterm_tree_array or
+// minterm_tree_interned_select. Without a suffix the layout is the default,
+// PointerBranch (the child taken by a real jump, item 53; `_branch` names it
+// too). The default changed twice, so a name without a suffix means a
+// different walk depending on the run's date:
+//   until 2026-11-25   Pointer
+//   until 2026-12-04   PointerDirectEval (also `_direct`, still accepted)
+//   since 2026-12-04   PointerBranch
 //
 // Before the layout suffix, a minterm_tree* name can also end in `_merge`
 // (backlog item 33): structurally identical opaque atoms share one boolean,
@@ -168,10 +172,11 @@ StrategyConfig strategy_without_switches(const std::string& full_name) {
   // suffix is checked first, since "_array_implicit" also ends a name that
   // "_array" would not match, but "_array" must not swallow it.
   std::string name = full_name;
-  TLS layout = TLS::PointerDirectEval;
+  TLS layout = TLS::PointerBranch;
   const std::pair<std::string, TLS> suffixes[] = {
     {"_array_implicit", TLS::ArrayImplicit},
     {"_array", TLS::ArrayCompact},
+    {"_select", TLS::PointerDirectEval},
     {"_direct", TLS::PointerDirectEval},
     {"_checked", TLS::Pointer},
     {"_branch", TLS::PointerBranch},
@@ -311,9 +316,10 @@ int run(int argc, char** argv) {
       "minterm_tree_interned_ordered; any minterm_tree* name may end in _merge (merge "
       "identical opaque atoms), then in _skip, _obdd or _skip_obdd (short-circuit, items "
       "36/38), and then in a tree-layout suffix: _checked (the original "
-      "walk through operator()), _array, _array_implicit or _branch (child taken by a "
-      "real jump, item 53); without one, the default "
-      "pointer walk with direct eval() (_direct names it too). Any name, baseline "
+      "walk through operator()), _select (child picked by a cmov, the default until "
+      "2026-12-04; _direct names it too), _array or _array_implicit; without one, the "
+      "default branch walk (child taken by a real jump, item 53; _branch names it "
+      "too). Any name, baseline "
       "included, may then carry engine switches: +fold (type checks folded, item 18), "
       "+ref (bitset by reference, item 35), +weak (weak attributes specialized, item "
       "8), e.g. baseline+fold+ref+weak");

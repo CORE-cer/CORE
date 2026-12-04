@@ -111,7 +111,7 @@ class ParityChecker {
     size_t max_leaves_per_tree = MintermTreeEvaluator::kMaxLeavesPerTree,
     AtomOrderingStrategy atom_ordering = AtomOrderingStrategy::AsDiscovered,
     StringEqualityStrategy string_equality = StringEqualityStrategy::Opaque,
-    TreeLayoutStrategy tree_layout = TreeLayoutStrategy::PointerDirectEval,
+    TreeLayoutStrategy tree_layout = TreeLayoutStrategy::PointerBranch,
     OpaqueAtomMergingStrategy opaque_atom_merging = OpaqueAtomMergingStrategy::Off,
     const Evaluation::EvaluationContext& context = {},
     ShortCircuitStrategy short_circuit = ShortCircuitStrategy::Off)
@@ -120,7 +120,7 @@ class ParityChecker {
                  PredicateEvaluationStrategy::Default,
                  AtomOrderingStrategy::AsDiscovered,
                  StringEqualityStrategy::Opaque,
-                 TreeLayoutStrategy::PointerDirectEval,
+                 TreeLayoutStrategy::PointerBranch,
                  OpaqueAtomMergingStrategy::Off,
                  context),
         minterm(baseline.predicates,
