@@ -517,20 +517,26 @@ class CEQLStrongTypedPredicateToPhysicalPredicate final : public PredicateVisito
     }
   }
 
+  // `reverse` is set when the operands were swapped (a literal written first,
+  // `5 < x`, becomes the physical predicate `x op 5`). Swapping operands needs
+  // the MIRRORED operator (`5 < x` is `x > 5`; = and != stay as they are), not
+  // the negated one: until 2026-12-04 this returned the negation (`x >= 5`,
+  // and `5 = x` became `x != 5`), backlog item 41. Only strongly typed filters
+  // reach this; the weakly typed visitor never swaps operands.
   CEAComparison convert_op(CEQLComparison op, bool reverse = false) {
     switch (op) {
       case CEQLComparison::EQUALS:
-        return reverse ? CEAComparison::NOT_EQUALS : CEAComparison::EQUALS;
+        return CEAComparison::EQUALS;
       case CEQLComparison::GREATER:
-        return reverse ? CEAComparison::LESS_EQUALS : CEAComparison::GREATER;
+        return reverse ? CEAComparison::LESS : CEAComparison::GREATER;
       case CEQLComparison::GREATER_EQUALS:
-        return reverse ? CEAComparison::LESS : CEAComparison::GREATER_EQUALS;
+        return reverse ? CEAComparison::LESS_EQUALS : CEAComparison::GREATER_EQUALS;
       case CEQLComparison::LESS_EQUALS:
-        return reverse ? CEAComparison::GREATER : CEAComparison::LESS_EQUALS;
+        return reverse ? CEAComparison::GREATER_EQUALS : CEAComparison::LESS_EQUALS;
       case CEQLComparison::LESS:
-        return reverse ? CEAComparison::GREATER_EQUALS : CEAComparison::LESS;
+        return reverse ? CEAComparison::GREATER : CEAComparison::LESS;
       case CEQLComparison::NOT_EQUALS:
-        return reverse ? CEAComparison::EQUALS : CEAComparison::NOT_EQUALS;
+        return CEAComparison::NOT_EQUALS;
       default:
         throw std::logic_error(
           "Non implemented Comparison Type in "
