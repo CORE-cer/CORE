@@ -135,7 +135,7 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     size_t max_leaves_per_tree = kMaxLeavesPerTree,
     AtomOrderingStrategy atom_ordering = AtomOrderingStrategy::AsDiscovered,
     StringEqualityStrategy string_equality = StringEqualityStrategy::Opaque,
-    TreeLayoutStrategy tree_layout = TreeLayoutStrategy::PointerDirectEval,
+    TreeLayoutStrategy tree_layout = TreeLayoutStrategy::PointerBranch,
     OpaqueAtomMergingStrategy opaque_atom_merging = OpaqueAtomMergingStrategy::Off,
     const Evaluation::EvaluationContext& context = {},
     ShortCircuitStrategy short_circuit = ShortCircuitStrategy::Off)
@@ -288,15 +288,17 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
           node = (*node->split_atom)(event) ? node->left.get() : node->right.get();
         }
       } else if (tree_layout_ == TreeLayoutStrategy::PointerBranch) {
-        // Item 53: the same eval() call, but the side is taken by a real
-        // jump (see branch_child), so the CPU can start the next atom early.
+        // The default since 2026-12-04 (item 53): the same eval() call as
+        // below, but the side is taken by a real jump (see branch_child), so
+        // the CPU can start the next atom early.
         while (!node->isLeaf()) {
           node = branch_child(node, node->split_atom->eval(event));
         }
       } else {
-        // eval() skips that check: every atom in this type's tree admits the
-        // type (build_tree_for_event_type selects only those), so the check
-        // could only ever pass.
+        // PointerDirectEval, the select walk. eval() skips operator()'s check:
+        // every atom in this type's tree admits the type
+        // (build_tree_for_event_type selects only those), so the check could
+        // only ever pass. The `?:` below compiles to a cmov (see branch_child).
         while (!node->isLeaf()) {
           node = node->split_atom->eval(event) ? node->left.get() : node->right.get();
         }
@@ -588,6 +590,7 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
         out += "; tree layout: pointer, checked operator()";
         break;
       case TreeLayoutStrategy::PointerDirectEval:
+        out += "; tree layout: pointer, select";
         break;
       case TreeLayoutStrategy::ArrayCompact:
         out += "; tree layout: compact array";
@@ -595,8 +598,7 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
       case TreeLayoutStrategy::ArrayImplicit:
         out += "; tree layout: implicit array";
         break;
-      case TreeLayoutStrategy::PointerBranch:
-        out += "; tree layout: pointer, branch";
+      case TreeLayoutStrategy::PointerBranch:  // the default since 2026-12-04
         break;
     }
     for (const auto& [event_type, depth] : implicit_fallbacks_) {

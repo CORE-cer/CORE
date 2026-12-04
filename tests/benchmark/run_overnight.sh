@@ -80,7 +80,7 @@
 #       engine switch an atom costs 2.5-5 ns, so is the walk around it now a
 #       real share of a decision, and does the tree's layout matter again?
 #       The tree is minterm_tree_interned_merge. Two parts (--stages S10a,S10b):
-#       S10a the four tree layouts (_checked, default, _array, _array_implicit),
+#       S10a the four tree layouts (_checked, _select, _array, _array_implicit),
 #           replay decomposition plus the walk methods (walk: the walk alone,
 #           atom outcomes read from a mask; walk_eval: the same loop with the
 #           real atoms), 3 repeats. smart_homes (integer comparisons, incl. the
@@ -99,10 +99,10 @@
 #       with a cmov, so each atom waits for the previous one's result even
 #       when its side is perfectly predictable; layout _branch
 #       (PointerBranch) takes the side with a real jump instead. S10's
-#       queries and methods, T and T_branch side by side on the same night:
+#       queries and methods, T_select and T_branch side by side on the same night:
 #       smart_homes in both regimes (with baseline and baseline+every
 #       switch), taxis with every switch (the AND and real queries also with
-#       _skip/_skip_branch, and_rare also _obdd/_obdd_branch), then hardware
+#       _skip_select/_skip_branch, and_rare also _obdd_select/_obdd_branch), then hardware
 #       counters on S10b's queries if kernel.perf_event_paranoid <= 2
 #       (skipped with a warning otherwise). Analysis:
 #       tests/benchmark/decision_cost.py <OUT_DIR> (section 7). Not in the
@@ -346,6 +346,10 @@ ALL="+fold+ref+weak"  # every engine switch
 # ladder, repeated equalities.
 PROBE="smart_homes/floor_01.txt smart_homes/control_eq_01.txt
        smart_homes/thr_ladder_08.txt smart_homes/rep_eq_04.txt"
+# The probe's strategies are pinned too: minterm_tree_select is the walk the
+# probe ran as plain `minterm_tree` until 2026-12-04, when the default became
+# the branch walk (decompose.py's probe_speed treats the two names as one).
+PROBE_STRATEGIES="baseline minterm_tree_select"
 
 stage() {
   { cool_down; echo "=== $1 $(date -Is)"; env_info; } 2>&1 | tee -a "$OUT/run_info.txt"
@@ -354,7 +358,8 @@ stage() {
 probe() {
   stage "probe ($1)"
   $PY $RUNS --mode chrono --build-dir $PLAIN --queries $PROBE --repeats $R_PROBE \
-    --max-events $EV --out-dir "$OUT/probe_$1" >> "$OUT/probe.log" 2>&1
+    --strategies $PROBE_STRATEGIES --max-events $EV --out-dir "$OUT/probe_$1" \
+    >> "$OUT/probe.log" 2>&1
 }
 
 # From here on: a failed stage is logged but must not stop the rest of the night,
@@ -535,8 +540,10 @@ if want S10a || want S10b || want S11; then
   DEC="plain predicate replay replay_no_out calib"
   DECOMPOSE=tests/benchmark/decompose.py
   T=minterm_tree_interned_merge
-  # The four layouts (an empty suffix is the default, PointerDirectEval).
-  layouts() { for l in _checked "" _array _array_implicit; do echo "$1$l${2:-}"; done; }
+  # The four layouts of item 26. Named explicitly: until 2026-12-04 the select
+  # walk (_select, PointerDirectEval) was the default and S10 ran it with no
+  # suffix; since then no suffix means the branch walk (_branch, item 53).
+  layouts() { for l in _checked _select _array _array_implicit; do echo "$1$l${2:-}"; done; }
   # run_s10 <out subdir> <query-dir> <methods> <queries...> -- <strategies...>
   run_s10() {
     local sub="$1" qdir="$2" methods="$3"; shift 3
@@ -553,7 +560,7 @@ if want S10a; then
   S10_EXTRA=""
   SH_TREES="$(layouts $T) $(layouts $T $ALL)"
   TX_TREES="$(layouts $T $ALL)"
-  AND_TREES="$TX_TREES $(layouts ${T}_skip $ALL) ${T}_obdd$ALL"
+  AND_TREES="$TX_TREES $(layouts ${T}_skip $ALL) ${T}_obdd_select$ALL"
   stage "S10a layouts, smart_homes, both regimes"
   run_s10 s10a_sh_decomp queries_optimization "$DEC" $S10_SH -- \
     baseline baseline$ALL $SH_TREES
@@ -580,8 +587,8 @@ if want S10b; then
       | tee -a "$OUT/run_info.txt"
   else
     S10_EXTRA="--perf"
-    P_TREES="$T$ALL ${T}_array_implicit$ALL"
-    P_AND_TREES="$P_TREES ${T}_skip$ALL ${T}_obdd$ALL"
+    P_TREES="${T}_select$ALL ${T}_array_implicit$ALL"
+    P_AND_TREES="$P_TREES ${T}_skip_select$ALL ${T}_obdd_select$ALL"
     stage "S10b hardware counters"
     run_s10 s10b_perf queries_optimization "predicate calib" $S10P_SH -- baseline$ALL $P_TREES
     run_s10 s10b_perf queries_optimization "walk walk_eval" $S10P_SH -- $P_TREES
@@ -595,11 +602,14 @@ fi
 if want S11; then
   S10_EXTRA=""
   S10_LOG=s11.log
+  # The select walk named explicitly (_select): no suffix is the branch walk
+  # since 2026-12-04, so it would compare the branch walk with itself.
   B=_branch
-  SH_TREES="$T $T$B $T$ALL $T$B$ALL"
-  TX_TREES="$T$ALL $T$B$ALL"
-  AND_TREES="$TX_TREES ${T}_skip$ALL ${T}_skip$B$ALL"
-  RARE_TREES="${T}_obdd$ALL ${T}_obdd$B$ALL"
+  S=_select
+  SH_TREES="$T$S $T$B $T$S$ALL $T$B$ALL"
+  TX_TREES="$T$S$ALL $T$B$ALL"
+  AND_TREES="$TX_TREES ${T}_skip$S$ALL ${T}_skip$B$ALL"
+  RARE_TREES="${T}_obdd$S$ALL ${T}_obdd$B$ALL"
   S11_RARE=$(echo $S10_TX_AND | tr ' ' '\n' | grep and_rare | tr '\n' ' ')
   stage "S11 branch walk, smart_homes, both regimes"
   run_s10 s11_sh_decomp queries_optimization "$DEC" $S10_SH -- \
@@ -624,8 +634,8 @@ if want S11; then
       | tee -a "$OUT/run_info.txt"
   else
     S10_EXTRA="--perf"
-    P_TREES="$T$ALL $T$B$ALL"
-    P_AND_TREES="$P_TREES ${T}_skip$ALL ${T}_skip$B$ALL ${T}_obdd$ALL ${T}_obdd$B$ALL"
+    P_TREES="$T$S$ALL $T$B$ALL"
+    P_AND_TREES="$P_TREES ${T}_skip$S$ALL ${T}_skip$B$ALL ${T}_obdd$S$ALL ${T}_obdd$B$ALL"
     stage "S11 hardware counters"
     run_s10 s11_perf queries_optimization "predicate calib walk walk_eval" $S10P_SH -- $P_TREES
     run_s10 s11_perf queries_optimization "predicate calib walk walk_eval" $S10P_TX -- \

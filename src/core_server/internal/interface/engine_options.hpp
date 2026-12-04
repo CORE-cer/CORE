@@ -34,7 +34,7 @@ struct EngineOptions {
   // item 26's proof of concept). Only meaningful when predicate_evaluation ==
   // MintermTree; inert otherwise.
   Optimizations::TreeLayoutStrategy
-    tree_layout = Optimizations::TreeLayoutStrategy::PointerDirectEval;
+    tree_layout = Optimizations::TreeLayoutStrategy::PointerBranch;
 
   // Whether the minterm-tree optimization gives structurally identical opaque
   // atoms one shared boolean (backlog item 33). Only meaningful when

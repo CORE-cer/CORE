@@ -107,6 +107,21 @@ def ns_per_event(row, key="loop_s"):
     return float(row[key]) / max(int(row["event_count"]), 1) * 1e9
 
 
+# Nights up to this day ran the probe's tree as plain `minterm_tree`, which was
+# then the select walk; from 2026-12-04 on the default is the branch walk, so
+# the probe names the select walk `minterm_tree_select` explicitly.
+LAST_SELECT_DEFAULT_DAY = 20261204
+
+
+def probe_strategy(night_dir, strategy):
+    """The probe's strategy under the name it has today (see above)."""
+    m = re.match(r"^(\d{8})_", Path(night_dir).resolve().name)
+    if (strategy == "minterm_tree" and m
+            and int(m.group(1)) <= LAST_SELECT_DEFAULT_DAY):
+        return "minterm_tree_select"
+    return strategy
+
+
 def probe_speed(night_dir):
     """{(dataset, query, strategy): median ns/event} over a night's probe_start
     and probe_end (run_overnight.sh), or {} when it has none."""
@@ -115,7 +130,8 @@ def probe_speed(night_dir):
         manifest = night_dir / name / "manifest.csv"
         if manifest.exists():
             for r in load_manifest(manifest):
-                ns[(r["dataset"], r["query"], r["strategy"])].append(ns_per_event(r))
+                key = (r["dataset"], r["query"], probe_strategy(night_dir, r["strategy"]))
+                ns[key].append(ns_per_event(r))
     return {k: st.median(v) for k, v in ns.items()}
 
 

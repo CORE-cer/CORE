@@ -53,7 +53,7 @@ const char* layout_name(TLS layout) {
     case TLS::Pointer:
       return "pointer";
     case TLS::PointerDirectEval:
-      return "pointer, direct eval";
+      return "pointer, select";
     case TLS::ArrayCompact:
       return "compact array";
     case TLS::ArrayImplicit:
@@ -304,17 +304,18 @@ TEST_CASE("The walk benchmark hooks walk exactly the real paths",
 TEST_CASE("describe() names the layout only when it is not the default",
           "[MintermTreeEvaluator][Optimizations][Layout]") {
   LayoutParity parity(equality_chain(2));
-  // PointerDirectEval is the default since 2026-11-25, so it is the silent one.
-  REQUIRE(parity.with(TLS::PointerDirectEval).describe().find("tree layout")
+  // PointerBranch is the default since 2026-12-04, so it is the silent one.
+  REQUIRE(parity.with(TLS::PointerBranch).describe().find("tree layout")
           == std::string::npos);
+  REQUIRE(
+    parity.with(TLS::PointerDirectEval).describe().find("tree layout: pointer, select")
+    != std::string::npos);
   REQUIRE(
     parity.with(TLS::Pointer).describe().find("tree layout: pointer, checked operator()")
     != std::string::npos);
   REQUIRE(parity.with(TLS::ArrayCompact).describe().find("tree layout: compact array")
           != std::string::npos);
   REQUIRE(parity.with(TLS::ArrayImplicit).describe().find("tree layout: implicit array")
-          != std::string::npos);
-  REQUIRE(parity.with(TLS::PointerBranch).describe().find("tree layout: pointer, branch")
           != std::string::npos);
 }
 

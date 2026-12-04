@@ -102,7 +102,7 @@ struct PredicateEvaluator {
     Optimizations::StringEqualityStrategy string_equality =
       Optimizations::StringEqualityStrategy::Opaque,
     Optimizations::TreeLayoutStrategy tree_layout =
-      Optimizations::TreeLayoutStrategy::PointerDirectEval,
+      Optimizations::TreeLayoutStrategy::PointerBranch,
     Optimizations::OpaqueAtomMergingStrategy opaque_atom_merging =
       Optimizations::OpaqueAtomMergingStrategy::Off,
     const EvaluationContext& context = {},
