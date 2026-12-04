@@ -118,6 +118,15 @@
 #       P - H; the walk changes only the predicate phase), 3 repeats. Today's
 #       engine (no switch), S9 and the replay split are left for the full
 #       re-run. Not in the default stage list.
+#   S13 S8b + S8c again (backlog item 62), with the branch walk and the
+#       short-circuit tree: baseline and minterm_tree_interned_merge_skip_obdd,
+#       each with no switch (today's engine) and every switch (the improved
+#       engine), all five methods (compile, predicate, automaton, output), 3
+#       repeats, analysed by decompose.py. The tree is _skip_obdd, not plain
+#       _merge as on the S8 night: S12 showed real taxis losing only for lack
+#       of short-circuit, S9 had _skip_obdd never worse than _merge, and trees
+#       of one-atom predicates are identical either way. ~5 h. Not in the
+#       default stage list.
 #
 # Every timing build must be Release (-O3 -DNDEBUG); the script refuses to start
 # otherwise. Runs under systemd-inhibit so the machine cannot suspend mid-run.
@@ -669,6 +678,24 @@ if want S12; then
   $PY $RUNS --mode chrono --build-dir $PLAIN --queries $SYN $SYN_TAXIS --exclude $S7_ONLY \
     --methods $S12_METHODS --strategies baseline$ALL $T12$ALL ${T12}_select$ALL \
     --repeats $R_DEC --max-events $EV --out-dir "$OUT/s12_syn" >> "$OUT/s12.log" 2>&1
+fi
+
+if want S13; then
+  DEC="plain predicate replay replay_no_out calib"
+  DECOMPOSE=tests/benchmark/decompose.py
+  # The best tree today: branch walk (the default layout) plus short-circuit.
+  T13="minterm_tree_interned_merge_skip_obdd"
+  S13_CONFIGS="baseline baseline$ALL $T13 $T13$ALL"
+  stage "S13 both baselines, real queries (S8b again)"
+  $PY $RUNS --mode chrono --build-dir $PLAIN --query-dir queries --queries $REAL \
+    --exclude $REAL_EXCLUDE $REAL_HEAVY --methods $DEC --strategies $S13_CONFIGS \
+    --repeats $R_DEC --max-events $EV --out-dir "$OUT/s13_real_decomp" >> "$OUT/s13.log" 2>&1
+  $PY $DECOMPOSE "$OUT/s13_real_decomp" > "$OUT/s13_real_decompose.log" 2>&1
+  stage "S13 both baselines, synthetic corpus (S8c again)"
+  $PY $RUNS --mode chrono --build-dir $PLAIN --queries $SYN $SYN_TAXIS --exclude $S7_ONLY \
+    --methods $DEC --strategies $S13_CONFIGS --repeats $R_DEC --max-events $EV \
+    --out-dir "$OUT/s13_corpus_decomp" >> "$OUT/s13.log" 2>&1
+  $PY $DECOMPOSE "$OUT/s13_corpus_decomp" > "$OUT/s13_corpus_decompose.log" 2>&1
 fi
 
 probe end
