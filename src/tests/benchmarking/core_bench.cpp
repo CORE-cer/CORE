@@ -281,8 +281,12 @@ class PerfControl {
   void command(const char* what) {
     if (!ctl_.is_open()) return;
     ctl_ << what << std::endl;  // perf reads whole lines: flush now
+    // perf writes the C string "ack\n" including its terminating NUL, so the
+    // NUL of one reply starts the line read for the next: drop NULs first.
     std::string reply;
-    if (!std::getline(ack_, reply) || reply != "ack")
+    const bool got = static_cast<bool>(std::getline(ack_, reply));
+    std::erase(reply, '\0');
+    if (!got || reply != "ack")
       throw std::runtime_error(std::string("perf did not acknowledge ") + what);
   }
 
