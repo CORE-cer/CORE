@@ -1,0 +1,45 @@
+name: litespec
+
+# litespec's close gate and check (.claude/litespec.md, Pipeline). The scripts are litespec's own, copied into
+# .github/litespec/ while litespec's repository is private (docs/roadmap.md).
+
+on:
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  close-gate:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v7.3.0
+
+      - name: A spec's or fix's branch merges only once it is closed
+        run: >-
+          uv run --script .github/litespec/work_closed.py "${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          --tip "${{ github.event.pull_request.head.sha || github.sha }}"
+
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v7.3.0
+
+      - name: litespec's settings, rules and spec headers
+        run: uv run --script .github/litespec/litespec_check.py

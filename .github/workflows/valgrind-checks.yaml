@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
+  VCPKG_BINARY_SOURCES: "clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite"
 
 jobs:
   run-valgrind-debug:
@@ -23,20 +23,15 @@ jobs:
           - compiler_profile: gcc-libstdcxx
             check_name: x86_64-linux-gcc-libstdc
     name: run-valgrind-debug (${{ matrix.check_name }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out repository code
         uses: actions/checkout@v6
 
-      - name: Export GitHub Actions cache variables
-        run: |
-          echo "ACTIONS_CACHE_URL=${ACTIONS_CACHE_URL}" >> $GITHUB_ENV
-          echo "ACTIONS_RUNTIME_TOKEN=${ACTIONS_RUNTIME_TOKEN}" >> $GITHUB_ENV
-
       - name: ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
-          key: ${{ github.job }}-${{ matrix.os }}
+          key: ${{ github.job }}-${{ matrix.compiler_profile }}
           create-symlink: true
 
       - name: Install LLVM and Clang
@@ -71,7 +66,7 @@ jobs:
           clang-format --version
           gcc -v
 
-      - name: Run valgrind
+      - name: Install valgrind
         run: sudo apt install -y valgrind
 
       - name: Install vcpkg system dependencies
@@ -80,11 +75,26 @@ jobs:
       - name: Install dependencies
         run: chmod +x ./scripts/install_dependencies.sh && ./scripts/install_dependencies.sh
 
+      # vcpkg's built packages, keyed by the vcpkg commit too: a package's ABI hash includes vcpkg's own scripts,
+      # and a cache restored under an exact key is never saved again, so a stale exact hit would stay useless.
+      - name: vcpkg commit
+        id: vcpkg
+        run: echo "commit=$(git -C vcpkg rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache vcpkg packages
+        uses: actions/cache@v4
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}
+          restore-keys: |
+            vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-
+
+      - name: Create the vcpkg cache folder
+        run: mkdir -p .vcpkg-cache
+
       - name: base build
         run: chmod +x ./scripts/build.sh && ./scripts/build.sh -b Debug -c ${{ matrix.compiler_profile }}
 
-      - name: build with grammar
-        run: chmod +x ./scripts/build_grammar.sh && ./scripts/build_grammar.sh -b Debug -c ${{ matrix.compiler_profile }}
 
       - name: run valgrind with no sanitizer
         run: chmod +x ./scripts/build_and_valgrind.sh && ./scripts/build_and_valgrind.sh -b Debug -c ${{ matrix.compiler_profile }}

@@ -10,12 +10,12 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
+  VCPKG_BINARY_SOURCES: "clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite"
 
 jobs:
   run-benchmarks-release:
     # Containers must run in Linux based operating systems
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     permissions:
       pull-requests: write
@@ -24,15 +24,10 @@ jobs:
       - name: Check out repository code
         uses: actions/checkout@v6
 
-      - name: Export GitHub Actions cache variables
-        run: |
-          echo "ACTIONS_CACHE_URL=${ACTIONS_CACHE_URL}" >> $GITHUB_ENV
-          echo "ACTIONS_RUNTIME_TOKEN=${ACTIONS_RUNTIME_TOKEN}" >> $GITHUB_ENV
-
       - name: ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
-          key: ${{ github.job }}-${{ matrix.os }}
+          key: ${{ github.job }}-${{ matrix.compiler_profile }}
           create-symlink: true
 
       - name: Install LLVM and Clang
@@ -72,6 +67,23 @@ jobs:
 
       - name: Install dependencies
         run: chmod +x ./scripts/install_dependencies.sh && ./scripts/install_dependencies.sh
+
+      # vcpkg's built packages, keyed by the vcpkg commit too: a package's ABI hash includes vcpkg's own scripts,
+      # and a cache restored under an exact key is never saved again, so a stale exact hit would stay useless.
+      - name: vcpkg commit
+        id: vcpkg
+        run: echo "commit=$(git -C vcpkg rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache vcpkg packages
+        uses: actions/cache@v4
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}
+          restore-keys: |
+            vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-
+
+      - name: Create the vcpkg cache folder
+        run: mkdir -p .vcpkg-cache
 
       - name: Install uv
         uses: astral-sh/setup-uv@v5
