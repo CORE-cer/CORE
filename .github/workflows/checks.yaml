@@ -63,8 +63,8 @@ jobs:
       - name: Install dependencies
         run: chmod +x ./scripts/install_dependencies.sh && ./scripts/install_dependencies.sh
 
-      # vcpkg's built packages, keyed by the vcpkg commit too: a package's ABI hash includes vcpkg's own scripts,
-      # and a cache restored under an exact key is never saved again, so a stale exact hit would stay useless.
+      # vcpkg's built packages. The key ends in the run's id, so every run saves what it built (a cache that matched
+      # its key exactly is never saved again); it restores the newest cache for the same vcpkg commit, else any.
       - name: vcpkg commit
         id: vcpkg
         run: echo "commit=$(git -C vcpkg rev-parse HEAD)" >> "$GITHUB_OUTPUT"
@@ -74,8 +74,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .vcpkg-cache
-          key: vcpkg-ubuntu-24.04-ccache-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}
+          key: vcpkg-ubuntu-24.04-ccache-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}-${{ github.run_id }}
           restore-keys: |
+            vcpkg-ubuntu-24.04-ccache-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}-
             vcpkg-ubuntu-24.04-ccache-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-
 
       - name: Create the vcpkg cache folder
@@ -211,8 +212,8 @@ jobs:
       - name: Install dependencies
         run: chmod +x ./scripts/install_dependencies.sh && ./scripts/install_dependencies.sh
 
-      # vcpkg's built packages, keyed by the vcpkg commit too: a package's ABI hash includes vcpkg's own scripts,
-      # and a cache restored under an exact key is never saved again, so a stale exact hit would stay useless.
+      # vcpkg's built packages. The key ends in the run's id, so every run saves what it built (a cache that matched
+      # its key exactly is never saved again); it restores the newest cache for the same vcpkg commit, else any.
       - name: vcpkg commit
         id: vcpkg
         run: echo "commit=$(git -C vcpkg rev-parse HEAD)" >> "$GITHUB_OUTPUT"
@@ -222,8 +223,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .vcpkg-cache
-          key: vcpkg-ubuntu-24.04-ccache-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}
+          key: vcpkg-ubuntu-24.04-ccache-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}-${{ github.run_id }}
           restore-keys: |
+            vcpkg-ubuntu-24.04-ccache-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}-
             vcpkg-ubuntu-24.04-ccache-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-
 
       - name: Create the vcpkg cache folder
