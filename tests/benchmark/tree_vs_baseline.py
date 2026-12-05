@@ -30,6 +30,16 @@ S9, S7 and S8a again with the branch walk (night of 2026-12-04) are compared
 with their own select-walk nights (20261203_s9, 20261130_s7s8); S9 per tree
 option, S8a per switch set (its tree is _skip_obdd now, plain _merge then).
 
+S14 (backlog item 55, the +lit engine switch) runs in three parts, each in
+its own run dir. S14b (s14_real) and S14c (s14_syn) are S13's queries with
+today's baseline and, with every switch, the baseline and S13's tree, each
+with and without +lit; their `then` is the S13 night (20261204_s13). Besides
+the three regimes (today's engine, the improved engine, the improved engine
+with +lit), two "regimes" compare an engine with itself: `X+fold+ref+weak` vs
+`X+fold+ref+weak+lit`, so their speedup is +lit's gain for that engine. S14a
+(s14a_sh, s14a_tx, s14a_perf*) is the cost of one test: P - H, walk_eval and
+hardware counters per query, with and without +lit (S14A_ANALYSIS.md).
+
   .venv/bin/python tests/benchmark/tree_vs_baseline.py <run dir> [--then DIR]
 
 Analyses every stage found in the run dir; writes <stage>_ANALYSIS.md for each
@@ -53,6 +63,8 @@ T13 = "minterm_tree_interned_merge_skip_obdd"
 TM = "minterm_tree_interned_merge"
 S8_NIGHT = "tests/benchmark/results/overnight/20261130_s7s8"
 S9_NIGHT = "tests/benchmark/results/overnight/20261203_s9"
+S13_NIGHT = "tests/benchmark/results/overnight/20261204_s13"
+LIT = ALL + "+lit"  # item 55: +lit refines +weak, so it comes with every switch
 # Per stage: its subdirectories ("real", "syn"; either may be missing), the
 # select-walk night it is compared with and that night's subdirectories, and
 # its regimes, each (name, baseline, tree now, tree on that night).
@@ -82,6 +94,18 @@ STAGES = {
             "then_syn": "s8a_ablation_decomp",
             "regimes": [(f"switches {sw or 'none'}", "baseline" + sw, T13 + sw, TM + sw)
                         for sw in ("", "+fold", "+ref", "+weak", "+fold+ref", ALL)]},
+    # Item 55 (+lit). `then` is S13 (same tree, same queries, no +lit). The
+    # last two compare one engine with and without +lit: "baseline" is the
+    # engine without it, "tree" the same engine with it.
+    "S14": {"real": "s14_real", "syn": "s14_syn", "then": S13_NIGHT,
+            "then_real": "s13_real_decomp", "then_syn": "s13_corpus_decomp",
+            "regimes": [("today's engine (tree with +lit)", "baseline", T13 + LIT, T13),
+                        ("improved engine", BASE, T13 + ALL, T13 + ALL),
+                        ("improved engine with +lit", "baseline" + LIT, T13 + LIT, None),
+                        ("+lit's gain on the baseline (speedup = without / with)",
+                         BASE, "baseline" + LIT, None),
+                        ("+lit's gain on the tree (speedup = without / with)",
+                         T13 + ALL, T13 + LIT, None)]},
 }
 TIE = 0.02  # |speedup - 1| below this counts as a tie
 # P - H ratios are unstable when the predicate phase is tiny; such queries are
@@ -196,8 +220,11 @@ def main():
 
     stages = [k for k, c in STAGES.items()
               if any(c[x] and (args.run_dir / c[x]).exists() for x in ("real", "syn"))]
-    if not stages:
-        raise SystemExit(f"no S7, S8a, S9, S12 or S13 run under {args.run_dir}")
+    s14a = any((args.run_dir / d).exists() for d in S14A_DIRS)
+    if not stages and not s14a:
+        raise SystemExit(f"no S7, S8a, S9, S12, S13 or S14 run under {args.run_dir}")
+    if s14a:
+        analyse_s14a(args.run_dir)
     for stage in stages:
         analyse(stage, STAGES[stage], args.run_dir, args.then or Path(STAGES[stage]["then"]))
 
@@ -225,8 +252,12 @@ def analyse(stage, cfg, run_dir, then_dir):
                   f"(then: `{then_tree}`)\n")
         # 1. Now vs then, per dataset.
         md.append("### 1. Per dataset\n")
-        for name, now, then in (("Real queries", real, then_real),
-                                ("Synthetic queries", syn, then_syn)):
+        if then_tree is None:  # nothing to compare on that night
+            then_real_r, then_syn_r = Run([]), Run([])
+        else:
+            then_real_r, then_syn_r = then_real, then_syn
+        for name, now, then in (("Real queries", real, then_real_r),
+                                ("Synthetic queries", syn, then_syn_r)):
             if not now.rows:
                 continue
             md.append(f"\n#### {name}\n")
@@ -275,7 +306,7 @@ def analyse(stage, cfg, run_dir, then_dir):
                                    if syn.E(*x, TREE) and syn.E(*x, SELECT) else None
                                    for x in qs]))
             vals.append(gmean([speedup(then_syn.E(*x, base), then_syn.E(*x, then_tree))
-                               for x in qs]))
+                               for x in qs]) if then_tree else None)
             md.append(f"| {d}/{f} | {len(qs)} | " + " | ".join(fmt(v) for v in vals) + " |")
 
         # 3. Real queries, one by one.
@@ -289,7 +320,8 @@ def analyse(stage, cfg, run_dir, then_dir):
         for d, q in real.queries:
             eb, et = real.E(d, q, base), real.E(d, q, tree)
             pb, pt = real.PH(d, q, base), real.PH(d, q, tree)
-            then_e = speedup(then_real.E(d, q, base), then_real.E(d, q, then_tree))
+            then_e = (speedup(then_real.E(d, q, base), then_real.E(d, q, then_tree))
+                      if then_tree else None)
             md.append(f"| {d}/{q} | {fmt(eb, 1)} | {fmt(et, 1)} | {fmt(speedup(eb, et))} | "
                       f"{fmt(then_e)} | {fmt(pb, 1)} | {fmt(pt, 1)} | {fmt(speedup(pb, pt))} |")
         md.append("")
@@ -330,6 +362,139 @@ def analyse(stage, cfg, run_dir, then_dir):
 
     text = "\n".join(md) + "\n"
     (run_dir / f"{stage}_ANALYSIS.md").write_text(text)
+    print(text)
+
+
+S14A_DIRS = ("s14a_sh", "s14a_tx", "s14a_perf", "s14a_perf_real")
+N_OF = re.compile(r"^.*?_(\d+)(?:x(\d+))?(_guard)?\.txt$")
+
+
+def predicates_in(q):
+    """Predicates in a synthetic query, from its name (eq_ladder_16: 16,
+    and_rare_08x4: 8; a _guard adds one), or None."""
+    m = N_OF.match(q)
+    return None if m is None else int(m.group(1)) + (1 if m.group(3) else 0)
+
+
+def analyse_s14a(run_dir):
+    """S14a: what one test costs with and without +lit (item 55)."""
+    rows = []
+    for d in S14A_DIRS:
+        rows += load(run_dir / d / "manifest.csv")
+    run = Run(rows)
+    configs = [("baseline", BASE, "baseline" + LIT), ("tree", T13 + ALL, T13 + LIT)]
+    # Tests per event on the tree's path: walk_decisions / event_count (the
+    # same with or without +lit: +lit changes no tree).
+    decisions = {}
+    for r in rows:
+        if r["method"] == "walk_eval" and r.get("walk_decisions"):
+            decisions[(r["dataset"], r["query"], r["strategy"])] = (
+                int(r["walk_decisions"]) / int(r["event_count"]))
+
+    def tests_per_event(d, q):
+        return decisions.get((d, q, T13 + LIT)) or decisions.get((d, q, T13 + ALL))
+
+    md = ["# S14a: the cost of one test, with and without +lit (item 55)\n",
+          f"Source: `{run_dir}`. ns per event, minimum over repeats. P-H = predicate "
+          "- calib (one H per query, the minimum over strategies). `gain` = time "
+          "without +lit / time with it (above 1: +lit is faster). L = tests per event "
+          "on the tree's path (walk_decisions / events); n = predicates in the query "
+          "(from its name), what the baseline evaluates per event when every "
+          "predicate admits the event's type.\n",
+          "## 1. Per query\n",
+          "| query | n | L | P-H baseline | +lit | gain | P-H tree | +lit | gain | "
+          "walk_eval tree | +lit | gain | ns/test baseline +lit (P-H/n) | "
+          "ns/test tree +lit (walk_eval/L) |",
+          "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    gains = defaultdict(lambda: defaultdict(list))
+    for d, q in run.queries:
+        if run.H(d, q) is None:
+            continue
+        n = predicates_in(q)
+        L = tests_per_event(d, q)
+        cells = [str(n) if n else "-", fmt(L)]
+        fam = f"{d}/{family(q)}"
+        for label, off, on in configs:
+            a, b = run.PH(d, q, off), run.PH(d, q, on)
+            g = speedup(a, b) if (a or 0) >= MIN_PH_NS and (b or 0) >= MIN_PH_NS else None
+            gains[fam][f"P-H {label}"].append(g)
+            cells += [fmt(a, 1), fmt(b, 1), fmt(g)]
+        a, b = run.m(d, q, T13 + ALL, "walk_eval"), run.m(d, q, T13 + LIT, "walk_eval")
+        g = speedup(a, b)
+        gains[fam]["walk_eval tree"].append(g)
+        cells += [fmt(a, 1), fmt(b, 1), fmt(g)]
+        pb = run.PH(d, q, "baseline" + LIT)
+        cells.append(fmt(pb / n, 2) if pb is not None and n else "-")
+        cells.append(fmt(b / L, 2) if b is not None and L else "-")
+        md.append(f"| {d}/{q} | " + " | ".join(cells) + " |")
+
+    md += ["\n## 2. +lit's gain per family (geomean)\n",
+           "| family | P-H baseline | P-H tree | walk_eval tree |", "|---|---|---|---|"]
+    for fam in sorted(gains):
+        g = gains[fam]
+        md.append(f"| {fam} | {fmt(gmean(g['P-H baseline']))} | {fmt(gmean(g['P-H tree']))} "
+                  f"| {fmt(gmean(g['walk_eval tree']))} |")
+
+    # 3. Hardware counters: per event, predicate minus the same strategy's
+    # calib (like H), and walk_eval as measured; per test where L or n is known.
+    perf = [r for r in rows if r.get("perf_instructions")]
+    if perf:
+        cnt = defaultdict(list)
+        cols = ("perf_cycles", "perf_instructions", "perf_branch_misses", "perf_l1d_misses")
+        for r in perf:
+            for col in cols:
+                cnt[(r["dataset"], r["query"], r["strategy"], r["method"], col)].append(
+                    int(r[col]) / int(r["event_count"]))
+
+        def counter(d, q, s, method, col):
+            v = cnt.get((d, q, s, method, col))
+            return min(v) if v else None
+
+        md += ["\n## 3. Hardware counters (minimum over repeats, per event)\n",
+               "`predicate` has the same strategy's calib counts subtracted. ins/test: "
+               "instructions per test (baseline: per predicate, n; tree: per decision, L).\n",
+               "| query | strategy | method | cycles | instructions | ins/test | "
+               "branch misses | L1d misses |",
+               "|---|---|---|---|---|---|---|---|"]
+        for d, q in sorted({(r["dataset"], r["query"]) for r in perf}):
+            n = predicates_in(q)
+            L = tests_per_event(d, q)
+            for s in (BASE, "baseline" + LIT, T13 + ALL, T13 + LIT):
+                for method in ("predicate", "walk_eval"):
+                    vals = []
+                    for col in cols:
+                        v = counter(d, q, s, method, col)
+                        if method == "predicate" and v is not None:
+                            h = counter(d, q, s, "calib", col)
+                            v = None if h is None else v - h
+                        vals.append(v)
+                    if vals[1] is None:
+                        continue
+                    per = n if s.startswith("baseline") else L
+                    md.append(f"| {d}/{q} | `{s}` | {method} | {fmt(vals[0], 1)} | "
+                              f"{fmt(vals[1], 1)} | {fmt(vals[1] / per, 1) if per else '-'} | "
+                              f"{fmt(vals[2], 3)} | {fmt(vals[3], 2)} |")
+
+    # 4. Checks: +lit must change no bitset, and walk_eval must walk the real tree.
+    checks = []
+    sums = defaultdict(set)
+    for r in rows:
+        if r.get("bitset_checksum"):
+            sums[(r["dataset"], r["query"])].add(r["bitset_checksum"])
+    for k, v in sums.items():
+        if len(v) > 1:
+            checks.append(f"FAIL {k}: bitset checksum differs across strategies")
+    for r in rows:
+        if r["method"] == "walk_eval" and r.get("walk_decisions") != r.get(
+                "walk_expected_decisions"):
+            checks.append(f"FAIL {r['label']}: walk_decisions != walk_expected_decisions")
+    md.append("\n## Checks\n")
+    md.append("\n".join(f"* {x}" for x in checks) if checks else
+              "* bitset checksums identical across strategies; walk decision counts "
+              "match the real walk")
+    md.append(f"\n{len(rows)} ok runs read.")
+    text = "\n".join(md) + "\n"
+    (run_dir / "S14A_ANALYSIS.md").write_text(text)
     print(text)
 
 
