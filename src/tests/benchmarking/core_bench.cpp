@@ -130,7 +130,8 @@ struct StrategyConfig {
 //
 // After all of that, ANY name, baseline included, can carry engine switches
 // (evaluation/evaluation_context.hpp) as `+` tokens in any order: `+fold`
-// (item 18), `+ref` (item 35), `+weak` (item 8), e.g. baseline+fold+ref+weak or
+// (item 18), `+ref` (item 35), `+weak` (item 8), `+lit` (item 55, needs
+// +weak), e.g. baseline+fold+ref+weak or
 // minterm_tree_interned_merge+ref. They apply to both strategies, so the tree
 // can be compared with today's baseline and with a baseline that has the same
 // fixes.
@@ -152,11 +153,19 @@ StrategyConfig strategy_from_name(const std::string& full_name) {
       config.switches.bitset_by_reference = true;
     } else if (token == "weak") {
       config.switches.specialize_weak_attributes = true;
+    } else if (token == "lit") {
+      config.switches.inline_literal_comparisons = true;
     } else {
       throw std::runtime_error("unknown engine switch +" + token + " in --strategy "
-                               + full_name + " (known: +fold, +ref, +weak)");
+                               + full_name + " (known: +fold, +ref, +weak, +lit)");
     }
     at = next;
+  }
+  // +lit refines +weak's per-type copies and alone changes nothing: refuse it,
+  // so a benchmark cannot measure a no-op by mistake.
+  if (config.switches.inline_literal_comparisons
+      && !config.switches.specialize_weak_attributes) {
+    throw std::runtime_error("--strategy " + full_name + ": +lit needs +weak");
   }
   return config;
 }
@@ -322,7 +331,8 @@ int run(int argc, char** argv) {
       "too). Any name, baseline "
       "included, may then carry engine switches: +fold (type checks folded, item 18), "
       "+ref (bitset by reference, item 35), +weak (weak attributes specialized, item "
-      "8), e.g. baseline+fold+ref+weak");
+      "8), +lit (with +weak only: an attribute compared with a literal becomes one "
+      "CompareWithConstant, item 55), e.g. baseline+fold+ref+weak+lit");
   program.add_argument("--method")
     .default_value(std::string{"plain"})
     .help(

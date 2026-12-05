@@ -19,7 +19,7 @@
 namespace CORE::Internal::Evaluation::UnitTests {
 namespace {
 // CORE_TEST_ENGINE_SWITCHES (evaluation/evaluation_context.hpp): a comma-
-// separated list of fold, ref, weak (or empty/none), so the whole suite can be
+// separated list of fold, ref, weak, lit (or empty/none), so the whole suite can be
 // rerun with any combination, for the baseline and for the minterm tree.
 EngineSwitches test_engine_switches() {
   EngineSwitches switches;
@@ -38,9 +38,13 @@ EngineSwitches test_engine_switches() {
       switches.bitset_by_reference = true;
     } else if (token == "weak") {
       switches.specialize_weak_attributes = true;
+    } else if (token == "lit") {  // refines weak, alone it changes nothing
+      switches.inline_literal_comparisons = true;
     } else if (!token.empty() && token != "none") {
       throw std::runtime_error(
-        "CORE_TEST_ENGINE_SWITCHES must list fold, ref and/or weak, got '" + value + "'");
+        "CORE_TEST_ENGINE_SWITCHES must list fold, ref, weak and/or "
+        "lit, got '"
+        + value + "'");
     }
     if (comma == std::string::npos) break;
     start = comma + 1;

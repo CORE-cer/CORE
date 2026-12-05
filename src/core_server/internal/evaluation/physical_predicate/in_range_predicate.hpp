@@ -91,7 +91,8 @@ class InRangePredicate : public PhysicalPredicate {
 
   // The value and both bounds specialized (see PhysicalPredicate::specialize_for).
   std::unique_ptr<PhysicalPredicate>
-  specialize_for(Types::UniqueEventTypeId event_type) const override {
+  specialize_for(Types::UniqueEventTypeId event_type,
+                 const SpecializeOptions& /*options*/) const override {
     return admitting_the_same(std::make_unique<InRangePredicate<ValueType>>(
       admissible_event_types,
       left->specialize_for(event_type),

@@ -222,6 +222,9 @@ struct PredicateEvaluator {
     const bool fold = context.switches.fold_type_checks;
     const bool specialize = context.switches.specialize_weak_attributes;
     if ((!fold && !specialize) || context.event_types.empty()) return;
+    // How the copies are made (item 55: literal comparisons inlined or not).
+    const CEA::SpecializeOptions options{
+      .literal_comparisons = context.switches.inline_literal_comparisons};
     auto plans = std::make_shared<std::vector<std::optional<TypePlan>>>();
     for (Types::UniqueEventTypeId type : context.event_types) {
       TypePlan plan;
@@ -240,7 +243,7 @@ struct PredicateEvaluator {
         // operator() returns false for this type: the bit stays 0.
         if (fold && !can_hold) continue;
         if (specialize && can_hold) {
-          if (auto copy = predicate->specialize_for(type); copy != nullptr) {
+          if (auto copy = predicate->specialize_for(type, options); copy != nullptr) {
             predicate = copy.get();
             plan.owned.push_back(std::move(copy));
           }

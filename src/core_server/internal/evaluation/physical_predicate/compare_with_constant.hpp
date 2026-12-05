@@ -13,6 +13,7 @@
 #include "comparison_type.hpp"
 #include "core_server/internal/evaluation/physical_predicate/compare_with_attribute.hpp"
 #include "core_server/internal/evaluation/physical_predicate/formula_builder.hpp"
+#include "core_server/internal/evaluation/physical_predicate/math_expr/attribute_formula.hpp"
 #include "core_server/internal/evaluation/physical_predicate/structural_key.hpp"
 #include "physical_predicate.hpp"
 #include "shared/datatypes/aliases/event_type_id.hpp"
@@ -21,8 +22,24 @@
 
 namespace CORE::Internal::CEA {
 
-template <ComparisonType Comp, typename ValueType>
+// `attribute <Comp> constant`, with the attribute read at a known position.
+//
+// ValueType is the type the comparison is made in (and the constant's type);
+// LocalType is the type the event stores at that position. They are the same
+// on the strongly typed path, which builds this class directly. They can
+// differ in the copies EngineSwitches::inline_literal_comparisons makes of
+// weakly typed comparisons (backlog item 55, see
+// CompareMathExprs::specialize_for): e.g. an integer attribute compared with a
+// double literal reads an IntValue and compares it as a double, converting
+// exactly as Attribute<ValueType, LocalType>::eval does. A string comparison
+// over a stored number is excluded: Attribute formats the number into a
+// string there, and such comparisons stay CompareMathExprs.
+template <ComparisonType Comp, typename ValueType, typename LocalType = ValueType>
 class CompareWithConstant : public PhysicalPredicate {
+  static_assert(!std::is_same_v<ValueType, std::string_view>
+                  || std::is_same_v<LocalType, std::string_view>,
+                "a string comparison must read a stored string");
+
  private:
   using StoredValueType = std::
     conditional_t<std::is_same_v<ValueType, std::string_view>, std::string, ValueType>;
@@ -53,21 +70,31 @@ class CompareWithConstant : public PhysicalPredicate {
 
   bool eval(Types::EventWrapper& event) override {
     CORE_ZONE_FINE("CompareWithConstant::eval()");
-    const typename ToCoreType<ValueType>::type&
-      attribute_val = event.get_attribute_at_index<typename ToCoreType<ValueType>::type>(
+    const typename ToCoreType<LocalType>::type&
+      attribute_val = event.get_attribute_at_index<typename ToCoreType<LocalType>::type>(
         pos_to_compare);
+    // The stored value in the comparison's type: as is when the types agree
+    // (always on the strongly typed path), otherwise converted the way
+    // Attribute<ValueType, LocalType>::eval converts it.
+    const auto& value = [&]() -> decltype(auto) {
+      if constexpr (std::is_same_v<ValueType, LocalType>) {
+        return (attribute_val.val);  // a reference, no copy (strings)
+      } else {
+        return static_cast<ValueType>(attribute_val.val);
+      }
+    }();
     if constexpr (Comp == ComparisonType::EQUALS)
-      return attribute_val.val == constant_val;
+      return value == constant_val;
     else if constexpr (Comp == ComparisonType::GREATER)
-      return attribute_val.val > constant_val;
+      return value > constant_val;
     else if constexpr (Comp == ComparisonType::GREATER_EQUALS)
-      return attribute_val.val >= constant_val;
+      return value >= constant_val;
     else if constexpr (Comp == ComparisonType::LESS_EQUALS)
-      return attribute_val.val <= constant_val;
+      return value <= constant_val;
     else if constexpr (Comp == ComparisonType::LESS)
-      return attribute_val.val < constant_val;
+      return value < constant_val;
     else if constexpr (Comp == ComparisonType::NOT_EQUALS)
-      return attribute_val.val != constant_val;
+      return value != constant_val;
     else
       assert(false && "Operator() not implemented for some ComparisonType");
   }
@@ -78,10 +105,29 @@ class CompareWithConstant : public PhysicalPredicate {
   // and dates, and any other comparison on a string (ordering: interned ids
   // carry no lexicographic meaning, so modeling them would be unsound, not just
   // unoptimized), are not modeled (opaque).
+  //
+  // When the stored type differs (a copy made by inline_literal_comparisons),
+  // the attribute is described the way Attribute<ValueType, LocalType>
+  // describes it (attribute_formula), so the atom gets the same formula as the
+  // CompareMathExprs it replaces.
   std::optional<FormulaBuilder::Handle>
   translate_atom(FormulaBuilder& builder,
                  Types::UniqueEventTypeId event_type) const override {
-    if constexpr (std::is_same_v<ValueType, int64_t>) {
+    if constexpr (!std::is_same_v<ValueType, LocalType>) {
+      std::optional<FormulaBuilder::Handle> literal;
+      if constexpr (std::is_same_v<ValueType, int64_t>) {
+        literal = builder.int_literal(constant_val);
+      } else if constexpr (std::is_same_v<ValueType, double>) {
+        literal = builder.double_literal(constant_val);  // nullopt when not finite
+      }
+      if (!literal.has_value()) return std::nullopt;
+      std::optional<FormulaBuilder::Handle>
+        attribute = attribute_formula<ValueType, LocalType>(builder,
+                                                            event_type,
+                                                            pos_to_compare);
+      if (!attribute.has_value()) return std::nullopt;
+      return builder.compare(Comp, *attribute, *literal);
+    } else if constexpr (std::is_same_v<ValueType, int64_t>) {
       FormulaBuilder::Handle literal = builder.int_literal(constant_val);
       FormulaBuilder::Handle attribute = builder.int_attribute(event_type, pos_to_compare);
       return builder.compare(Comp, attribute, literal);

@@ -695,8 +695,12 @@ class RandomWeakFilter {
   std::string atom() {
     switch (uniform(0, 9)) {
       case 0:
-      case 1:
         return int_attribute() + " " + comparison() + " " + std::to_string(uniform(0, 12));
+      case 1: {  // the literal on the left (item 55 mirrors the operator)
+        std::string literal = std::to_string(uniform(0, 12));
+        std::string op = comparison();
+        return literal + " " + op + " " + int_attribute();
+      }
       case 2:
         return int_expression() + " " + comparison() + " " + int_expression();
       case 3:
@@ -777,8 +781,8 @@ TEST_CASE("Random weakly typed CEQL filters give the baseline's bitsets",
 
 TEST_CASE(
   "Random weakly typed CEQL filters give the baseline's bitsets with every switch",
-  "[MintermTreeEvaluator][Optimizations][Fuzz][Weak][Specialize]") {
-  // The same filters with every engine switch on (items 18, 35 and 8), cycling
+  "[MintermTreeEvaluator][Optimizations][Fuzz][Weak][Specialize][Lit]") {
+  // The same filters with every engine switch on (items 18, 35, 8 and 55), cycling
   // through the layouts. check() compares the original baseline (no switch)
   // with the improved baseline and with the tree, through operator() and
   // evaluate().
@@ -796,6 +800,8 @@ TEST_CASE(
     switches.specialize_weak_attributes = true;
     switches.bitset_by_reference = true;
     switches.fold_type_checks = seed % 3 != 0;  // also without folding
+    // Item 55 on half of the seeds, independently of folding.
+    switches.inline_literal_comparisons = (seed / 3) % 2 == 0;
     CeqlParityChecker parity(filter,
                              process_catalog,
                              StringEqualityStrategy::Opaque,
@@ -871,7 +877,7 @@ TEST_CASE(
   "Random weakly typed CEQL filters give the baseline's bitsets with short-circuit",
   "[MintermTreeEvaluator][Optimizations][Fuzz][Weak][ShortCircuit]") {
   // The same, on real CEQL (weakly typed aliases), with every engine switch on
-  // for half of the seeds, so the options also meet items 18, 35 and 8.
+  // for half of the seeds, so the options also meet items 18, 35, 8 and 55.
   const uint64_t kSeeds = seeds_to_run();
   constexpr ShortCircuitStrategy kOptions[] = {ShortCircuitStrategy::SkipDecidedAtoms,
                                                ShortCircuitStrategy::DontCareReduction,
@@ -885,6 +891,7 @@ TEST_CASE(
       switches.fold_type_checks = true;
       switches.bitset_by_reference = true;
       switches.specialize_weak_attributes = true;
+      switches.inline_literal_comparisons = true;
     }
     CeqlParityChecker parity(filter,
                              process_catalog,
