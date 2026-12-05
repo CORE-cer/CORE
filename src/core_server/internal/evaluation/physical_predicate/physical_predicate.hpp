@@ -14,6 +14,18 @@
 
 namespace CORE::Internal::CEA {
 
+// How specialize_for builds its per-type copy. The default (every field off)
+// is the copy of backlog item 8: the same classes, with weakly typed
+// attributes read at their resolved position.
+struct SpecializeOptions {
+  // Backlog item 55 (EngineSwitches::inline_literal_comparisons). A
+  // comparison between an attribute read by position and a literal becomes a
+  // CompareWithConstant: one virtual call per test with the literal stored
+  // inline, instead of CompareMathExprs' three (the comparison, the attribute
+  // and the literal, each through its own virtual eval).
+  bool literal_comparisons = false;
+};
+
 class PhysicalPredicate {
  public:
   virtual ~PhysicalPredicate() = default;
@@ -137,8 +149,12 @@ class PhysicalPredicate {
   // Used by EngineSwitches::specialize_weak_attributes (backlog item 8). The
   // copy admits exactly the event types the original does. It must not be
   // given events of any other type: attributes were resolved for this one.
+  // `options` may make the copy a different, cheaper class computing the same
+  // answer (see SpecializeOptions); predicates that combine others pass it on
+  // to their children.
   virtual std::unique_ptr<PhysicalPredicate>
-  specialize_for(Types::UniqueEventTypeId /*event_type*/) const {
+  specialize_for(Types::UniqueEventTypeId /*event_type*/,
+                 const SpecializeOptions& /*options*/) const {
     return nullptr;
   }
 
@@ -157,6 +173,7 @@ class PhysicalPredicate {
   static std::optional<std::vector<std::unique_ptr<PhysicalPredicate>>>
   specialize_all(const std::vector<std::unique_ptr<PhysicalPredicate>>& children,
                  Types::UniqueEventTypeId event_type,
+                 const SpecializeOptions& options,
                  bool drop_not_admitting) {
     std::vector<std::unique_ptr<PhysicalPredicate>> copies;
     copies.reserve(children.size());
@@ -165,7 +182,7 @@ class PhysicalPredicate {
           && !child->admissible_event_types.contains(event_type)) {
         continue;
       }
-      std::unique_ptr<PhysicalPredicate> copy = child->specialize_for(event_type);
+      std::unique_ptr<PhysicalPredicate> copy = child->specialize_for(event_type, options);
       if (copy == nullptr) return std::nullopt;
       copies.push_back(std::move(copy));
     }

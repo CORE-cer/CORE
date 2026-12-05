@@ -63,8 +63,12 @@ class OrPredicate : public PhysicalPredicate {
   // its children through operator(), which returns false for a type they do not
   // admit.
   std::unique_ptr<PhysicalPredicate>
-  specialize_for(Types::UniqueEventTypeId event_type) const override {
-    auto children = specialize_all(predicates, event_type, /*drop_not_admitting=*/true);
+  specialize_for(Types::UniqueEventTypeId event_type,
+                 const SpecializeOptions& options) const override {
+    auto children = specialize_all(predicates,
+                                   event_type,
+                                   options,
+                                   /*drop_not_admitting=*/true);
     if (!children.has_value()) return nullptr;
     return admitting_the_same(
       std::make_unique<OrPredicate>(admissible_event_types, std::move(*children)));

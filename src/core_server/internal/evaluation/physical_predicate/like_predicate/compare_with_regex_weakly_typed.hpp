@@ -51,7 +51,8 @@ class CompareWithRegexWeaklyTyped : public PhysicalPredicate {
   // PhysicalPredicate::specialize_for). The compiled regex is not shared: that
   // would put a pointer between every evaluation and its regex, switch or not.
   std::unique_ptr<PhysicalPredicate>
-  specialize_for(Types::UniqueEventTypeId event_type) const override {
+  specialize_for(Types::UniqueEventTypeId event_type,
+                 const SpecializeOptions& /*options*/) const override {
     return admitting_the_same(
       std::make_unique<CompareWithRegexWeaklyTyped>(admissible_event_types,
                                                     left->specialize_for(event_type),

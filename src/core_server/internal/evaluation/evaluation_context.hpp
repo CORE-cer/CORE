@@ -37,8 +37,19 @@ struct EngineSwitches {
   // (PhysicalPredicate::specialize_for).
   bool specialize_weak_attributes = false;
 
+  // Backlog item 55, a refinement of specialize_weak_attributes (alone it
+  // changes nothing: it acts on the per-type copies that switch makes). In
+  // those copies, a comparison between an attribute read by position and a
+  // literal (`X[value = 5]`, `X[5 < value]`) becomes the class the strongly
+  // typed path already uses for that shape, CompareWithConstant: one virtual
+  // call per test and the literal stored inline, instead of CompareMathExprs'
+  // three virtual calls (comparison, attribute, literal). See
+  // CEA::SpecializeOptions::literal_comparisons.
+  bool inline_literal_comparisons = false;
+
   bool any() const {
-    return fold_type_checks || bitset_by_reference || specialize_weak_attributes;
+    return fold_type_checks || bitset_by_reference || specialize_weak_attributes
+           || inline_literal_comparisons;
   }
 };
 

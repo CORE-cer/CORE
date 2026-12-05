@@ -62,8 +62,12 @@ class AndPredicate : public PhysicalPredicate {
   // Every child specialized (see PhysicalPredicate::specialize_for). None can be
   // left out: And evaluates its children with eval(), whatever they admit.
   std::unique_ptr<PhysicalPredicate>
-  specialize_for(Types::UniqueEventTypeId event_type) const override {
-    auto children = specialize_all(predicates, event_type, /*drop_not_admitting=*/false);
+  specialize_for(Types::UniqueEventTypeId event_type,
+                 const SpecializeOptions& options) const override {
+    auto children = specialize_all(predicates,
+                                   event_type,
+                                   options,
+                                   /*drop_not_admitting=*/false);
     if (!children.has_value()) return nullptr;
     return admitting_the_same(
       std::make_unique<AndPredicate>(admissible_event_types, std::move(*children)));

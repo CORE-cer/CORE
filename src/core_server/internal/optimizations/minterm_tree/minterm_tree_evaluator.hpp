@@ -403,6 +403,19 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     return it == atom_order_per_type_.end() ? std::vector<std::string>{} : it->second;
   }
 
+  // The atoms `event_type`'s walk actually calls, as to_string(), by atom id:
+  // the specialized copies when EngineSwitches::specialize_weak_attributes is
+  // on (debug_atom_order and the printed trees name the query's own atoms).
+  // Empty if the type has no tree.
+  std::vector<std::string> debug_walked_atoms(Types::UniqueEventTypeId event_type) const {
+    std::vector<std::string> out;
+    auto it = atoms_per_type_.find(event_type);
+    if (it == atoms_per_type_.end()) return out;
+    for (const CEA::PhysicalPredicate* atom : it->second)
+      out.push_back(atom->to_string());
+    return out;
+  }
+
   // The layout `event_type`'s tree is actually walked with: tree_layout_,
   // except that ArrayImplicit falls back to ArrayCompact for a tree deeper
   // than kMaxImplicitTreeDepth. Meaningless for a type without a tree.
@@ -575,6 +588,9 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     // Same convention: only mentioned when non-default.
     if (context_.switches.specialize_weak_attributes) {
       out += "; weak attributes specialized";
+      if (context_.switches.inline_literal_comparisons) {
+        out += " (literal comparisons inlined)";
+      }
     }
     // Same convention: only mentioned when non-default.
     if (skips_decided_atoms(short_circuit_)) {
@@ -883,6 +899,13 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     replace_atoms(*node.right, copies);
   }
 
+  // How specialize_for makes the per-type copies: with
+  // EngineSwitches::inline_literal_comparisons (item 55), an attribute
+  // compared with a literal becomes one CompareWithConstant atom.
+  CEA::SpecializeOptions specialize_options() const {
+    return {.literal_comparisons = context_.switches.inline_literal_comparisons};
+  }
+
   // `atoms`, each one replaced by its copy specialized for `event_type` (or
   // kept, if it has none).
   std::vector<CEA::PhysicalPredicate*>
@@ -891,7 +914,8 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     std::vector<CEA::PhysicalPredicate*> out;
     out.reserve(atoms.size());
     for (CEA::PhysicalPredicate* atom : atoms) {
-      std::unique_ptr<CEA::PhysicalPredicate> copy = atom->specialize_for(event_type);
+      std::unique_ptr<CEA::PhysicalPredicate>
+        copy = atom->specialize_for(event_type, specialize_options());
       if (copy == nullptr) {
         out.push_back(atom);
         continue;
@@ -908,8 +932,8 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   void specialize_outside_tree(Types::UniqueEventTypeId event_type) {
     std::vector<CEA::PhysicalPredicate*> row;
     auto specialize = [&](size_t index) {
-      std::unique_ptr<CEA::PhysicalPredicate> copy = predicates_[index]->specialize_for(
-        event_type);
+      std::unique_ptr<CEA::PhysicalPredicate>
+        copy = predicates_[index]->specialize_for(event_type, specialize_options());
       if (copy == nullptr) return;
       if (row.empty()) {
         row.reserve(predicates_.size());

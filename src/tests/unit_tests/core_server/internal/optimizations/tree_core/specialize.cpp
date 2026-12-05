@@ -1,10 +1,15 @@
-// Backlog item 8 (EngineSwitches::specialize_weak_attributes), the parts that
-// need no Z3, so they also run in the default build:
+// Backlog item 8 (EngineSwitches::specialize_weak_attributes), and item 55
+// (EngineSwitches::inline_literal_comparisons, tag [Lit]), which refines its
+// copies, the parts that need no Z3, so they also run in the default build:
 //   * specialize_for, on predicates and expressions: the copy made for one
 //     event type must give exactly the original's answer on every event of that
 //     type, admit the same types, and really read the attribute by position;
 //   * the baseline's per-type plans built from those copies, alone and combined
-//     with the other switches.
+//     with the other switches;
+//   * with literal comparisons inlined, which comparisons become a
+//     CompareWithConstant (printed "Event[pos] op value"; a CompareMathExprs
+//     reading by position prints "Attribute[pos]op value"), and that those
+//     copies answer like the original too.
 // The original predicates (resolving their attributes by name per event) are
 // the ground truth. The minterm-tree side is in minterm_tree/minterm_tree_weak.cpp.
 //
@@ -127,13 +132,14 @@ struct Outcomes {
   size_t failed = 0;
 };
 
-Outcomes
-require_copies_agree(CompiledFilter& compiled, std::vector<Types::EventWrapper> events) {
+Outcomes require_copies_agree(CompiledFilter& compiled,
+                              std::vector<Types::EventWrapper> events,
+                              const CEA::SpecializeOptions& options = {}) {
   Outcomes outcomes;
   for (CEA::PhysicalPredicate* predicate : compiled.filter_predicates()) {
     for (Types::UniqueEventTypeId type : {kEvent1, kEvent2}) {
       INFO("predicate: " << predicate->to_string() << ", event type " << type);
-      auto copy = predicate->specialize_for(type);
+      auto copy = predicate->specialize_for(type, options);
       REQUIRE(copy != nullptr);
       REQUIRE(copy->admissible_event_types == predicate->admissible_event_types);
       REQUIRE(copy->admits_any_event_type == predicate->admits_any_event_type);
@@ -154,9 +160,11 @@ require_copies_agree(CompiledFilter& compiled, std::vector<Types::EventWrapper> 
 
 }  // namespace
 
-TEST_CASE("A specialized copy answers like the original on every event of its type",
-          "[Optimizations][Weak][Specialize]") {
-  const std::vector<std::string> filters = {
+// Every filter of the first test case below, in which each comparison
+// operator appears with a literal on either side, over integers and doubles
+// (NaN and infinity among the events), and string (in)equality.
+const std::vector<std::string>& specialized_filters() {
+  static const std::vector<std::string> filters = {
     "X[Integer1 > 5]",
     "X[Integer1 >= 5]",
     "X[Integer1 < 5]",
@@ -189,14 +197,34 @@ TEST_CASE("A specialized copy answers like the original on every event of its ty
     "X[NOT(Integer1 > 5 AND Double1 < 2.5)]",
     "X[(Integer1 > 5 OR Integer2 = 1) AND Integer1 < 12]",
     "X[Integer1 > 5] AND Y[Integer2 < 3]",
+    // Literal on the left: inlined comparisons mirror the operator.
+    "X[5 >= Integer1]",
+    "X[5 < Integer1]",
+    "X[5 <= Integer1]",
+    "X[5 = Integer1]",
+    "X[5 != Integer1]",
+    "X[2.5 < Double1]",
+    "X[2.5 >= Double1]",
+    "X[Double1 != 2.5]",
+    "X[Double1 <= 2.5]",
+    "X[Integer1 > 4.5]",  // an int read and compared as a double
+    // (CEQL has no string literal on the left, nor string ordering.)
   };
-  for (const std::string& filter : filters) {
-    INFO("filter: " << filter);
-    CompiledFilter compiled(filter);
-    const Outcomes outcomes = require_copies_agree(compiled, sample_events());
-    // Both outcomes, or the comparison above would prove little.
-    REQUIRE(outcomes.held > 0);
-    REQUIRE(outcomes.failed > 0);
+  return filters;
+}
+
+TEST_CASE("A specialized copy answers like the original on every event of its type",
+          "[Optimizations][Weak][Specialize][Lit]") {
+  for (bool inline_literals : {false, true}) {
+    for (const std::string& filter : specialized_filters()) {
+      INFO("filter: " << filter << ", literal comparisons inlined: " << inline_literals);
+      CompiledFilter compiled(filter);
+      const Outcomes outcomes = require_copies_agree(
+        compiled, sample_events(), {.literal_comparisons = inline_literals});
+      // Both outcomes, or the comparison above would prove little.
+      REQUIRE(outcomes.held > 0);
+      REQUIRE(outcomes.failed > 0);
+    }
   }
 }
 
@@ -215,8 +243,8 @@ TEST_CASE("The position is resolved for the copy's own event type",
   CEA::PhysicalPredicate* predicate = compiled.filter_predicates().at(0);
   // Attribute[pos] is a node read by position; a weakly typed one prints its name.
   REQUIRE(predicate->to_string() == "Integer1>5");
-  REQUIRE(predicate->specialize_for(kEvent1)->to_string() == "Attribute[1]>5");
-  REQUIRE(predicate->specialize_for(kEvent2)->to_string() == "Attribute[0]>5");
+  REQUIRE(predicate->specialize_for(kEvent1, {})->to_string() == "Attribute[1]>5");
+  REQUIRE(predicate->specialize_for(kEvent2, {})->to_string() == "Attribute[0]>5");
 }
 
 TEST_CASE("Every attribute of a compound predicate is resolved",
@@ -225,7 +253,7 @@ TEST_CASE("Every attribute of a compound predicate is resolved",
     "X[(Integer1 + Integer2 - 1 > 2 OR Integer1 IN RANGE (Integer2, 6)) "
     "AND NOT(Integer1 * 2 % 3 = Integer2 / 2) AND String LIKE 'a.*']");
   CEA::PhysicalPredicate* predicate = compiled.filter_predicates().at(0);
-  auto copy = predicate->specialize_for(kEvent1);
+  auto copy = predicate->specialize_for(kEvent1, {});
   REQUIRE(copy != nullptr);
   const std::string text = copy->to_string();
   INFO(text);
@@ -235,19 +263,25 @@ TEST_CASE("Every attribute of a compound predicate is resolved",
 }
 
 TEST_CASE("The stored type is resolved per event type in the specialized copy",
-          "[Optimizations][Weak][Specialize]") {
+          "[Optimizations][Weak][Specialize][Lit]") {
   for (const char* filter : {"X[Value > 5]",
                              "X[Value / 2 = 2.5]",  // double division for both types
                              "X[Value = Count]",
                              "X[Value + Count * 2 >= 7]",
                              "X[Value IN RANGE (4.5, 6.5)]",
                              "X[Value > 5 OR Flag = 1]",
-                             "X[Count % 2 = 1]"}) {
-    INFO("filter: " << filter);
-    CompiledFilter compiled(filter, declare_mixed_types);
-    const Outcomes outcomes = require_copies_agree(compiled, mixed_events());
-    REQUIRE(outcomes.held > 0);
-    REQUIRE(outcomes.failed > 0);
+                             "X[Count % 2 = 1]",
+                             "X[5.5 > Value]",     // int in event1, double in event2
+                             "X[Flag = 1]",        // a bool read as a number
+                             "X[Text = 'ab']"}) {  // event2 has no Text: false
+    for (bool inline_literals : {false, true}) {
+      INFO("filter: " << filter << ", literal comparisons inlined: " << inline_literals);
+      CompiledFilter compiled(filter, declare_mixed_types);
+      const Outcomes outcomes = require_copies_agree(
+        compiled, mixed_events(), {.literal_comparisons = inline_literals});
+      REQUIRE(outcomes.held > 0);
+      REQUIRE(outcomes.failed > 0);
+    }
   }
 }
 
@@ -310,12 +344,13 @@ TEST_CASE("Predicates with nothing to resolve have no specialized copy",
   CompiledFilter compiled("event1[Integer1 > 5] AND event1[String LIKE 'a.*']");
   for (const auto& predicate : compiled.predicates) {  // type checks included
     INFO(predicate->to_string());
-    REQUIRE(predicate->specialize_for(kEvent1) == nullptr);
+    REQUIRE(predicate->specialize_for(kEvent1, {}) == nullptr);
+    REQUIRE(predicate->specialize_for(kEvent1, {.literal_comparisons = true}) == nullptr);
   }
 }
 
 TEST_CASE("The baseline gives the original bitsets with its weak attributes specialized",
-          "[Optimizations][Weak][Specialize]") {
+          "[Optimizations][Weak][Specialize][Lit]") {
   const std::vector<std::string> filters = {
     "X[Integer1 > 5] AND Y[Integer2 < 3]",
     "X[Integer1 > 5 OR Integer2 = 1]",
@@ -323,17 +358,24 @@ TEST_CASE("The baseline gives the original bitsets with its weak attributes spec
     "X[Integer2 != 0 AND Integer1 / Integer2 > 1]",
     "X[Integer1 > 5] AND event1[Integer1 < 9] AND event2[Integer2 = 1]",
     "X[String LIKE 'a.*'] AND X[Integer1 LIKE '1.*']",
+    "X[5 < Integer1] AND X[String = 'a12'] AND X[2.5 >= Double1]",
+    "X[NOT(Integer1 > 5 AND Double1 < 2.5)] OR X[Integer1 = Integer2]",
   };
   for (const std::string& filter : filters) {
-    for (bool fold : {false, true}) {
-      for (bool by_reference : {false, true}) {
-        INFO("filter: " << filter << ", fold: " << fold << ", ref: " << by_reference);
+    for (int combination = 0; combination < 8; combination++) {
+      const bool fold = (combination & 1) != 0;
+      const bool by_reference = (combination & 2) != 0;
+      const bool inline_literals = (combination & 4) != 0;
+      {
+        INFO("filter: " << filter << ", fold: " << fold << ", ref: " << by_reference
+                        << ", lit: " << inline_literals);
         CompiledFilter compiled(filter);
         Evaluation::PredicateEvaluator original(std::move(compiled.predicates));
         Evaluation::EngineSwitches switches;
         switches.fold_type_checks = fold;
         switches.bitset_by_reference = by_reference;
         switches.specialize_weak_attributes = true;
+        switches.inline_literal_comparisons = inline_literals;
         Evaluation::PredicateEvaluator improved(
           original.predicates,
           PredicateEvaluationStrategy::Default,
@@ -387,6 +429,80 @@ TEST_CASE("On its own, specializing changes only how attributes are read",
     REQUIRE(plan_2->run.size() == (fold ? 0 : original.predicates.size()));
     // A type the query does not receive has no plan: the original loop runs.
     REQUIRE(improved.plan_for(7) == nullptr);
+  }
+}
+
+TEST_CASE("Inlined, an attribute compared with a literal is one CompareWithConstant",
+          "[Optimizations][Weak][Specialize][Lit]") {
+  const CEA::SpecializeOptions inline_literals{.literal_comparisons = true};
+  auto copy_text = [&](const std::string& filter,
+                       Types::UniqueEventTypeId type,
+                       const CEA::SpecializeOptions& options) {
+    CompiledFilter compiled(filter);
+    return compiled.filter_predicates().at(0)->specialize_for(type, options)->to_string();
+  };
+  // CompareWithConstant prints "Event[pos] op value"; the position is resolved
+  // per type, and a literal on the left mirrors the operator.
+  REQUIRE(copy_text("X[Integer1 > 5]", kEvent1, inline_literals) == "Event[1] > 5");
+  REQUIRE(copy_text("X[Integer1 > 5]", kEvent2, inline_literals) == "Event[0] > 5");
+  REQUIRE(copy_text("X[5 > Integer1]", kEvent1, inline_literals) == "Event[1] < 5");
+  REQUIRE(copy_text("X[5 >= Integer1]", kEvent1, inline_literals) == "Event[1] <= 5");
+  REQUIRE(copy_text("X[5 = Integer1]", kEvent1, inline_literals) == "Event[1] == 5");
+  REQUIRE(copy_text("X[5 != Integer1]", kEvent1, inline_literals) == "Event[1] != 5");
+  REQUIRE(copy_text("X[Double1 <= 2.5]", kEvent1, inline_literals) == "Event[3] <= 2.5");
+  REQUIRE(copy_text("X[String != 'a12']", kEvent1, inline_literals) == "Event[0] != a12");
+  // Without the option, the copy is item 8's: a CompareMathExprs by position.
+  REQUIRE(copy_text("X[Integer1 > 5]", kEvent1, {}) == "Attribute[1]>5");
+
+  // Anything but an attribute and a literal stays a CompareMathExprs (or its
+  // own class), read by position.
+  for (const char* filter : {"X[Integer1 = Integer2]",
+                             "X[Integer1 + 1 > 5]",
+                             "X[Integer1 > Double1]",
+                             "X[Integer1 IN RANGE (2, 6)]",
+                             "X[String LIKE 'a.*']"}) {
+    INFO("filter: " << filter);
+    const std::string text = copy_text(filter, kEvent1, inline_literals);
+    INFO(text);
+    REQUIRE(text.find("Event[") == std::string::npos);
+    REQUIRE(text.find("Attribute[") != std::string::npos);
+  }
+
+  // Predicates that combine others pass the option down to every comparison
+  // (CEQL pushes the NOT into the comparisons: Integer1 <= 2 OR Integer2 >= 3).
+  const std::string compound = copy_text(
+    "X[NOT(Integer1 > 2 AND Integer2 < 3) OR Integer1 = 7]", kEvent1, inline_literals);
+  INFO(compound);
+  REQUIRE(compound.find("Event[1] <= 2") != std::string::npos);
+  REQUIRE(compound.find("Event[2] >= 3") != std::string::npos);
+  REQUIRE(compound.find("Event[1] == 7") != std::string::npos);
+  REQUIRE(compound.find("Attribute[") == std::string::npos);
+}
+
+TEST_CASE("The baseline's plans hold the inlined comparisons",
+          "[Optimizations][Weak][Specialize][Lit]") {
+  CompiledFilter compiled("X[Double1 > 2.5]");  // admits event1 only
+  Evaluation::PredicateEvaluator original(std::move(compiled.predicates));
+  for (bool inline_literals : {false, true}) {
+    INFO("literal comparisons inlined: " << inline_literals);
+    Evaluation::EngineSwitches switches;
+    switches.specialize_weak_attributes = true;
+    switches.fold_type_checks = true;
+    switches.inline_literal_comparisons = inline_literals;
+    Evaluation::PredicateEvaluator improved(
+      original.predicates,
+      PredicateEvaluationStrategy::Default,
+      AtomOrderingStrategy::AsDiscovered,
+      StringEqualityStrategy::Opaque,
+      TreeLayoutStrategy::PointerDirectEval,
+      OpaqueAtomMergingStrategy::Off,
+      Evaluation::EvaluationContext{switches,
+                                    compiled.query_catalog().relevant_event_types()});
+    const auto* plan = improved.plan_for(kEvent1);
+    REQUIRE(plan != nullptr);
+    REQUIRE(plan->owned.size() == 1);
+    REQUIRE(plan->owned.at(0)->to_string()
+            == (inline_literals ? "Event[3] > 2.5" : "Attribute[3]>2.500000"));
   }
 }
 
