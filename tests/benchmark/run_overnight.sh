@@ -129,6 +129,24 @@
 #       of short-circuit, S9 had _skip_obdd never worse than _merge, and trees
 #       of one-atom predicates are identical either way. ~5 h. Not in the
 #       default stage list.
+#   S14 the +lit engine switch (backlog item 55): with +weak, a weakly typed
+#       `attribute op literal` is still a CompareMathExprs, three virtual calls
+#       per test; +lit makes it the CompareWithConstant the strongly typed path
+#       uses (one call, the literal inline). Both engines, with every other
+#       switch on; the tree is minterm_tree_interned_merge_skip_obdd (S13's).
+#       Three parts, each meant as its own run (--stages S14a, then S14b, then
+#       S14c, each into its own OUT_DIR, so each has its probes):
+#       S14a the cost of one test: S10's smart_homes and taxis families, the
+#           baseline and the tree each with and without +lit, methods
+#           predicate and calib (plus walk_eval for the trees), then hardware
+#           counters on S10b's queries if kernel.perf_event_paranoid <= 2
+#           (skipped with a warning otherwise). ~45 min.
+#       S14b S13's real queries and S14c S13's synthetic corpus, configs
+#           baseline (today's engine, so both baselines come from the same
+#           run), baseline and the tree with every switch, and both again with
+#           +lit; methods plain, predicate, calib; 3 repeats. ~1 h 40 and
+#           ~1 h 50. Analysis: tests/benchmark/tree_vs_baseline.py <OUT_DIR>.
+#       Not in the default stage list.
 #
 # Every timing build must be Release (-O3 -DNDEBUG); the script refuses to start
 # otherwise. Runs under systemd-inhibit so the machine cannot suspend mid-run.
@@ -700,6 +718,69 @@ if want S13; then
     --methods $DEC --strategies $S13_CONFIGS --repeats $R_DEC --max-events $EV \
     --out-dir "$OUT/s13_corpus_decomp" >> "$OUT/s13.log" 2>&1
   $PY $DECOMPOSE "$OUT/s13_corpus_decomp" > "$OUT/s13_corpus_decompose.log" 2>&1
+fi
+
+if want S14a || want S14b || want S14c; then
+  T14="minterm_tree_interned_merge_skip_obdd"
+  LIT="$ALL+lit"  # +lit refines +weak, so it always comes with every switch
+  # run_s14 <out subdir> <query-dir> <methods> <extra args> <queries...> -- <strategies...>
+  run_s14() {
+    local sub="$1" qdir="$2" methods="$3" extra="$4"; shift 4
+    local queries=() strategies=()
+    while [ "$1" != "--" ]; do queries+=("$1"); shift; done; shift
+    strategies=("$@")
+    # shellcheck disable=SC2086  # $extra is a list of flags (or empty)
+    $PY $RUNS --mode chrono --build-dir $PLAIN --query-dir "$qdir" --queries "${queries[@]}" \
+      --methods $methods --strategies "${strategies[@]}" --repeats $R_DEC \
+      --max-events $EV $extra --out-dir "$OUT/$sub" >> "$OUT/s14.log" 2>&1
+  }
+fi
+
+if want S14a; then
+  S14A_ALL="baseline$ALL baseline$LIT $T14$ALL $T14$LIT"
+  S14A_TREES="$T14$ALL $T14$LIT"
+  stage "S14a +lit, the cost of one test"
+  run_s14 s14a_sh queries_optimization "predicate calib" "" $S10_SH -- $S14A_ALL
+  run_s14 s14a_sh queries_optimization "walk_eval" "" $S10_SH -- $S14A_TREES
+  run_s14 s14a_tx queries_optimization "predicate calib" "" $S10_TX_OTHER $S10_TX_AND -- \
+    $S14A_ALL
+  run_s14 s14a_tx queries_optimization "walk_eval" "" $S10_TX_OTHER $S10_TX_AND -- \
+    $S14A_TREES
+  PARANOID=$(cat /proc/sys/kernel/perf_event_paranoid 2>/dev/null || echo 99)
+  if [ "$PARANOID" -gt 2 ] || ! command -v perf > /dev/null; then
+    echo "WARNING: S14a's counters skipped: kernel.perf_event_paranoid is $PARANOID" \
+      "(needs <= 2: sudo sysctl kernel.perf_event_paranoid=2) or perf is missing" \
+      | tee -a "$OUT/run_info.txt"
+  else
+    stage "S14a +lit, hardware counters"
+    run_s14 s14a_perf queries_optimization "predicate calib" "--perf" $S10P_SH $S10P_TX -- \
+      $S14A_ALL
+    run_s14 s14a_perf queries_optimization "walk_eval" "--perf" $S10P_SH $S10P_TX -- \
+      $S14A_TREES
+    run_s14 s14a_perf_real queries "predicate calib" "--perf" $S10P_TX_REAL -- $S14A_ALL
+    run_s14 s14a_perf_real queries "walk_eval" "--perf" $S10P_TX_REAL -- $S14A_TREES
+  fi
+fi
+
+if want S14b || want S14c; then
+  S14_CONFIGS="baseline baseline$ALL baseline$LIT $T14$ALL $T14$LIT"
+  S14_METHODS="plain predicate calib"
+fi
+
+if want S14b; then
+  stage "S14b +lit, real queries"
+  # shellcheck disable=SC2086
+  $PY $RUNS --mode chrono --build-dir $PLAIN --query-dir queries --queries $REAL \
+    --exclude $REAL_EXCLUDE $REAL_HEAVY --methods $S14_METHODS --strategies $S14_CONFIGS \
+    --repeats $R_DEC --max-events $EV --out-dir "$OUT/s14_real" >> "$OUT/s14.log" 2>&1
+fi
+
+if want S14c; then
+  stage "S14c +lit, synthetic corpus"
+  # shellcheck disable=SC2086
+  $PY $RUNS --mode chrono --build-dir $PLAIN --queries $SYN $SYN_TAXIS --exclude $S7_ONLY \
+    --methods $S14_METHODS --strategies $S14_CONFIGS --repeats $R_DEC --max-events $EV \
+    --out-dir "$OUT/s14_syn" >> "$OUT/s14.log" 2>&1
 fi
 
 probe end
