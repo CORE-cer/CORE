@@ -56,7 +56,9 @@
 #       Without strings or opaque conditions it should be the plain tree; on the
 #       string, LIKE and double-arithmetic families it is not, so there the
 #       numbers do not compare with the plain tree of earlier nights.
-#       S8a ablation: a few synthetic and real queries, baseline and tree,
+#       S8a ablation: a few synthetic and real queries, baseline and tree
+#           (since 2026-12-04 the tree is minterm_tree_interned_merge_skip_obdd,
+#           as in S13; the S8 night used minterm_tree_interned_merge),
 #           each with no switch, +fold, +ref, +weak, +fold+ref
 #           (what items 18 and 35 give before 8) and +fold+ref+weak.
 #       S8b the real queries: baseline and tree, each with no switch and
@@ -503,7 +505,9 @@ if want S8a; then
   DECOMPOSE=tests/benchmark/decompose.py
   CONFIGS=""
   for sw in "" +fold +ref +weak +fold+ref $ALL; do
-    CONFIGS="$CONFIGS baseline$sw minterm_tree_interned_merge$sw"
+    # The tree S13 reports (branch walk + short-circuit), so the switch shares
+    # match the headline tables; the S8 night (2026-12-01) used plain _merge.
+    CONFIGS="$CONFIGS baseline$sw minterm_tree_interned_merge_skip_obdd$sw"
   done
   stage "S8a engine switches, ablation"
   $PY $RUNS --mode chrono --build-dir $PLAIN --queries $ABL --methods $DEC \
