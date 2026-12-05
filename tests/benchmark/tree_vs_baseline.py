@@ -26,9 +26,14 @@ minterm_tree_interned_merge, so its brackets compare the whole tree as it
 was with the whole tree as it is (walk and short-circuit together). The stage
 is recognised by the subdirectories present in the run dir.
 
+S9, S7 and S8a again with the branch walk (night of 2026-12-04) are compared
+with their own select-walk nights (20261203_s9, 20261130_s7s8); S9 per tree
+option, S8a per switch set (its tree is _skip_obdd now, plain _merge then).
+
   .venv/bin/python tests/benchmark/tree_vs_baseline.py <run dir> [--then DIR]
 
-Writes S12_ANALYSIS.md or S13_ANALYSIS.md into the run dir and prints it.
+Analyses every stage found in the run dir; writes <stage>_ANALYSIS.md for each
+and prints it.
 """
 
 import argparse
@@ -45,14 +50,38 @@ BASE = "baseline" + ALL
 TREE = "minterm_tree_interned_merge" + ALL
 SELECT = "minterm_tree_interned_merge_select" + ALL
 T13 = "minterm_tree_interned_merge_skip_obdd"
-# Per stage: its subdirectories and its regimes, each (name, baseline, tree
-# now, tree on the S8 night).
+TM = "minterm_tree_interned_merge"
+S8_NIGHT = "tests/benchmark/results/overnight/20261130_s7s8"
+S9_NIGHT = "tests/benchmark/results/overnight/20261203_s9"
+# Per stage: its subdirectories ("real", "syn"; either may be missing), the
+# select-walk night it is compared with and that night's subdirectories, and
+# its regimes, each (name, baseline, tree now, tree on that night).
 STAGES = {
-    "S12": {"real": "s12_real", "syn": "s12_syn",
+    "S12": {"real": "s12_real", "syn": "s12_syn", "then": S8_NIGHT,
+            "then_real": "s8b_real_decomp", "then_syn": "s8c_corpus_decomp",
             "regimes": [("improved engine", BASE, TREE, TREE)]},
-    "S13": {"real": "s13_real_decomp", "syn": "s13_corpus_decomp",
-            "regimes": [("today's engine", "baseline", T13, "minterm_tree_interned_merge"),
+    "S13": {"real": "s13_real_decomp", "syn": "s13_corpus_decomp", "then": S8_NIGHT,
+            "then_real": "s8b_real_decomp", "then_syn": "s8c_corpus_decomp",
+            "regimes": [("today's engine", "baseline", T13, TM),
                         ("improved engine", BASE, T13 + ALL, TREE)]},
+    # S9, S7 and S8a again with the branch walk (item 62, night of
+    # 2026-12-04): same strategy names as their select-walk nights, except
+    # S8a's tree (now _skip_obdd, then plain _merge).
+    "S9": {"real": "s9_real_decomp", "syn": "s9_and_decomp", "then": S9_NIGHT,
+           "then_real": "s9_real_decomp", "then_syn": "s9_and_decomp",
+           "regimes": [("today's engine", "baseline", TM, TM),
+                       ("today's engine, short-circuit", "baseline", T13, T13)]
+           + [(f"improved engine, tree{v or ''}", BASE, TM + (v or "") + ALL,
+               TM + (v or "") + ALL) for v in (None, "_skip", "_obdd", "_skip_obdd")]},
+    "S7": {"real": None, "syn": "s7_arith_decomp", "then": S8_NIGHT,
+           "then_real": None, "then_syn": "s7_arith_decomp",
+           "regimes": [("today's engine", "baseline", "minterm_tree", "minterm_tree"),
+                       ("improved engine", BASE, "minterm_tree" + ALL, "minterm_tree" + ALL)]},
+    "S8a": {"real": "s8a_ablation_real_decomp", "syn": "s8a_ablation_decomp",
+            "then": S8_NIGHT, "then_real": "s8a_ablation_real_decomp",
+            "then_syn": "s8a_ablation_decomp",
+            "regimes": [(f"switches {sw or 'none'}", "baseline" + sw, T13 + sw, TM + sw)
+                        for sw in ("", "+fold", "+ref", "+weak", "+fold+ref", ALL)]},
 }
 TIE = 0.02  # |speedup - 1| below this counts as a tie
 # P - H ratios are unstable when the predicate phase is tiny; such queries are
@@ -154,43 +183,52 @@ def probe_ratio(now_dir, then_dir):
     return decompose.probe_ratio(now_dir, then_dir)
 
 
+def sub(base_dir, name):
+    return Run(load(base_dir / name / "manifest.csv")) if name else Run([])
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("run_dir", type=Path)
-    ap.add_argument("--then", type=Path,
-                    default=Path("tests/benchmark/results/overnight/20261130_s7s8"))
+    ap.add_argument("--then", type=Path, default=None,
+                    help="the night to compare with (default: the stage's own)")
     args = ap.parse_args()
 
-    stage = next((k for k, c in STAGES.items()
-                  if (args.run_dir / c["real"]).exists() or (args.run_dir / c["syn"]).exists()),
-                 None)
-    if stage is None:
-        raise SystemExit(f"no S12 or S13 run under {args.run_dir}")
-    cfg = STAGES[stage]
-    real = Run(load(args.run_dir / cfg["real"] / "manifest.csv"))
-    syn = Run(load(args.run_dir / cfg["syn"] / "manifest.csv"))
-    then_real = Run(load(args.then / "s8b_real_decomp" / "manifest.csv"))
-    then_syn = Run(load(args.then / "s8c_corpus_decomp" / "manifest.csv"))
+    stages = [k for k, c in STAGES.items()
+              if any(c[x] and (args.run_dir / c[x]).exists() for x in ("real", "syn"))]
+    if not stages:
+        raise SystemExit(f"no S7, S8a, S9, S12 or S13 run under {args.run_dir}")
+    for stage in stages:
+        analyse(stage, STAGES[stage], args.run_dir, args.then or Path(STAGES[stage]["then"]))
+
+
+def analyse(stage, cfg, run_dir, then_dir):
+    real, syn = sub(run_dir, cfg["real"]), sub(run_dir, cfg["syn"])
+    then_real, then_syn = sub(then_dir, cfg["then_real"]), sub(then_dir, cfg["then_syn"])
     has_select = any(r["strategy"] == SELECT for r in syn.rows)
     strategies = sorted({r["strategy"] for r in real.rows + syn.rows})
+    then_name = f"then ({then_dir.name})"
 
     md = [f"# {stage}: the branch-walk tree against the baseline\n",
-          f"Source: `{args.run_dir}`. Strategies: {', '.join(f'`{x}`' for x in strategies)}. "
+          f"Source: `{run_dir}`. Strategies: {', '.join(f'`{x}`' for x in strategies)}. "
           "Speedup = baseline / tree (above 1: the tree is faster), from the minimum over "
           "repeats of ns per event. E = the whole run (plain), P-H = the predicate phase "
           "(predicate - calib; one H per query, the minimum over strategies, since "
           "H has no evaluator in it). "
           f"Ties: within ±{TIE:.0%}. P-H summaries leave out "
-          f"queries whose P-H is below {MIN_PH_NS} ns in either engine. Brackets / `S8` "
-          f"columns: the S8 night (`{args.then.name}`, select walk"
-          + (", tree without short-circuit" if stage == "S13" else "") + "), same queries.\n"]
+          f"queries whose P-H is below {MIN_PH_NS} ns in either engine. `then` rows and "
+          f"columns: the night `{then_dir.name}` (select walk), same queries; each regime "
+          "names the tree it used.\n"]
 
     for regime, base, tree, then_tree in cfg["regimes"]:
-        md.append(f"## {regime.capitalize()}: `{base}` vs `{tree}`\n")
+        md.append(f"## {regime[0].upper() + regime[1:]}: `{base}` vs `{tree}` "
+                  f"(then: `{then_tree}`)\n")
         # 1. Now vs then, per dataset.
         md.append("### 1. Per dataset\n")
         for name, now, then in (("Real queries", real, then_real),
-                                ("Synthetic corpus", syn, then_syn)):
+                                ("Synthetic queries", syn, then_syn)):
+            if not now.rows:
+                continue
             md.append(f"\n#### {name}\n")
             md.append(SUMMARY_HEAD)
             datasets = sorted({d for d, _ in now.queries})
@@ -202,22 +240,22 @@ def main():
                     tq = [x for x in qs if x in set(then.queries)]
                     if tq:
                         if len(tq) < len(qs):
-                            # New families since the S8 night: compare like for like.
-                            md.append(summary_row(f"{label}, now, S8's {len(tq)} queries",
+                            # Queries new since that night: compare like for like.
+                            md.append(summary_row(f"{label}, now, then's {len(tq)} queries",
                                                   now, tq, tree, base))
-                        md.append(summary_row(f"{label}, S8 night", then, tq, then_tree, base))
+                        md.append(summary_row(f"{label}, {then_name}", then, tq, then_tree, base))
 
         # 2. Synthetic families.
         md.append("\n### 2. Synthetic families\n")
-        md.append("Per family: geomean over its queries. `S8 E` is the S8 night's E speedup "
-                  "for the same queries"
+        md.append("Per family: geomean over its queries. `then E` is the then night's E "
+                  "speedup for the same queries"
                   + (". `branch / select` is the tree's own time with the branch walk over "
                      "the select walk, same night (below 1: the branch walk is faster)"
                      if has_select and tree == TREE else "") + ".\n")
         cols = ["E speedup", "P-H speedup"]
         if has_select and tree == TREE:
             cols += ["branch / select P-H", "branch / select E"]
-        cols.append("S8 E speedup")
+        cols.append("then E speedup")
         md.append("| family | queries | " + " | ".join(cols) + " |")
         md.append("|---|---|" + "---|" * len(cols))
         fams = defaultdict(list)
@@ -242,7 +280,10 @@ def main():
 
         # 3. Real queries, one by one.
         md.append("\n### 3. Real queries, one by one\n")
-        md.append("| query | E baseline | E tree | E speedup | S8 E speedup | P-H baseline | "
+        if not real.rows:
+            md.append("")
+            continue
+        md.append("| query | E baseline | E tree | E speedup | then E speedup | P-H baseline | "
                   "P-H tree | P-H speedup |")
         md.append("|---|---|---|---|---|---|---|---|")
         for d, q in real.queries:
@@ -279,16 +320,16 @@ def main():
                 checks.append(f"WARN {name} {d}/{q}: H differs across strategies "
                               f"({', '.join(fmt(h, 1) for h in hs)} ns): process layout, "
                               "item 34; P-H uses the minimum")
-    ratio = probe_ratio(args.run_dir, args.then) if then_real.rows or then_syn.rows else None
+    ratio = probe_ratio(run_dir, then_dir) if then_real.rows or then_syn.rows else None
     md.append("## Checks\n")
     md.append("\n".join(f"* {c}" for c in checks) if checks else
               "* bitset checksums and match counts identical across strategies; "
               "H consistent across strategies")
-    md.append(f"\nProbe ratio (this night / {args.then.name}): {fmt(ratio, 3)}. "
+    md.append(f"\nProbe ratio (this night / {then_dir.name}): {fmt(ratio, 3)}. "
               f"{len(real.rows) + len(syn.rows)} ok runs read.")
 
     text = "\n".join(md) + "\n"
-    (args.run_dir / f"{stage}_ANALYSIS.md").write_text(text)
+    (run_dir / f"{stage}_ANALYSIS.md").write_text(text)
     print(text)
 
 
