@@ -24,6 +24,7 @@
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
 #include "core_server/internal/optimizations/minterm_tree/atom_extractor.hpp"
 #include "core_server/internal/optimizations/minterm_tree/atom_ordering.hpp"
+#include "core_server/internal/optimizations/minterm_tree/equality_switch.hpp"
 #include "core_server/internal/optimizations/minterm_tree/minterm_generator.hpp"
 #include "core_server/internal/optimizations/minterm_tree/physical_predicate_z3_algebra.hpp"
 #include "core_server/internal/optimizations/minterm_tree/physical_predicate_z3_translator.hpp"

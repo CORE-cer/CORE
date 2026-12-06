@@ -167,15 +167,14 @@ class CompareWithConstant : public PhysicalPredicate {
   // read_value of this exact instantiation, so two tests share it iff they
   // read and convert the attribute the same way.
   std::optional<EqualityTest> equality_test() const override {
-    if constexpr (Comp != ComparisonType::EQUALS) {
-      return std::nullopt;
-    } else if constexpr (std::is_same_v<ValueType, int64_t>) {
+    if constexpr (Comp == ComparisonType::EQUALS && std::is_same_v<ValueType, int64_t>) {
       EqualityTest test;
       test.position = pos_to_compare;
       test.int_reader = &read_value;
       test.int_constant = constant_val;
       return test;
-    } else if constexpr (std::is_same_v<ValueType, std::string_view>) {
+    } else if constexpr (Comp == ComparisonType::EQUALS
+                         && std::is_same_v<ValueType, std::string_view>) {
       EqualityTest test;
       test.position = pos_to_compare;
       test.string_reader = &read_value;
