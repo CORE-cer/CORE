@@ -60,7 +60,7 @@ PR #180's code is `git diff 3899498a origin/fix/not-atomic-semantics -- src`, it
 
 ## US3. A query whose formula inside `NOT` isn't atomic is rejected
 
-- [ ] T017 `src/tests/unit_tests/core_server/internal/evaluation/evaluation_algorithm/not-eval.cpp`: `NOT(BUY : SELL)`, `NOT(BUY+)` and
+- [X] T017 `src/tests/unit_tests/core_server/internal/evaluation/evaluation_algorithm/not-eval.cpp`: `NOT(BUY : SELL)`, `NOT(BUY+)` and
   `NOT(NOT(SELL))` throw `ParsingSyntaxException` (`shared/exceptions/parsing/parsing_syntax_exception.hpp`), in place of PR #180's "NOT rejects formulas that are not atomic"
   (US3.1–3.3, D5, P3)
 

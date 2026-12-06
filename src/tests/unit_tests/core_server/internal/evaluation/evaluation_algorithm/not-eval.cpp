@@ -860,6 +860,18 @@ TEST_CASE("AND outside NOT is a syntax error") {
   REQUIRE_THROWS_AS(NotQueryRunner("SELL AND BUY"), ParsingSyntaxException);
 }
 
+TEST_CASE("NOT rejects a sequence of events") {
+  REQUIRE_THROWS_AS(NotQueryRunner("NOT(BUY : SELL)"), ParsingSyntaxException);
+}
+
+TEST_CASE("NOT rejects an iteration") {
+  REQUIRE_THROWS_AS(NotQueryRunner("NOT(BUY+)"), ParsingSyntaxException);
+}
+
+TEST_CASE("NOT rejects another NOT") {
+  REQUIRE_THROWS_AS(NotQueryRunner("NOT(NOT(SELL))"), ParsingSyntaxException);
+}
+
 TEST_CASE("Evaluation of a filter outside NOT over a variable bound inside it") {
   NotQueryRunner runner("BUY ; NOT(SELL AS s) FILTER s[price > 100]");
 

@@ -52,6 +52,7 @@ YYYY-MM-DD, or overruled YYYY-MM-DD: what instead (`ask` only)]
 - US1 (2026-12-06): `make test-files FILES=".../not-eval.cpp"`, and the Problem's query through `pycer` over its four events → tests pass; the query prints two complex events, each binding no event, for the third and fourth events (the spec measured four on `main`)
 - US2 (2026-12-06): `BUY : NOT(SELL AS s FILTER s[name='MSFT'])` through `pycer` over US2.1's events → one complex event holding only the BUY at 2; `SELL AND BUY` → rejected with `PyParsingSyntaxException` (syntax error at `AND`)
 - US2 benchmark (2026-12-06, T014): Release `pycer` of `main` (49e99d27) against this branch, `benchmark_queries.py --dataset stocks`, 3 runs per query: the sum of the 37 queries' averages is 36.29s on `main` and 34.55s on the branch (0.95); the largest ratio is q12_any, 0.263s against 0.298s (noise: its three runs on the branch range from 0.27s to 0.35s). Scratch timing of `NOT(SELL FILTER SELL[price > 1] OR … OR SELL[price > k])` over the stocks CSV, window 1000 events, 3 runs: k=1, 2, 4 take 0.307s, 0.288s, 0.297s on the branch and 0.288s, 0.330s, 0.300s on `main`; no growth with k, no regression
+- US3 (2026-12-06): `make test-files FILES=".../not-eval.cpp"` → passes, its three US3 cases asserting `ParsingSyntaxException` for `NOT(BUY : SELL)`, `NOT(BUY+)` and `NOT(NOT(SELL))`
 
 [- US1 (YYYY-MM-DD): the command or address tried → what it showed, in one line; never the raw output]
 
@@ -61,6 +62,8 @@ YYYY-MM-DD, or overruled YYYY-MM-DD: what instead (`ask` only)]
 - sanitizers (US1, 2026-12-06): not needed: `CEA::NotAtomic` builds an automaton by value at query compile time, with no threads, locks, atomics or owned pointers, and nothing on the online path or the streamer changed
 - e2e (US2, 2026-12-06): passed, `make e2e` (125 passed; the 6 online cases are skipped by default), after the grammar's change and `AndFormula`; no e2e query uses `NOT`, so this shows no other query's results changed (US1.4)
 - sanitizers (US2, 2026-12-06): passed, `make test SANITIZER=address` (184 + 9 test cases), over `AndFormula`'s ownership of its sides and `Intersection`'s product states; the thread sanitizer and the sanitizer e2e runs left for converge, as the plan says (nothing here touches threads or the online path)
+- e2e (US3, 2026-12-06): not needed: US3 adds three test cases to `not-eval.cpp` and changes nothing under `src/core_server/`, `src/shared/`, `src/pybind/`, a grammar or a dataset
+- sanitizers (US3, 2026-12-06): not needed: only unit tests changed; no thread, lock, ownership or online code
 
 [- <extra check> (US1, or the step, YYYY-MM-DD): the result, and what was read or why (litespec's
 `docs/extra-checks.md#record`), "not needed" included. Delete the heading when the rules have no extra checks.]
