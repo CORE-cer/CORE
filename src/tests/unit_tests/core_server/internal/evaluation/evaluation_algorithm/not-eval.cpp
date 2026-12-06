@@ -14,6 +14,7 @@
 #include "shared/datatypes/enumerator.hpp"
 #include "shared/datatypes/event.hpp"
 #include "shared/datatypes/value.hpp"
+#include "shared/exceptions/parsing/parsing_syntax_exception.hpp"
 #include "tests/unit_tests/core_server/internal/evaluation/evaluation_algorithm/common.hpp"
 
 // NOLINTBEGIN(bugprone-chained-comparison)
@@ -783,6 +784,113 @@ TEST_CASE("Evaluation of NOT reads only the events of the streams of FROM") {
   REQUIRE(runner.send(SELL, "MSFT", 1, 2) == 0);
   REQUIRE(runner.send(POST, "MSFT", 1, 3) == 0);
 }
+
+TEST_CASE("Evaluation of NOT with a filter over an AS variable") {
+  NotQueryRunner runner("BUY : NOT(SELL AS s FILTER s[name='MSFT'])");
+
+  REQUIRE(runner.send(BUY, "MSFT", 100, 0) == 0);
+  REQUIRE(runner.send(SELL, "MSFT", 100, 1) == 0);
+  REQUIRE(runner.send(BUY, "INTL", 100, 2) == 0);
+  REQUIRE(runner.send(SELL, "INTL", 100, 3) == 1);
+  INFO("Only the BUY is bound: the event NOT reads binds no variable");
+  REQUIRE(runner.last_output_is(2, 3, 1));
+  REQUIRE(
+    is_the_same_as(runner.last_output.complex_events[0].events[0], BUY, "INTL", 100));
+}
+
+TEST_CASE("Evaluation of NOT of an OR of event types") {
+  NotQueryRunner runner("NOT(BUY OR SELL FILTER SELL[price > 100])");
+
+  REQUIRE(runner.send(BUY, "MSFT", 50, 0) == 0);
+  REQUIRE(runner.send(SELL, "MSFT", 500, 1) == 0);
+  REQUIRE(runner.send(SELL, "MSFT", 50, 2) == 1);
+  REQUIRE(runner.last_output_is(2, 2, 0));
+}
+
+TEST_CASE("Evaluation of NOT of an AND of filtered events") {
+  NotQueryRunner runner(
+    "NOT((SELL FILTER SELL[price > 100]) AND (SELL FILTER SELL[name='MSFT']))");
+
+  REQUIRE(runner.send(SELL, "MSFT", 500, 0) == 0);
+  REQUIRE(runner.send(SELL, "MSFT", 50, 1) == 1);
+  REQUIRE(runner.last_output_is(1, 1, 0));
+  REQUIRE(runner.send(SELL, "INTL", 500, 2) == 1);
+  REQUIRE(runner.last_output_is(2, 2, 0));
+  REQUIRE(runner.send(BUY, "MSFT", 500, 3) == 1);
+  REQUIRE(runner.last_output_is(3, 3, 0));
+}
+
+TEST_CASE("Evaluation of NOT of an AND where only one side binds a variable") {
+  // The sides never capture the same complex event, since only the left one
+  // binds s: the atomic formula captures nothing, so NOT captures every event.
+  NotQueryRunner runner("NOT((SELL AS s) AND SELL)");
+
+  REQUIRE(runner.send(SELL, "MSFT", 500, 0) == 1);
+  REQUIRE(runner.last_output_is(0, 0, 0));
+  REQUIRE(runner.send(BUY, "MSFT", 500, 1) == 1);
+  REQUIRE(runner.last_output_is(1, 1, 0));
+}
+
+TEST_CASE("Evaluation of NOT with AND binding tighter than OR") {
+  NotQueryRunner runner("NOT(BUY OR SELL AND SELL)");
+
+  REQUIRE(runner.send(BUY, "MSFT", 50, 0) == 0);
+  REQUIRE(runner.send(SELL, "MSFT", 50, 1) == 0);
+}
+
+TEST_CASE("Evaluation of NOT with AS binding tighter than AND") {
+  NotQueryRunner runner("NOT(SELL AS s AND SELL)");
+
+  REQUIRE(runner.send(SELL, "MSFT", 500, 0) == 1);
+  REQUIRE(runner.last_output_is(0, 0, 0));
+  REQUIRE(runner.send(BUY, "MSFT", 500, 1) == 1);
+  REQUIRE(runner.last_output_is(1, 1, 0));
+}
+
+TEST_CASE("Evaluation of NOT with AND over an event type written with its stream") {
+  NotQueryRunner runner("NOT(Stock>SELL AND SELL)");
+
+  REQUIRE(runner.send(SELL, "MSFT", 500, 0) == 1);
+  REQUIRE(runner.last_output_is(0, 0, 0));
+  REQUIRE(runner.send(BUY, "MSFT", 500, 1) == 1);
+  REQUIRE(runner.last_output_is(1, 1, 0));
+}
+
+TEST_CASE("AND outside NOT is a syntax error") {
+  REQUIRE_THROWS_AS(NotQueryRunner("SELL AND BUY"), ParsingSyntaxException);
+}
+
+TEST_CASE("Evaluation of a filter outside NOT over a variable bound inside it") {
+  NotQueryRunner runner("BUY ; NOT(SELL AS s) FILTER s[price > 100]");
+
+  REQUIRE(runner.send(BUY, "MSFT", 100, 0) == 0);
+  REQUIRE(runner.send(SELL, "INTL", 50, 1) == 0);
+  REQUIRE(runner.send(BUY, "INTL", 100, 2) == 1);
+  REQUIRE(runner.last_output_is(0, 2, 1));
+  REQUIRE(
+    is_the_same_as(runner.last_output.complex_events[0].events[0], BUY, "MSFT", 100));
+}
+
+TEST_CASE("Evaluation of SELECT of a variable bound only inside NOT") {
+  NotQueryRunner runner("BUY ; NOT(SELL AS s)", "s");
+
+  REQUIRE(runner.send(BUY, "MSFT", 100, 0) == 0);
+  REQUIRE(runner.send(BUY, "INTL", 100, 1) == 1);
+  REQUIRE(runner.last_output_is(0, 1, 0));
+}
+
+TEST_CASE("Evaluation of a filter inside NOT over a variable bound outside it") {
+  NotQueryRunner runner("BUY AS b ; NOT(SELL FILTER b[price > 100])");
+
+  REQUIRE(runner.send(BUY, "MSFT", 50, 0) == 0);
+  REQUIRE(runner.send(SELL, "MSFT", 50, 1) == 0);
+  REQUIRE(runner.send(BUY, "INTL", 50, 2) == 1);
+  INFO("The event at 0 is bound twice: as the event type BUY and as b");
+  REQUIRE(runner.last_output_is(0, 2, 2));
+  REQUIRE(is_the_same_as(runner.last_output.complex_events[0].events[0], BUY, "MSFT", 50));
+  REQUIRE(is_the_same_as(runner.last_output.complex_events[0].events[1], BUY, "MSFT", 50));
+}
+
 }  // namespace CORE::Internal::Evaluation::UnitTests
 
 // NOLINTEND(bugprone-chained-comparison)

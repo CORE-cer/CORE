@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "core_server/internal/ceql/cel_formula/filters/visitors/apply_filters_to_logical_cea.hpp"
+#include "core_server/internal/ceql/cel_formula/formula/and_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/as_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/contiguous_iteration_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/contiguous_sequencing_formula.hpp"
@@ -17,13 +18,14 @@
 #include "core_server/internal/ceql/cel_formula/formula/filter_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/non_contiguous_iteration_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/non_contiguous_sequencing_formula.hpp"
-#include "core_server/internal/ceql/cel_formula/formula/not_event_type_formula.hpp"
+#include "core_server/internal/ceql/cel_formula/formula/not_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/or_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/projection_formula.hpp"
 #include "core_server/internal/coordination/query_catalog.hpp"
 #include "core_server/internal/evaluation/logical_cea/logical_cea.hpp"
 #include "core_server/internal/evaluation/logical_cea/transformations/constructions/contiguous_iteration.hpp"
 #include "core_server/internal/evaluation/logical_cea/transformations/constructions/contiguous_sequencing.hpp"
+#include "core_server/internal/evaluation/logical_cea/transformations/constructions/intersection.hpp"
 #include "core_server/internal/evaluation/logical_cea/transformations/constructions/mark_variable.hpp"
 #include "core_server/internal/evaluation/logical_cea/transformations/constructions/non_contiguous_iteration.hpp"
 #include "core_server/internal/evaluation/logical_cea/transformations/constructions/non_contiguous_sequencing.hpp"
@@ -76,6 +78,14 @@ class FormulaToLogicalCEA : public FormulaVisitor {
     formula.right->accept_visitor(*this);
     CEA::LogicalCEA right_cea = std::move(current_cea);
     current_cea = CEA::Union()(left_cea, right_cea);
+  }
+
+  void visit(AndFormula& formula) override {
+    formula.left->accept_visitor(*this);
+    CEA::LogicalCEA left_cea = std::move(current_cea);
+    formula.right->accept_visitor(*this);
+    CEA::LogicalCEA right_cea = std::move(current_cea);
+    current_cea = CEA::Intersection()(left_cea, right_cea);
   }
 
   void visit(NonContiguousSequencingFormula& formula) override {
@@ -137,8 +147,8 @@ class FormulaToLogicalCEA : public FormulaVisitor {
     current_cea = CEA::MarkVariable(marking_id.value())(std::move(current_cea));
   }
 
-  void visit(NotEventTypeFormula& formula) override {
-    formula.not_formula->accept_visitor(*this);
+  void visit(NotFormula& formula) override {
+    formula.formula->accept_visitor(*this);
     current_cea = CEA::NotAtomic()(std::move(current_cea));
   }
 };

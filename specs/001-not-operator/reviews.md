@@ -41,6 +41,8 @@ review; each section after is written as its review happens (`skills/3-plan/revi
 ### Technical choices
 
 - 2026-12-06 T003 [note]: `NotQueryRunner` always declares the stream `News` (`POST`), instead of only for the tests that read it — one helper, and a stream a query doesn't read changes nothing (US1.6 checks it) — cost if wrong: none
+- 2026-12-06 T011 [ask]: the `FILTER` precedence test (`NOT ( H OR T FILTER T[temp>2] )`) is in `parsing/filter.cpp`, filtering `T`, instead of `parsing/where.cpp` filtering `H` — `where.cpp`'s catalog has no attribute on `H` or `T`, `filter.cpp`'s gives `T` the attribute `temp` and has the `NOT` query helper — cost if wrong: none → confirmed 2026-12-06
+- 2026-12-06 T013 [note]: US2.11's test expects the event at 0 twice in the complex event (as `BUY` and as `b`), instead of once — the converted enumerator that `DirectOutputTestResultHandler` and the client receive (`QueryCatalog::convert_enumerator`) holds one entry per variable an event is marked with, so `BUY AS b ; SELL` without `NOT` holds the BUY twice as well; `PyOfflineServer`'s printed output lists each event once, which is why it shows one; the engine's marking is the same, and it is still only that event — cost if wrong: none
 
 [- YYYY-MM-DD T0xx [ask|note]: the choice, instead of the alternative turned down — why — cost if wrong → confirmed
 YYYY-MM-DD, or overruled YYYY-MM-DD: what instead (`ask` only)]
@@ -48,6 +50,8 @@ YYYY-MM-DD, or overruled YYYY-MM-DD: what instead (`ask` only)]
 ### Demos
 
 - US1 (2026-12-06): `make test-files FILES=".../not-eval.cpp"`, and the Problem's query through `pycer` over its four events → tests pass; the query prints two complex events, each binding no event, for the third and fourth events (the spec measured four on `main`)
+- US2 (2026-12-06): `BUY : NOT(SELL AS s FILTER s[name='MSFT'])` through `pycer` over US2.1's events → one complex event holding only the BUY at 2; `SELL AND BUY` → rejected with `PyParsingSyntaxException` (syntax error at `AND`)
+- US2 benchmark (2026-12-06, T014): Release `pycer` of `main` (49e99d27) against this branch, `benchmark_queries.py --dataset stocks`, 3 runs per query: the sum of the 37 queries' averages is 36.29s on `main` and 34.55s on the branch (0.95); the largest ratio is q12_any, 0.263s against 0.298s (noise: its three runs on the branch range from 0.27s to 0.35s). Scratch timing of `NOT(SELL FILTER SELL[price > 1] OR … OR SELL[price > k])` over the stocks CSV, window 1000 events, 3 runs: k=1, 2, 4 take 0.307s, 0.288s, 0.297s on the branch and 0.288s, 0.330s, 0.300s on `main`; no growth with k, no regression
 
 [- US1 (YYYY-MM-DD): the command or address tried → what it showed, in one line; never the raw output]
 
@@ -55,6 +59,8 @@ YYYY-MM-DD, or overruled YYYY-MM-DD: what instead (`ask` only)]
 
 - e2e (US1, 2026-12-06): passed, `make e2e` (125 passed; the 6 online cases are skipped by default). No e2e query uses `NOT`, so it shows that the shared compile step changed no other query's results (US1.4)
 - sanitizers (US1, 2026-12-06): not needed: `CEA::NotAtomic` builds an automaton by value at query compile time, with no threads, locks, atomics or owned pointers, and nothing on the online path or the streamer changed
+- e2e (US2, 2026-12-06): passed, `make e2e` (125 passed; the 6 online cases are skipped by default), after the grammar's change and `AndFormula`; no e2e query uses `NOT`, so this shows no other query's results changed (US1.4)
+- sanitizers (US2, 2026-12-06): passed, `make test SANITIZER=address` (184 + 9 test cases), over `AndFormula`'s ownership of its sides and `Intersection`'s product states; the thread sanitizer and the sanitizer e2e runs left for converge, as the plan says (nothing here touches threads or the online path)
 
 [- <extra check> (US1, or the step, YYYY-MM-DD): the result, and what was read or why (litespec's
 `docs/extra-checks.md#record`), "not needed" included. Delete the heading when the rules have no extra checks.]

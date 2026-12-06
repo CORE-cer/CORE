@@ -29,32 +29,32 @@ PR #180's code is `git diff 3899498a origin/fix/not-atomic-semantics -- src`, it
 
 ## US2. A query author can write any atomic formula inside `NOT`
 
-- [ ] T007 `src/core_server/internal/parsing/ceql_query/CEQLQueryParser.g4`: PR #180's `atomic_cel_formula`
+- [X] T007 `src/core_server/internal/parsing/ceql_query/CEQLQueryParser.g4`: PR #180's `atomic_cel_formula`
   (parentheses, `AS`, `AND`, `OR`, `FILTER`, in D3's order); rename the label `not_event_type_atomic_cel_formula` to
   `not_cel_formula`; `make grammar` (D3, D4, D5, D9, P1, P2)
-- [ ] T008 `src/core_server/internal/ceql/cel_formula/formula/not_formula.hpp`: `NotEventTypeFormula` renamed
+- [X] T008 `src/core_server/internal/ceql/cel_formula/formula/not_formula.hpp`: `NotEventTypeFormula` renamed
   `NotFormula`, its child `formula`; every use updated, the three visitors and the tests included (D9, P2)
-- [ ] T009 `src/core_server/internal/ceql/cel_formula/formula/and_formula.hpp` and
+- [X] T009 `src/core_server/internal/ceql/cel_formula/formula/and_formula.hpp` and
   `src/core_server/internal/evaluation/logical_cea/transformations/constructions/intersection.hpp`: PR #180's
   `AndFormula` and `CEA::Intersection`; `formula_visitor.hpp`, `formula_to_logical_cea.hpp`,
   `get_all_as_variables_visitor.hpp` and `get_all_atomic_filters.hpp` visit `AndFormula` (D4, D7)
-- [ ] T010 `src/core_server/internal/parsing/ceql_query/visitors/where_visitor.hpp`: PR #180's visits of the new
+- [X] T010 `src/core_server/internal/parsing/ceql_query/visitors/where_visitor.hpp`: PR #180's visits of the new
   `atomic_cel_formula` alternatives, and `visitNot_cel_formula` (D3, D4, D6)
-- [ ] T011 `src/tests/unit_tests/core_server/internal/parsing/where.cpp`: PR #180's four parsing tests of `NOT` with
+- [X] T011 `src/tests/unit_tests/core_server/internal/parsing/where.cpp`: PR #180's four parsing tests of `NOT` with
   `OR`, `AND`, `AS` and the precedence, with P2's names; and `NOT ( H OR T FILTER H[…] )` parses as
   `FilterFormula(OrFormula(H, T), …)`, so `FILTER` binds loosest, over a catalog where `H` has an attribute, as
   `parsing/filter.cpp`'s has (D3)
-- [ ] T012 `src/tests/unit_tests/core_server/internal/ceql_transformations/formula_to_ndcea.cpp`: PR #180's "Not
+- [X] T012 `src/tests/unit_tests/core_server/internal/ceql_transformations/formula_to_ndcea.cpp`: PR #180's "Not
   negates an OR of event types" and "Not of an empty atomic formula reads every event" (US2.2, US2.4)
-- [ ] T013 `src/tests/unit_tests/core_server/internal/evaluation/evaluation_algorithm/not-eval.cpp`: one test case per
+- [X] T013 `src/tests/unit_tests/core_server/internal/evaluation/evaluation_algorithm/not-eval.cpp`: one test case per
   check, the complex events and their intervals and bound events (US2.1–2.7, US2.9–2.11); `SELL AND BUY` throws
   `ParsingSyntaxException` (US2.8, P3)
-- [ ] T014 benchmark, as P5 says: Release `pycer` from `main` and from the branch; `tests/benchmark/benchmark_queries.py --dataset
+- [X] T014 benchmark, as P5 says: Release `pycer` from `main` and from the branch; `tests/benchmark/benchmark_queries.py --dataset
   stocks` (it writes `benchmark_Release.csv` in the dataset's folder: move the first run's aside before the second)
   and the scratch timing of `NOT(SELL FILTER SELL[price > 1] OR … OR SELL[price > k])` for k = 1, 2, 4; numbers in `reviews.md` § build (D11,
   P5)
-- [ ] T015 check: e2e, every query's expected results unchanged (US1.4)
-- [ ] T016 check: sanitizers, `make test SANITIZER=address` over `AndFormula` and `Intersection`
+- [X] T015 check: e2e, every query's expected results unchanged (US1.4)
+- [X] T016 check: sanitizers, `make test SANITIZER=address` over `AndFormula` and `Intersection`
 
 **Checkpoint US2.**
 

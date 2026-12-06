@@ -551,6 +551,29 @@ TEST_CASE("Not negates the whole OR of filters", "[CEQL To LogicalCEA]") {
   }
 }
 
+TEST_CASE("Not negates an OR of event types", "[CEQL To LogicalCEA]") {
+  Catalog catalog;
+  Types::StreamInfo stream_info = catalog.add_stream_type({"S", {{"H", {}}, {"T", {}}}});
+  // Bits 1 and 2 are the event types H and T.
+  auto not_cea = build_logical_cea(catalog, "NOT (H OR T)");
+  INFO(not_cea.to_string());
+  for (uint64_t evaluation = 0; evaluation < 16; evaluation++) {
+    bool is_h_or_t = (evaluation & 0b110) != 0;
+    INFO("Evaluation: " + std::to_string(evaluation));
+    REQUIRE(not_cea_reads(not_cea, evaluation) == !is_h_or_t);
+  }
+}
+
+TEST_CASE("Not of an empty atomic formula reads every event", "[CEQL To LogicalCEA]") {
+  Catalog catalog;
+  Types::StreamInfo stream_info = catalog.add_stream_type({"S", {{"H", {}}}});
+  auto cea = build_logical_cea(catalog, "NOT ((H AS x) AND H)");
+  INFO(cea.to_string());
+  REQUIRE(cea.transitions[0].size() == 1);
+  REQUIRE(std::get<0>(cea.transitions[0][0]).type == CEA::PredicateSet::Tautology);
+  REQUIRE(not_cea_reads(cea, 0));
+}
+
 TEST_CASE("Not normalizes epsilon transitions of the atomic formula",
           "[CEQL To LogicalCEA]") {
   Catalog catalog;
