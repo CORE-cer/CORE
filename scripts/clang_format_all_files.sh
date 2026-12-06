@@ -24,7 +24,7 @@ do
     cp "$file" "$file.bak"
 
     # Run clang-format on the file
-    clang-format -i -style=file "$file"
+    ${CLANG_FORMAT:-clang-format} -i -style=file "$file"
 
     # Check if the file has changed
     if ! cmp -s "$file" "$file.bak"; then

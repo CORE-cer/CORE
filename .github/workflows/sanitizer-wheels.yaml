@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 env:
-  VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
+  VCPKG_BINARY_SOURCES: "clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite"
 
 jobs:
   build-sanitizer-wheels:
@@ -25,12 +25,9 @@ jobs:
       - name: Check out repository code
         uses: actions/checkout@v6
 
-      - name: Export GitHub Actions cache variables
-        run: |
-          echo "ACTIONS_CACHE_URL=${ACTIONS_CACHE_URL}" >> "$GITHUB_ENV"
-          echo "ACTIONS_RUNTIME_TOKEN=${ACTIONS_RUNTIME_TOKEN}" >> "$GITHUB_ENV"
-
-      - uses: astral-sh/setup-uv@v7.3.0
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          prune-cache: true
 
       - name: Install LLVM and Clang
         run: |
@@ -59,6 +56,24 @@ jobs:
       - name: Install dependencies
         run: chmod +x ./scripts/install_dependencies.sh && ./scripts/install_dependencies.sh
 
+      # vcpkg's built packages. The key ends in the run's id, so every run saves what it built (a cache that matched
+      # its key exactly is never saved again); it restores the newest cache for the same vcpkg commit, else any.
+      - name: vcpkg commit
+        id: vcpkg
+        run: echo "commit=$(git -C vcpkg rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache vcpkg packages
+        uses: actions/cache@v6
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-ubuntu-22.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}-${{ github.run_id }}
+          restore-keys: |
+            vcpkg-ubuntu-22.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}-
+            vcpkg-ubuntu-22.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-
+
+      - name: Create the vcpkg cache folder
+        run: mkdir -p .vcpkg-cache
+
       - name: Build sanitizer wheel
         run: |
           uv build --wheel \
@@ -69,7 +84,7 @@ jobs:
             --config-settings=cmake.define.${{ matrix.sanitizer == 'address' && 'ADDRESS_SANITIZER' || 'THREAD_SANITIZER' }}=ON \
             --config-settings=cmake.build-type=RelWithDebInfo
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact_name }}
           path: ./dist/*.whl

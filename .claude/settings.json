@@ -1,0 +1,14 @@
+{
+  "extraKnownMarketplaces": {
+    "litespec": {
+      "source": {
+        "source": "github",
+        "repo": "nicobuzeta/litespec",
+        "ref": "v3.0.0"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "litespec@litespec": true
+  }
+}

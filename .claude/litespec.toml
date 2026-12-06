@@ -1,0 +1,124 @@
+# litespec's settings for this repository: values only, committed. litespec's scripts/settings.py prints them
+# resolved (`uv run --script <litespec>/scripts/settings.py`), and litespec's check holds them to its schema.
+#
+# The prose that goes with them, the rules people and agents read, is .claude/litespec.md: no value is repeated there.
+# A person's own values go in .claude/litespec.local.toml (gitignored): any key of this file, laid over it key by
+# key, and [next_phase], the command each step's window opens with. A key left out takes the default written here.
+
+version = "3.0.0"                      # the litespec version /setup last brought these settings up to
+example_spec = ""                      # a spec of the project's own, for the tone; "" = litespec's docs/example-spec.md
+max_stories = 3                        # more stories than this in one spec, and the grill proposes a split
+
+[branches]
+base = "main"                          # merge requests go into origin/<base>; the close gate counts from it
+production = ""                        # the branch /release merges into; "" = a merge into the base is the release
+spec_key = "number"                    # "number": three digits (021) | "card": the card's key (ABC-123; a number
+                                       # without a card), needs a tracker
+worktrees = "../{repo}-worktrees/{name}"   # where a new worktree goes; {repo}: the main checkout's folder name;
+                                       # {name}: the branch's name without feature/ or fix/ (021-access)
+
+[commands]
+install = "make install"               # installs the dependencies (make install)
+dirs = {}                              # the folder each side's commands below run in ({ frontend = "frontend" })
+installed_when = ["vcpkg/vcpkg"]       # paths that exist once a worktree has them (["node_modules"])
+checks = ["make check"]                # run in this order before anything is called done
+test_side = { engine = "make test" }   # one side's tests ({ backend = "make -C backend test" })
+fmt_side = { engine = "make fmt" }     # one side's formatting
+test_files = { engine = "make test-files FILES='{paths}'" }   # a few files' tests, {paths} replaced
+                                       # ({ backend = "uv run pytest {paths}" })
+run = ""                               # runs the app; "" = no app to run
+run_url = ""                           # where it answers (http://localhost:5173)
+never_without_asking = []              # commands that replace data the app holds
+library_versions = ["vcpkg.json", "pyproject.toml", "uv.lock"]   # files that pin library versions
+                                       # (["pyproject.toml", "package.json"])
+
+[documents]                            # each a path, or false when the project has none
+instructions = "AGENTS.md"             # "AGENTS.md" | "CLAUDE.md": rules that always hold, commands, the area table
+area_rules = "docs/engineering/"       # the rules of building each area, and why
+principles = "docs/principles.md"      # MUST rules; a conflict with one is critical
+product = "PRODUCT.md"                 # users, purpose, what it is not
+glossary = "docs/glossary.md"          # the words in use, with the list of areas
+decisions = "docs/decisions/"          # decision records (format and the Replaces rule in its README)
+roadmap = "docs/roadmap.md"            # work ahead; false when it lives elsewhere (the rules say where)
+pending_cleanups = false               # what is left to drop later, where old and new schemas overlap
+
+[building]
+skills = {}                            # the skills to load before writing code, per side: a name or a list of them
+
+[screens]                              # enabled = false: no screen check runs
+enabled = false
+screenshots = ".private/screens/"      # a gitignored folder: screenshots can show real data
+command = ""                           # the project's own screenshot command; "" = litespec's scripts/screenshot.py,
+                                       # which shoots desktop (1440 by 900) and mobile (390 by 844)
+command_dir = ""                       # the folder it runs in
+languages = []                         # with a command of its own, its matrix: the languages (["es", "en"]),
+themes = []                            # the themes (["light", "dark"])
+widths = []                            # and the widths in pixels ([1440, 390])
+
+[mocks]                                # React and Vite only, and only with screens.enabled; enabled = false: a layout
+                                       # is chosen from the spec's words
+enabled = false
+harness = ""                           # the harness's folder, adapted once from litespec's templates/mock-harness/
+copy_to = ""                           # where it's copied for a mock: a folder git ignores and lint skips
+serve = ""                             # serves it, {port} replaced by a free one (pnpm exec vite --port {port})
+serve_dir = ""                         # the folder serve runs in
+url = ""                               # where it opens, {port} replaced; it carries the variant (…?v=a): steps add &shot
+typecheck = ""                         # type checks a variant
+typecheck_dir = ""                     # the folder typecheck runs in
+
+[code_review]
+reviewers_model = ""                   # "" = the agents' own (Opus); or the model every reviewer runs on ("sonnet")
+
+[merge_requests]                       # host = "": no merge requests; the handoff never offers one
+host = "github"                        # "gitlab" (glab) | "github" (gh): litespec knows each one's commands
+title_keys = "none"                    # card keys in titles: "all" | "release" (only the release's) | "none"
+
+[tracker]                              # skill = "": no cards; no step touches one
+skill = ""                             # the skill that works the cards (a person's litespec.local.toml may name another)
+card_line = ""                         # the header line a spec and a fix record carry: **<card_line>**: <key>
+spec_card = ""                         # a spec's card type
+fix_cards = []                         # a fix's card types
+moves_without_asking = false           # moves and attachments run without asking (each step's report says them)
+subtasks = false                       # a subtask per story and per review round's fixes
+subtask_done = ""                      # the status a finished subtask takes; "" = litespec leaves subtasks where they are
+
+[tracker.on]                           # a moment of the work = the status its step moves the card to. litespec knows
+                                       # no statuses: these are the board's own names. A moment left "" is a move
+                                       # litespec never makes (a person's, or the pipeline's): its step says so.
+plan_committed = ""                    # /3-plan committed the spec and its plan
+build_started = ""                     # /4-build starts
+review_opened = ""                     # the merge request is open for people (/5-converge, or /6-code-review)
+closed = ""                            # /7-close: the spec says Built
+release_opened = ""                    # /release opened the merge request into production
+released = ""                          # /release, after the merge: the pipeline and the health check passed
+fix_started = ""                       # /fix starts
+fix_closed = ""                        # a fix closes (/fix, or the code review that follows it)
+
+[tracker.requires]                     # a step = the statuses its card must be in to start; [] = it never waits.
+                                       # A person's move is the yes: no step moves a card into one of these. The
+                                       # first listed is where "go on and move the card" moves it.
+build = []                             # (["Ready to build"]): the team's yes to build
+code_review = []                       # only its review of people's comments (["In review"])
+close = []                             # (["In review"]): someone took the review
+fix = []
+release = []
+
+# An agent of another tool, for a reviewer, an extra check or a question: one table per agent, none by default.
+# litespec's docs/external-agents.md is the guide. It sends what it reads to that tool's company.
+#   [external_agents.codex]
+#   start = "codex --approve-for-me exec --json -o {report} - < {prompt}"
+#   resume = "codex --approve-for-me exec resume --json -o {report} {session} - < {prompt}"
+#   session = '"thread_id":"([^"]+)"'  # finds the session's id in what the tool prints
+#   minutes = 60                       # stopped after this long
+
+[reviewers]                            # who does each review: "claude", names of external_agents, or several, which
+                                       # then review at the same time (["claude", "codex"])
+spec-reviewer = ["claude"]
+plan-reviewer = ["claude"]
+build-reviewer = ["claude"]
+code-reviewer = ["claude"]
+
+[pipeline]
+close_gate = ".github/workflows/litespec.yaml#close-gate"   # where the pipeline runs the close gate
+                                       # (".gitlab-ci.yml#work:closed"); "" = none
+check = ".github/workflows/litespec.yaml#check"   # where it runs litespec's check; "" = none, run by hand

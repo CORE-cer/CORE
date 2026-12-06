@@ -8,6 +8,7 @@ import pycer
 
 from tests.e2e.csv_parser import parse_csv
 from tests.e2e.online_runner import run_dataset_online
+from tests.e2e.output_compare import output_matches
 
 
 def test_query(dataset: dict, query_file: Path, expected_file: Path) -> None:
@@ -40,12 +41,9 @@ def test_query(dataset: dict, query_file: Path, expected_file: Path) -> None:
 
     engine_output = server.get_output()
 
-    # Prepend header matching offline binary output format
+    # The expected file holds the offline binary's header, then the output
     header = f"Query: {query}\nRead events {len(events)}\n"
-    actual_output = header + engine_output
-
-    expected = expected_file.read_text()
-    assert actual_output == expected, (
+    assert output_matches(expected_file, header, engine_output), (
         f"Output mismatch for {dataset['name']}/{query_file.name}"
     )
 

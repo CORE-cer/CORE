@@ -1,0 +1,46 @@
+# Roadmap
+
+What comes next for CORE, and nothing else: what is built is in the code and the engineering files, the rules
+in the principles, each feature's decisions in its spec. An item here is an intention, not a decision; it becomes one
+when it gets a spec. Remove an item when its spec is built.
+
+## In progress
+
+Nothing.
+
+## Next
+
+1. **Make litespec public, and stop copying its scripts**: litespec (github.com/nicobuzeta/litespec) is private, so
+   teammates can't install the plugin and this repository's pipeline can't clone it; its pipeline scripts are copied
+   in `.github/litespec/` meanwhile. Once public, delete that folder and have `.github/workflows/litespec.yaml` clone
+   litespec at the settings' version (`.github/litespec/README.md`).
+2. **Run the e2e tests in parallel**: the 125 offline e2e tests run one at a time (about 10 minutes). Running them
+   with pytest-xdist needs pycer's servers to stop sharing ports across processes (`PyOfflineServer`'s `next_port`
+   starts at 6000 in every process, in `src/pybind/python_binding.cpp`; the online runner's at 10000), the archive
+   fixture in `tests/e2e/conftest.py` to unpack and clean up once rather than per worker, then a jobs variable on
+   `make e2e`.
+3. **litespec's settings for the monorepo**: when #182 (`chore/monorepo`) merges, add the frontend's and backend's
+   sides to `.claude/litespec.toml` (their commands and folders) and decide whether the frontend gets screen checks.
+4. **pycer wheels for every supported Python**: `pyproject.toml` says Python 3.10 or newer, but
+   `.github/workflows/pypi-publish.yaml` builds only a CPython 3.13 wheel and uploads no source package, so
+   `pip install pycer` fails on 3.10 to 3.12. Build wheels for each version it supports, or raise `requires-python`.
+   Upgrade cibuildwheel (pinned at v3.3.1; v4 adds a wheel audit step) in the same change, with a test release first:
+   the workflow only runs on a release, so a pull request can't try it.
+5. **Require the benchmarks in CI**: `run-benchmarks-release` runs on every pull request but isn't required to merge,
+   and reports numbers without comparing them with `main`. Decide what regression fails it (constitution II).
+6. **Online e2e tests in CI without a sanitizer**: CI runs online mode only under the sanitizers, and only for the
+   bluesky datasets; add a full online run to the `build-pycer` job.
+
+## Later (not ordered)
+
+- **CI on Ubuntu 26.04**: the workflows are pinned to `ubuntu-24.04`, since they install clang 21 from LLVM's 24.04
+  (noble) repository; on `ubuntu-latest` (26.04) the thread sanitizer e2e job failed before running any test, with
+  pytest given its own script as a test path. Moving means LLVM's repository for 26.04, then the sanitizer jobs again.
+- **Rewrite the installation guide**: `docs/users/INSTALLATION.md` still describes Conan and
+  `scripts/compile_and_test.sh`, both gone since the move to vcpkg; it should describe `make install` and vcpkg.
+- **Test the crypto_market dataset**: `src/targets/experiments/crypto_market/` has queries but no expected results,
+  and the e2e tests don't run it.
+- **Build pycer incrementally**: every `make pycer` rebuilds the bindings from scratch (about 50 s); a fixed
+  scikit-build `build-dir` in `pyproject.toml` would reuse the build.
+- **An extra check against the papers**: an agent that compares changes to operators' semantics with the papers in
+  `docs/papers/` (constitution IV), as litespec's `docs/extra-checks.md` describes for code that follows proofs.
