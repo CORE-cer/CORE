@@ -15,7 +15,6 @@ Python. What it does and for whom: the product document (`documents.product`).
 ## Branches and worktrees
 
 - Never push to the base branch directly: every change reaches it through a pull request, whose checks CI runs.
-- `fix/not-atomic-semantics` (#180) was specified with OpenSpec before litespec; it finishes as it is.
 
 ## Commands
 
