@@ -114,7 +114,9 @@ jobs:
         with:
           csvinput: ${{ steps.csv_1.outputs.content }}
 
+      # A comment that fails to post (a GitHub API error) doesn't fail the benchmarks.
       - uses: mshick/add-pr-comment@v2
+        continue-on-error: true
         with:
           message-id: 1
           message: |
@@ -136,7 +138,9 @@ jobs:
         with:
           csvinput: ${{ steps.csv_2.outputs.content }}
 
+      # A comment that fails to post (a GitHub API error) doesn't fail the benchmarks.
       - uses: mshick/add-pr-comment@v2
+        continue-on-error: true
         with:
           message-id: 2
           message: |
@@ -158,7 +162,9 @@ jobs:
         with:
           csvinput: ${{ steps.csv_3.outputs.content }}
 
+      # A comment that fails to post (a GitHub API error) doesn't fail the benchmarks.
       - uses: mshick/add-pr-comment@v2
+        continue-on-error: true
         with:
           message-id: 3
           message: |
@@ -180,7 +186,9 @@ jobs:
         with:
           csvinput: ${{ steps.csv_4.outputs.content }}
 
+      # A comment that fails to post (a GitHub API error) doesn't fail the benchmarks.
       - uses: mshick/add-pr-comment@v2
+        continue-on-error: true
         with:
           message-id: 4
           message: |
@@ -202,7 +210,9 @@ jobs:
         with:
           csvinput: ${{ steps.csv_5.outputs.content }}
 
+      # A comment that fails to post (a GitHub API error) doesn't fail the benchmarks.
       - uses: mshick/add-pr-comment@v2
+        continue-on-error: true
         with:
           message-id: 5
           message: |
@@ -224,7 +234,9 @@ jobs:
         with:
           csvinput: ${{ steps.csv_6.outputs.content }}
 
+      # A comment that fails to post (a GitHub API error) doesn't fail the benchmarks.
       - uses: mshick/add-pr-comment@v2
+        continue-on-error: true
         with:
           message-id: 6
           message: |
