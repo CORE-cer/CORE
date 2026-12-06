@@ -86,6 +86,14 @@ class Atoms {
   std::vector<std::unique_ptr<CEA::PhysicalPredicate>> owned_;
 };
 
+// The equality test of an atom the test knows has one; throws (failing the
+// test) if it has none.
+CEA::EqualityTest test_of(const CEA::PhysicalPredicate& atom) {
+  std::optional<CEA::EqualityTest> test = atom.equality_test();
+  if (!test.has_value()) throw std::logic_error("expected an equality test");
+  return *test;
+}
+
 std::unique_ptr<Node> leaf() { return std::make_unique<Node>(0); }
 
 std::unique_ptr<Node>
@@ -182,33 +190,30 @@ TEST_CASE("Only integer and string equalities have an equality test",
   CompareWithConstant<ComparisonType::EQUALS, int64_t, double> d_as_int_is_3(0, 2, 3);
   const CompareWithConstant<ComparisonType::EQUALS, int64_t, double> d_as_int_at_0(0, 0, 3);
 
-  std::optional<CEA::EqualityTest> x3 = x_is_3.equality_test();
-  REQUIRE(x3.has_value());
-  CHECK(x3->position == 0);
-  CHECK(!x3->is_string());
-  CHECK(x3->int_constant == 3);
-  CHECK(x3->same_attribute(*x_is_4.equality_test()));
-  CHECK(!x3->same_constant(*x_is_4.equality_test()));
-  CHECK(!x3->same_attribute(*y_is_3.equality_test()));  // another position
+  const CEA::EqualityTest x3 = test_of(x_is_3);
+  CHECK(x3.position == 0);
+  CHECK(!x3.is_string());
+  CHECK(x3.int_constant == 3);
+  CHECK(x3.same_attribute(test_of(x_is_4)));
+  CHECK(!x3.same_constant(test_of(x_is_4)));
+  CHECK(!x3.same_attribute(test_of(y_is_3)));  // another position
   // The same position read another way is another attribute for the switch.
-  CHECK(!x3->same_attribute(*d_as_int_at_0.equality_test()));
+  CHECK(!x3.same_attribute(test_of(d_as_int_at_0)));
 
-  std::optional<CEA::EqualityTest> sa = s_is_a.equality_test();
-  REQUIRE(sa.has_value());
-  CHECK(sa->is_string());
-  CHECK(sa->string_constant == "a");
-  CHECK(!sa->same_attribute(*x3));
+  const CEA::EqualityTest sa = test_of(s_is_a);
+  CHECK(sa.is_string());
+  CHECK(sa.string_constant == "a");
+  CHECK(!sa.same_attribute(x3));
 
   // The readers return what eval() compares.
   for (double d : {2.0, 3.0, 3.7, -3.2}) {
     Types::EventWrapper e = event(7, "a", d, 0);
-    std::optional<CEA::EqualityTest> t = d_as_int_is_3.equality_test();
-    REQUIRE(t.has_value());
-    CHECK((t->int_reader(e, t->position) == t->int_constant) == d_as_int_is_3.eval(e));
+    const CEA::EqualityTest t = test_of(d_as_int_is_3);
+    CHECK((t.int_reader(e, t.position) == t.int_constant) == d_as_int_is_3.eval(e));
   }
   Types::EventWrapper e = event(7, "abc", 0.0, 0);
-  CHECK(x3->int_reader(e, 0) == 7);
-  CHECK(sa->string_reader(e, 1) == "abc");
+  CHECK(x3.int_reader(e, 0) == 7);
+  CHECK(sa.string_reader(e, 1) == "abc");
 
   // Everything else: no test.
   CHECK(!CompareWithConstant<ComparisonType::GREATER, int64_t>(0, 0, 3).equality_test());
@@ -368,7 +373,7 @@ TEST_CASE("An equality switch refuses a chain it would answer wrongly",
   Node target(0);
   Node fallback(0);
   auto entry = [&target](CEA::PhysicalPredicate* atom) {
-    return std::make_pair(*atom->equality_test(), &target);
+    return std::make_pair(test_of(*atom), &target);
   };
   using Switch = EqualitySwitch<Node>;
   CHECK_THROWS_AS(Switch({}, &fallback), std::invalid_argument);
