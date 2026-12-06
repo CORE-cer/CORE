@@ -24,6 +24,8 @@ Nothing.
 4. **pycer wheels for every supported Python**: `pyproject.toml` says Python 3.10 or newer, but
    `.github/workflows/pypi-publish.yaml` builds only a CPython 3.13 wheel and uploads no source package, so
    `pip install pycer` fails on 3.10 to 3.12. Build wheels for each version it supports, or raise `requires-python`.
+   Upgrade cibuildwheel (pinned at v3.3.1; v4 adds a wheel audit step) in the same change, with a test release first:
+   the workflow only runs on a release, so a pull request can't try it.
 5. **Require the benchmarks in CI**: `run-benchmarks-release` runs on every pull request but isn't required to merge,
    and reports numbers without comparing them with `main`. Decide what regression fails it (constitution II).
 6. **Online e2e tests in CI without a sanitizer**: CI runs online mode only under the sanitizers, and only for the

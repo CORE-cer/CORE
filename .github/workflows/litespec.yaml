@@ -24,7 +24,9 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: astral-sh/setup-uv@v7.3.0
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          prune-cache: true
 
       - name: A spec's or fix's branch merges only once it is closed
         run: >-
@@ -39,7 +41,9 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: astral-sh/setup-uv@v7.3.0
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          prune-cache: true
 
       - name: litespec's settings, rules and spec headers
         run: uv run --script .github/litespec/litespec_check.py
