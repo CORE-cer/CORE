@@ -121,7 +121,8 @@ class BenchEvaluator {
                  bool keep_predicate_copy,
                  const Evaluation::EngineSwitches& switches = {},
                  Optimizations::ShortCircuitStrategy short_circuit =
-                   Optimizations::ShortCircuitStrategy::Off) {
+                   Optimizations::ShortCircuitStrategy::Off,
+                 size_t equality_switch_min_chain = 0) {
     ZoneScopedN("Bench::add_query");
     std::optional<CEQL::Query> parsed_query;
     {
@@ -156,7 +157,8 @@ class BenchEvaluator {
         tree_layout,
         opaque_atom_merging,
         Evaluation::EvaluationContext{switches, query_catalog_->relevant_event_types()},
-        short_circuit);
+        short_circuit,
+        equality_switch_min_chain);
     }
     if (keep_predicate_copy) {
       // A cheap copy (shared_ptrs) that send_all_split evaluates on its own.

@@ -9,6 +9,7 @@
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cstddef>
 #include <cstdint>
 #include <iostream>
 #include <map>
@@ -114,7 +115,8 @@ class ParityChecker {
     TreeLayoutStrategy tree_layout = TreeLayoutStrategy::PointerBranch,
     OpaqueAtomMergingStrategy opaque_atom_merging = OpaqueAtomMergingStrategy::Off,
     const Evaluation::EvaluationContext& context = {},
-    ShortCircuitStrategy short_circuit = ShortCircuitStrategy::Off)
+    ShortCircuitStrategy short_circuit = ShortCircuitStrategy::Off,
+    size_t equality_switch_min_chain = 0)
       : baseline(std::move(predicates)),
         improved(baseline.predicates,
                  PredicateEvaluationStrategy::Default,
@@ -130,7 +132,8 @@ class ParityChecker {
                 tree_layout,
                 opaque_atom_merging,
                 context,
-                short_circuit) {
+                short_circuit,
+                equality_switch_min_chain) {
     // Debugging aid: CORE_PRINT_MINTERM_TREES=1 shows the trees every test builds.
     if (print_trees_requested()) {
       std::cout << "\n" << minterm.trees_to_string() << std::endl;
@@ -177,7 +180,8 @@ class CeqlParityChecker {
     OpaqueAtomMergingStrategy opaque_atom_merging = OpaqueAtomMergingStrategy::Off,
     TreeLayoutStrategy tree_layout = TreeLayoutStrategy::Pointer,
     Evaluation::EngineSwitches switches = {},
-    ShortCircuitStrategy short_circuit = ShortCircuitStrategy::Off)
+    ShortCircuitStrategy short_circuit = ShortCircuitStrategy::Off,
+    size_t equality_switch_min_chain = 0)
       : compiled_(filter_clause, setup),
         checker(std::move(compiled_.predicates),
                 MintermTreeEvaluator::kMaxLeavesPerTree,
@@ -188,7 +192,8 @@ class CeqlParityChecker {
                 Evaluation::EvaluationContext{switches,
                                               compiled_.query_catalog()
                                                 .relevant_event_types()},
-                short_circuit) {}
+                short_circuit,
+                equality_switch_min_chain) {}
 
   CeqlParityChecker(const CeqlParityChecker&) = delete;
   CeqlParityChecker& operator=(const CeqlParityChecker&) = delete;

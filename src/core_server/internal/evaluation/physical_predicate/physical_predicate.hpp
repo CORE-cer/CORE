@@ -1,10 +1,12 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -24,6 +26,42 @@ struct SpecializeOptions {
   // inline, instead of CompareMathExprs' three (the comparison, the attribute
   // and the literal, each through its own virtual eval).
   bool literal_comparisons = false;
+};
+
+// What an atom of the form `attribute == constant` compares, for the minterm
+// tree's equality switch (backlog item 37): a chain of such tests on the same
+// attribute, each against a different constant, is replaced while walking by
+// one table lookup. Only integer and string equalities are described; their
+// `==` is an equivalence (unlike doubles, with NaN), which is what makes a
+// lookup give the same answer as the chain of tests.
+struct EqualityTest {
+  // Read the compared attribute of an event exactly as the atom's eval() does,
+  // converted to the comparison's type. Exactly one of the two is set. Two
+  // tests compare the same attribute in the same way iff they have the same
+  // position and the same reader.
+  using IntReader = int64_t (*)(Types::EventWrapper& event, size_t position);
+  using StringReader = std::string_view (*)(Types::EventWrapper& event, size_t position);
+
+  size_t position = 0;
+  IntReader int_reader = nullptr;
+  StringReader string_reader = nullptr;
+  int64_t int_constant = 0;     // When int_reader is set.
+  std::string string_constant;  // When string_reader is set.
+
+  bool is_string() const { return string_reader != nullptr; }
+
+  // True if `other` reads the same attribute the same way (its constant may
+  // differ): the condition for two tests to share one switch.
+  bool same_attribute(const EqualityTest& other) const {
+    return position == other.position && int_reader == other.int_reader
+           && string_reader == other.string_reader;
+  }
+
+  // True if both tests also compare against the same constant.
+  bool same_constant(const EqualityTest& other) const {
+    return is_string() ? string_constant == other.string_constant
+                       : int_constant == other.int_constant;
+  }
 };
 
 class PhysicalPredicate {
@@ -157,6 +195,14 @@ class PhysicalPredicate {
                  const SpecializeOptions& /*options*/) const {
     return nullptr;
   }
+
+  // If this predicate's eval() is exactly `attribute == constant` over an
+  // integer or a string attribute read at a known position, that test;
+  // nullopt otherwise, which is the default and always safe (the atom is then
+  // never part of an equality switch). Overridden by CompareWithConstant.
+  // Used by the minterm tree's equality switch (backlog item 37); never called
+  // while events are evaluated.
+  virtual std::optional<EqualityTest> equality_test() const { return std::nullopt; }
 
  protected:
   // For specialize_for: makes `copy` admit exactly what this predicate admits.

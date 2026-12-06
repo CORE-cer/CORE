@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <memory>
 #include <vector>
 
@@ -27,7 +28,8 @@ bool is_minterm_tree_available();
 // only meaningful for
 // MintermTree; ignored otherwise. `context` carries the engine switches and the
 // query's event types (see evaluation/evaluation_context.hpp). `short_circuit`
-// (backlog items 36, 38) is only meaningful for MintermTree, too.
+// (backlog items 36, 38) and `equality_switch_min_chain` (backlog item 37, 0 =
+// off) are only meaningful for MintermTree, too.
 //
 // Lives in a .cpp so that only that one translation unit ever includes the
 // optimization's heavy dependencies.
@@ -39,6 +41,7 @@ std::shared_ptr<OptimizedPredicateEvaluator> make_optimized_predicate_evaluator(
   TreeLayoutStrategy tree_layout = TreeLayoutStrategy::PointerBranch,
   OpaqueAtomMergingStrategy opaque_atom_merging = OpaqueAtomMergingStrategy::Off,
   const Evaluation::EvaluationContext& context = {},
-  ShortCircuitStrategy short_circuit = ShortCircuitStrategy::Off);
+  ShortCircuitStrategy short_circuit = ShortCircuitStrategy::Off,
+  size_t equality_switch_min_chain = 0);
 
 }  // namespace CORE::Internal::Optimizations

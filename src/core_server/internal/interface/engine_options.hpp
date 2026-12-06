@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+
 #include "core_server/internal/evaluation/evaluation_context.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
@@ -48,6 +50,16 @@ struct EngineOptions {
   // inert otherwise. Never changes a result.
   Optimizations::ShortCircuitStrategy
     short_circuit = Optimizations::ShortCircuitStrategy::Off;
+
+  // Backlog item 37: with the minterm tree's branch walk (the default
+  // layout), every chain of at least this many equality tests on one
+  // attribute (`x == c1`, `x == c2`, ... on integers or strings) is walked as
+  // one table lookup instead of one test per constant. 0 (the default) is
+  // off; 1 counts as 2. Only meaningful when predicate_evaluation ==
+  // MintermTree; inert otherwise. Never changes a result. Weakly typed
+  // (alias) comparisons qualify only once they are CompareWithConstant, i.e.
+  // with switches.specialize_weak_attributes and inline_literal_comparisons.
+  size_t equality_switch_min_chain = 0;
 
   // Engine-level fixes of per-event predicate-evaluation costs (backlog items
   // 18, 35, 8), each off by default. Unlike the fields above they apply to

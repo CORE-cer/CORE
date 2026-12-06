@@ -107,7 +107,8 @@ struct PredicateEvaluator {
       Optimizations::OpaqueAtomMergingStrategy::Off,
     const EvaluationContext& context = {},
     Optimizations::ShortCircuitStrategy short_circuit =
-      Optimizations::ShortCircuitStrategy::Off)
+      Optimizations::ShortCircuitStrategy::Off,
+    size_t equality_switch_min_chain = 0)
       : PredicateEvaluator(to_shared(std::move(unique_predicates)),
                            strategy,
                            atom_ordering,
@@ -115,7 +116,8 @@ struct PredicateEvaluator {
                            tree_layout,
                            opaque_atom_merging,
                            context,
-                           short_circuit) {}
+                           short_circuit,
+                           equality_switch_min_chain) {}
 
   // The same, from predicates that are already shared (e.g. a test comparing
   // two evaluators built over the very same predicate objects).
@@ -127,7 +129,8 @@ struct PredicateEvaluator {
                      Optimizations::OpaqueAtomMergingStrategy opaque_atom_merging,
                      const EvaluationContext& context,
                      Optimizations::ShortCircuitStrategy short_circuit =
-                       Optimizations::ShortCircuitStrategy::Off)
+                       Optimizations::ShortCircuitStrategy::Off,
+                     size_t equality_switch_min_chain = 0)
       : predicates(std::move(shared_predicates)), switches(context.switches) {
     optimized_evaluator = Optimizations::make_optimized_predicate_evaluator(
       strategy,
@@ -137,7 +140,8 @@ struct PredicateEvaluator {
       tree_layout,
       opaque_atom_merging,
       context,
-      short_circuit);
+      short_circuit,
+      equality_switch_min_chain);
     if (optimized_evaluator == nullptr) build_type_plans(context);
   }
 

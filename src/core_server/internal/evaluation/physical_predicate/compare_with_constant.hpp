@@ -161,6 +161,47 @@ class CompareWithConstant : public PhysicalPredicate {
                                 StructuralKey::field(constant_val)});
   }
 
+  // `attribute == constant` over integers or strings (backlog item 37, the
+  // minterm tree's equality switch); every other comparison and value type
+  // (ordering, !=, doubles, booleans) has no equality test. The reader is
+  // read_value of this exact instantiation, so two tests share it iff they
+  // read and convert the attribute the same way.
+  std::optional<EqualityTest> equality_test() const override {
+    if constexpr (Comp != ComparisonType::EQUALS) {
+      return std::nullopt;
+    } else if constexpr (std::is_same_v<ValueType, int64_t>) {
+      EqualityTest test;
+      test.position = pos_to_compare;
+      test.int_reader = &read_value;
+      test.int_constant = constant_val;
+      return test;
+    } else if constexpr (std::is_same_v<ValueType, std::string_view>) {
+      EqualityTest test;
+      test.position = pos_to_compare;
+      test.string_reader = &read_value;
+      test.string_constant = constant_val;
+      return test;
+    } else {
+      return std::nullopt;
+    }
+  }
+
+  // The attribute at `position` of `event`, in the comparison's type: what
+  // eval() compares with the constant, converted the same way (a copy of
+  // eval()'s read, kept separate so eval() itself is unchanged; the equality
+  // switch tests check that the two agree). A string is returned as a view of
+  // the event's own value, valid while the event is.
+  static ValueType read_value(Types::EventWrapper& event, size_t position) {
+    const typename ToCoreType<LocalType>::type&
+      attribute_val = event.get_attribute_at_index<typename ToCoreType<LocalType>::type>(
+        position);
+    if constexpr (std::is_same_v<ValueType, LocalType>) {
+      return attribute_val.val;
+    } else {
+      return static_cast<ValueType>(attribute_val.val);
+    }
+  }
+
   std::string to_string() const override {
     return "Event[" + std::to_string(pos_to_compare) + "] "
            + std::string(comparison_to_string()) + " " + constant_to_string();

@@ -15,6 +15,7 @@
 
 #include "core_server/internal/evaluation/physical_predicate/physical_predicate.hpp"
 #include "core_server/internal/optimizations/minterm_tree/boolean_algebra.hpp"
+#include "core_server/internal/optimizations/minterm_tree/equality_switch.hpp"
 #include "shared/datatypes/bitset.hpp"
 
 namespace CORE::Internal::Optimizations::MintermTree {
@@ -42,6 +43,12 @@ class MintermTreeNode {
   Bitset satisfied_predicates;                   // Meaningful on leaves only.
   std::unique_ptr<MintermTreeNode<Predicate>> left;   // Region where the atom is true.
   std::unique_ptr<MintermTreeNode<Predicate>> right;  // Region where it is false.
+  // Internal nodes, optional (backlog item 37): set on the first node of a
+  // chain of equality tests on one attribute, the table that replaces the
+  // whole chain in the branch walk (see equality_switch.hpp). The node keeps
+  // its atom and children; nothing but that walk reads this. Placed after
+  // the walked fields so their offsets do not change.
+  std::unique_ptr<EqualitySwitch<MintermTreeNode<Predicate>>> eq_switch;
   // Internal nodes: a small number for split_atom, set after the tree is
   // built. Only the walk benchmark reads it (MintermTreeEvaluator's
   // debug_walk_with_masks); kept last so the walked fields keep their offsets.
@@ -148,6 +155,7 @@ class MintermTreeNode {
       right.reset();
       split_atom = nullptr;
       split_formula.reset();
+      eq_switch.reset();  // a leaf has no chain (switches are attached later anyway)
       collapsed++;
     }
     return collapsed;
@@ -213,6 +221,9 @@ class MintermTreeNode {
     split_formula = std::move(kept->split_formula);
     satisfied_predicates = std::move(kept->satisfied_predicates);
     atom_id = kept->atom_id;
+    // A switch on the kept child points into its own subtree, which moves
+    // here unchanged (switches are attached after this pass anyway).
+    eq_switch = std::move(kept->eq_switch);
     left = std::move(kept->left);
     right = std::move(kept->right);
     return removed + 1;
