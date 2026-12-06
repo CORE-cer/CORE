@@ -1,5 +1,6 @@
 #include "core_server/internal/optimizations/optimized_predicate_evaluator_factory.hpp"
 
+#include <cstddef>
 #include <memory>
 #include <stdexcept>
 #include <vector>
@@ -45,7 +46,8 @@ std::shared_ptr<OptimizedPredicateEvaluator> make_optimized_predicate_evaluator(
   TreeLayoutStrategy tree_layout,
   OpaqueAtomMergingStrategy opaque_atom_merging,
   const Evaluation::EvaluationContext& context,
-  ShortCircuitStrategy short_circuit) {
+  ShortCircuitStrategy short_circuit,
+  size_t equality_switch_min_chain) {
   switch (strategy) {
     case PredicateEvaluationStrategy::Default:
       return nullptr;
@@ -60,7 +62,8 @@ std::shared_ptr<OptimizedPredicateEvaluator> make_optimized_predicate_evaluator(
         tree_layout,
         opaque_atom_merging,
         context,
-        short_circuit);
+        short_circuit,
+        equality_switch_min_chain);
 
       // Make the run self-documenting so a benchmark can confirm the
       // optimization was really active. (There is no logger when no server

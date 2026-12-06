@@ -907,4 +907,122 @@ TEST_CASE(
   }
 }
 
+namespace {
+
+// Filters shaped for the equality switch (backlog item 37): a few predicates
+// that mostly test one attribute against constants (`X[Integer1 = 4] AND
+// X[Integer1 = 9] AND ...`), the constants drawn from a small pool so some
+// repeat, mixed with predicates on another attribute, thresholds, `!=`,
+// an OR of two equalities in one bracket, literals on the left, and string
+// equalities. Events draw their values from the same pools plus values none
+// of the constants match.
+class RandomLadderFilter {
+ public:
+  explicit RandomLadderFilter(uint64_t seed) : rng_(seed) {}
+
+  std::string filter() {
+    std::string out;
+    const int count = uniform(2, 7);
+    for (int i = 0; i < count; i++) {
+      if (i > 0) out += " AND ";
+      out += (chance(85) ? "X[" : "Y[") + condition() + "]";
+    }
+    return out;
+  }
+
+  Types::EventWrapper event() {
+    if (chance(75)) {
+      return make_event_type_1(pick(strings_), uniform(-2, 14), uniform(-2, 14), 0.5, 1.5);
+    }
+    return make_event_type_2(uniform(-2, 14), uniform(-2, 14));
+  }
+
+ private:
+  std::mt19937_64 rng_;
+  const std::vector<std::string> strings_ = {"a", "b", "c", "dd", "", "e"};
+
+  int uniform(int low, int high) {
+    return std::uniform_int_distribution<int>(low, high)(rng_);
+  }
+
+  bool chance(int percent) { return uniform(0, 99) < percent; }
+
+  const std::string& pick(const std::vector<std::string>& pool) {
+    return pool[static_cast<size_t>(uniform(0, static_cast<int>(pool.size()) - 1))];
+  }
+
+  // Mostly Integer1, so chains form; sometimes Integer2, which breaks them.
+  std::string attribute() { return chance(80) ? "Integer1" : "Integer2"; }
+
+  std::string constant() { return std::to_string(uniform(0, 12)); }
+
+  std::string equality() {
+    switch (uniform(0, 9)) {
+      case 0:
+        return constant() + " = " + attribute();  // literal on the left
+      case 1:
+        return "String = '" + pick(strings_) + "'";
+      default:
+        return attribute() + " = " + constant();
+    }
+  }
+
+  std::string condition() {
+    switch (uniform(0, 9)) {
+      case 0:
+        return equality() + " OR " + equality();
+      case 1:
+        return attribute() + " > " + constant();
+      case 2:
+        return attribute() + " != " + constant();
+      case 3:
+        return "Integer1 = " + constant() + ".0";  // a double comparison: no switch
+      default:
+        return equality();
+    }
+  }
+};
+
+}  // namespace
+
+TEST_CASE("Random equality ladders give the baseline's bitsets with the equality switch",
+          "[MintermTreeEvaluator][Optimizations][Fuzz][Switch]") {
+  // Backlog item 37 with +weak+lit (the comparisons become CompareWithConstant,
+  // so ladders qualify), cycling through the short-circuit options, folding on
+  // and off, and minimum chain lengths 2 and 3. check() compares the tree with
+  // the original baseline; the switch must never change a bitset.
+  const uint64_t kSeeds = seeds_to_run();
+  constexpr ShortCircuitStrategy kOptions[] = {ShortCircuitStrategy::Off,
+                                               ShortCircuitStrategy::SkipDecidedAtoms,
+                                               ShortCircuitStrategy::DontCareReduction,
+                                               ShortCircuitStrategy::Both};
+  size_t seeds_with_a_switch = 0;
+  for (uint64_t seed = 0; seed < kSeeds; seed++) {
+    RandomLadderFilter generator(seed);
+    std::string filter = generator.filter();
+    INFO("seed " << seed << ", filter: " << filter);
+    Evaluation::EngineSwitches switches;
+    switches.specialize_weak_attributes = true;
+    switches.inline_literal_comparisons = true;
+    switches.fold_type_checks = seed % 2 == 0;
+    switches.bitset_by_reference = seed % 2 == 0;
+    CeqlParityChecker parity(filter,
+                             process_catalog,
+                             StringEqualityStrategy::InternedEquality,
+                             OpaqueAtomMergingStrategy::StructurallyIdentical,
+                             TreeLayoutStrategy::PointerBranch,
+                             switches,
+                             kOptions[seed % 4],
+                             /*equality_switch_min_chain=*/2 + (seed / 4) % 2);
+    for (int i = 0; i < 100; i++) {
+      auto event = generator.event();
+      parity.check(event, "random event #" + std::to_string(i));
+    }
+    if (!parity.checker.minterm.debug_equality_switches(0).empty()) seeds_with_a_switch++;
+  }
+  // The generator must exercise the switch on most seeds.
+  INFO("seeds with a switch: " << seeds_with_a_switch);
+  if (kSeeds >= 50) REQUIRE(seeds_with_a_switch >= kSeeds / 3);
+}
+
 }  // namespace CORE::Internal::Optimizations::MintermTree::UnitTests

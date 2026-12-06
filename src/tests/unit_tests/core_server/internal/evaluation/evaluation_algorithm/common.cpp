@@ -3,8 +3,10 @@
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_vector.hpp>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <exception>
 #include <stdexcept>
 #include <string>
 
@@ -114,6 +116,30 @@ Interface::EngineOptions test_engine_options() {
     throw std::runtime_error(
       "CORE_TEST_SHORT_CIRCUIT must be 'off', 'skip', 'obdd' or 'both', got '"
       + short_circuit_value + "'");
+  }
+
+  // CORE_TEST_EQUALITY_SWITCH (backlog item 37): the shortest chain of
+  // equality tests walked as one lookup, a number >= 2 (0, or unset, is off),
+  // so the whole suite can be rerun with the tree's equality switches. Alias
+  // queries only get switches with CORE_TEST_ENGINE_SWITCHES=weak,lit.
+  // NOLINTNEXTLINE(concurrency-mt-unsafe): read once, before any thread starts
+  const char* equality_switch = std::getenv("CORE_TEST_EQUALITY_SWITCH");
+  const std::string equality_switch_value = equality_switch == nullptr ? ""
+                                                                       : equality_switch;
+  if (!equality_switch_value.empty()) {
+    size_t parsed = 0;
+    size_t min_chain = 0;
+    try {
+      min_chain = std::stoul(equality_switch_value, &parsed);
+    } catch (const std::exception&) {
+      parsed = 0;
+    }
+    if (parsed != equality_switch_value.size() || min_chain == 1) {
+      throw std::runtime_error(
+        "CORE_TEST_EQUALITY_SWITCH must be 0 or a chain length >= 2, got '"
+        + equality_switch_value + "'");
+    }
+    options.equality_switch_min_chain = min_chain;
   }
   return options;
 }

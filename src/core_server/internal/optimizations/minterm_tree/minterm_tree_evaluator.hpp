@@ -130,6 +130,10 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   // `opaque_atom_merging` (backlog item 33) can only make a tree smaller: it
   // tells the translator that structurally identical opaque atoms are one
   // condition, never anything native evaluation could contradict.
+  // `equality_switch_min_chain` (backlog item 37; 0, the default, is off):
+  // with the branch walk, every chain of at least that many equality tests on
+  // one attribute is walked as one table lookup (see equality_switch.hpp);
+  // the trees and their answers are unchanged, other layouts ignore it.
   explicit MintermTreeEvaluator(
     const std::vector<std::shared_ptr<CEA::PhysicalPredicate>>& predicates,
     size_t max_leaves_per_tree = kMaxLeavesPerTree,
@@ -138,7 +142,8 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     TreeLayoutStrategy tree_layout = TreeLayoutStrategy::PointerBranch,
     OpaqueAtomMergingStrategy opaque_atom_merging = OpaqueAtomMergingStrategy::Off,
     const Evaluation::EvaluationContext& context = {},
-    ShortCircuitStrategy short_circuit = ShortCircuitStrategy::Off)
+    ShortCircuitStrategy short_circuit = ShortCircuitStrategy::Off,
+    size_t equality_switch_min_chain = 0)
       : predicates_(predicates),
         context_(context),
         max_leaves_per_tree_(max_leaves_per_tree),
@@ -147,6 +152,7 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
         tree_layout_(tree_layout),
         opaque_atom_merging_(opaque_atom_merging),
         short_circuit_(short_circuit),
+        equality_switch_min_chain_(equality_switch_min_chain),
         translator_(ctx_, string_equality, opaque_atom_merging),
         algebra_(ctx_) {
     build();
@@ -291,8 +297,19 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
         // The default since 2026-12-04 (item 53): the same eval() call as
         // below, but the side is taken by a real jump (see branch_child), so
         // the CPU can start the next atom early.
-        while (!node->isLeaf()) {
-          node = branch_child(node, node->split_atom->eval(event));
+        if (uses_equality_switches()) {
+          // Item 37: the first node of a chain of equality tests carries a
+          // table that jumps straight to where the chain would end. A
+          // separate loop, so the walk without the option is unchanged.
+          while (!node->isLeaf()) {
+            node = node->eq_switch != nullptr
+                     ? node->eq_switch->child(event)
+                     : branch_child(node, node->split_atom->eval(event));
+          }
+        } else {
+          while (!node->isLeaf()) {
+            node = branch_child(node, node->split_atom->eval(event));
+          }
         }
       } else {
         // PointerDirectEval, the select walk. eval() skips operator()'s check:
@@ -351,9 +368,22 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     size_t steps = 0;
     while (!node->isLeaf()) {
       steps++;
+      // An equality switch (item 37) is one step, as in the real walk.
+      if (uses_equality_switches() && node->eq_switch != nullptr) {
+        node = node->eq_switch->child(event);
+        continue;
+      }
       node = (*node->split_atom)(event) ? node->left.get() : node->right.get();
     }
     return steps;
+  }
+
+  // The length of each chain of event_type's tree walked as one equality
+  // switch (backlog item 37), in pre-order; empty if none, if the option is
+  // off or the layout ignores it, or if the type has no tree.
+  std::vector<size_t> debug_equality_switches(Types::UniqueEventTypeId event_type) const {
+    auto it = equality_switches_per_type_.find(event_type);
+    return it == equality_switches_per_type_.end() ? std::vector<size_t>{} : it->second;
   }
 
   // Number of leaves in the tree built for `event_type` (0 if none). Lets tests
@@ -601,6 +631,27 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
              + std::to_string(dont_care_removed_) + " tests removed)";
     }
     // Same convention: only mentioned when non-default.
+    if (equality_switch_min_chain_ > 0) {
+      if (uses_equality_switches()) {
+        size_t switches = 0;
+        size_t values = 0;
+        size_t largest = 0;
+        for (const auto& [event_type, lengths] : equality_switches_per_type_) {
+          for (size_t length : lengths) {
+            switches++;
+            values += length;
+            largest = std::max(largest, length);
+          }
+        }
+        out += "; equality switches: " + std::to_string(switches) + " ("
+               + std::to_string(values) + " values in all, largest "
+               + std::to_string(largest) + ", chains of at least "
+               + std::to_string(std::max<size_t>(equality_switch_min_chain_, 2)) + ")";
+      } else {
+        out += "; equality switches: not used by this tree layout";
+      }
+    }
+    // Same convention: only mentioned when non-default.
     switch (tree_layout_) {
       case TreeLayoutStrategy::Pointer:
         out += "; tree layout: pointer, checked operator()";
@@ -708,6 +759,10 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   TreeLayoutStrategy tree_layout_;
   OpaqueAtomMergingStrategy opaque_atom_merging_;
   ShortCircuitStrategy short_circuit_;
+  // Backlog item 37: the shortest chain of equality tests given a switch (0 =
+  // off), and per event type the length of each chain that got one.
+  size_t equality_switch_min_chain_;
+  std::map<Types::UniqueEventTypeId, std::vector<size_t>> equality_switches_per_type_;
   z3::context ctx_;
   PhysicalPredicateZ3Translator translator_;
   PhysicalPredicateZ3Algebra algebra_;
@@ -1027,6 +1082,13 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
       return node->left.get();
     }
     return node->right.get();
+  }
+
+  // Whether the walk takes the equality switches (backlog item 37): only the
+  // branch walk, the default layout, has them.
+  bool uses_equality_switches() const {
+    return equality_switch_min_chain_ > 0
+           && tree_layout_ == TreeLayoutStrategy::PointerBranch;
   }
 
   // The layouts walked over the pointer nodes (no flat copy is built).
@@ -1513,6 +1575,17 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
         replace_atoms(*tree, selected_atoms);
       }
       atoms_per_type_[event_type] = selected_atoms;
+    }
+
+    // Step 5c (backlog item 37, optional): give each chain of equality tests
+    // on one attribute a switch. Last on the pointer tree, after the atoms
+    // are the ones the walk calls: the switch reads the attribute the way
+    // they do (a specialized CompareWithConstant with +weak+lit, or a strongly
+    // typed one), and an atom without an equality test never joins a chain.
+    if (uses_equality_switches()) {
+      std::vector<size_t> lengths = attach_equality_switches(*tree,
+                                                             equality_switch_min_chain_);
+      if (!lengths.empty()) equality_switches_per_type_[event_type] = std::move(lengths);
     }
 
     // Step 6 (array layouts only): copy the finished tree into the array the
