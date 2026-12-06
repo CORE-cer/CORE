@@ -10,9 +10,12 @@ belongs here only if it should outlive the features that first needed it.
 ### I. Exact, reproducible output
 
 - For the same stream declarations, option declarations, query and stream, the offline engine MUST produce the same
-  output on every run, on every supported compiler and build type. Under a quarantine policy that reads the clock
-  (`FIXED_TIME`, `BOUNDED_TIME`), the events' arrival times are part of the input: the same arrival spacing MUST give
-  the same output, as the e2e tests replay it.
+  output on every run, on every supported compiler and build type.
+- Work in progress: this does not yet hold under a quarantine policy that reads the clock (`FIXED_TIME`,
+  `BOUNDED_TIME`). Those policies decide with the wall-clock time at which each event is processed, so the output can
+  differ between runs even for the same arrival spacing. The e2e tests replay the spacing, which makes a difference
+  unlikely, not impossible. Until the engine handles these policies deterministically, a difference in their output
+  is investigated, not assumed to be a regression.
 - A change to any expected result (`src/targets/experiments/*/expected_results.tar.xz`) MUST say, in its spec or
   commit, why the new output is the correct one, not only that it is the output the code now gives.
 
