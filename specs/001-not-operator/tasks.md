@@ -9,21 +9,21 @@ PR #180's code is `git diff 3899498a origin/fix/not-atomic-semantics -- src`, it
 
 ## US1. A query author gets from `NOT` exactly the events its formula doesn't capture
 
-- [ ] T001 `src/core_server/internal/evaluation/logical_cea/transformations/constructions/not_atomic.hpp`: PR #180's
+- [X] T001 `src/core_server/internal/evaluation/logical_cea/transformations/constructions/not_atomic.hpp`: PR #180's
   `negate_expected.hpp` as `CEA::NotAtomic`, replacing `negate_expected.hpp`; `formula_to_logical_cea.hpp` uses it
   (D1, D2, D8, D9, P2, P3)
-- [ ] T002 `src/tests/unit_tests/core_server/internal/ceql_transformations/formula_to_ndcea.cpp`: PR #180's tests
+- [X] T002 `src/tests/unit_tests/core_server/internal/ceql_transformations/formula_to_ndcea.cpp`: PR #180's tests
   "Not negates the whole OR of filters", "Not normalizes epsilon transitions…", "Not rejects automata that capture
   more than one event", with its `build_logical_cea` and `not_cea_reads`; the old NOT tests still pass, or are changed
   only where they encoded the old construction, and the "Basic Not Event Type …" ones renamed "Basic Not …"; drop
   the commented-out test ideas and the leftover comments; PR #180's tests take P2's names (D1, D9, P2)
-- [ ] T003 `src/tests/unit_tests/core_server/internal/evaluation/evaluation_algorithm/not-eval.cpp`: PR #180's
+- [X] T003 `src/tests/unit_tests/core_server/internal/evaluation/evaluation_algorithm/not-eval.cpp`: PR #180's
   `NotQueryRunner`, extended with the `SELECT` list, the `FROM` streams and a `News` stream with `POST` (P4)
-- [ ] T004 same file: one test case per check, the complex events and their intervals and bound events (US1.1, US1.2,
+- [X] T004 same file: one test case per check, the complex events and their intervals and bound events (US1.1, US1.2,
   US1.3, US1.5, US1.6, D10)
-- [ ] T005 `src/tests/unit_tests/core_server/internal/parsing/filter.cpp`: drop the leftover comments about `NOT`
+- [X] T005 `src/tests/unit_tests/core_server/internal/parsing/filter.cpp`: drop the leftover comments about `NOT`
   ("Agregue esto…", "Test de FILTER NOT") (D9)
-- [ ] T006 check: e2e, every query's expected results unchanged (US1.4)
+- [X] T006 check: e2e, every query's expected results unchanged (US1.4)
 
 **Checkpoint US1.**
 

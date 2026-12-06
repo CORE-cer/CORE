@@ -50,7 +50,6 @@ std::string create_query(std::string filter_clause) {
   // clang-format on
 }
 
-// Agregue esto para hacer el test de FILTER NOT
 std::string create_not_query(std::string not_clause) {
   // clang-format off
   return "SELECT ALL * \n"
@@ -67,7 +66,6 @@ Where parse_where(std::string query) {
     {"S", {{"H", {}}, {"T", {temp}}}});
   stream_info = catalog.add_stream_type({"S1", {{"H", {}}, {"t2", {temp}}}});
   stream_info = catalog.add_stream_type({"S2", {{"H", {}}, {"S", {}}}});
-  // Agregue esto para hacer el test de FILTER NOT
   stream_info = catalog.add_stream_type({"S3", {{"H", {}}, {"T", {temp}}}});
 
   antlr4::ANTLRInputStream input(query);
@@ -189,7 +187,6 @@ TEST_CASE("or filter works", "[Predicate, Inequality]") {
   REQUIRE(filter->equals(expected_filter.get()));
 }
 
-// Test de FILTER NOT
 TEST_CASE("not event filter", "[Where, Not, FILTER]") {
   auto query = create_not_query("T FILTER T[temp>2]");
   auto formula = parse_formula(query);

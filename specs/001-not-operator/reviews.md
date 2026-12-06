@@ -40,14 +40,21 @@ review; each section after is written as its review happens (`skills/3-plan/revi
 
 ### Technical choices
 
+- 2026-12-06 T003 [note]: `NotQueryRunner` always declares the stream `News` (`POST`), instead of only for the tests that read it — one helper, and a stream a query doesn't read changes nothing (US1.6 checks it) — cost if wrong: none
+
 [- YYYY-MM-DD T0xx [ask|note]: the choice, instead of the alternative turned down — why — cost if wrong → confirmed
 YYYY-MM-DD, or overruled YYYY-MM-DD: what instead (`ask` only)]
 
 ### Demos
 
+- US1 (2026-12-06): `make test-files FILES=".../not-eval.cpp"`, and the Problem's query through `pycer` over its four events → tests pass; the query prints two complex events, each binding no event, for the third and fourth events (the spec measured four on `main`)
+
 [- US1 (YYYY-MM-DD): the command or address tried → what it showed, in one line; never the raw output]
 
 ### Checks
+
+- e2e (US1, 2026-12-06): passed, `make e2e` (125 passed; the 6 online cases are skipped by default). No e2e query uses `NOT`, so it shows that the shared compile step changed no other query's results (US1.4)
+- sanitizers (US1, 2026-12-06): not needed: `CEA::NotAtomic` builds an automaton by value at query compile time, with no threads, locks, atomics or owned pointers, and nothing on the online path or the streamer changed
 
 [- <extra check> (US1, or the step, YYYY-MM-DD): the result, and what was read or why (litespec's
 `docs/extra-checks.md#record`), "not needed" included. Delete the heading when the rules have no extra checks.]
