@@ -40,6 +40,12 @@ with +lit), two "regimes" compare an engine with itself: `X+fold+ref+weak` vs
 (s14a_sh, s14a_tx, s14a_perf*) is the cost of one test: P - H, walk_eval and
 hardware counters per query, with and without +lit (S14A_ANALYSIS.md).
 
+S15 (backlog item 37, the equality switch `_nway<k>`) also runs in three
+parts: S15a (s15a_syn, the families the switch targets), S15b (s15_real) and
+S15c (s15_syn). Configs: today's baseline, the baseline and S14's tree with
+every switch and +lit, and that tree with _nway2 and _nway4. `then` is the S14
+run of the same queries, whose tree is the same one without the switch.
+
   .venv/bin/python tests/benchmark/tree_vs_baseline.py <run dir> [--then DIR]
 
 Analyses every stage found in the run dir; writes <stage>_ANALYSIS.md for each
@@ -65,6 +71,20 @@ S8_NIGHT = "tests/benchmark/results/overnight/20261130_s7s8"
 S9_NIGHT = "tests/benchmark/results/overnight/20261203_s9"
 S13_NIGHT = "tests/benchmark/results/overnight/20261204_s13"
 LIT = ALL + "+lit"  # item 55: +lit refines +weak, so it comes with every switch
+S14B_NIGHT = "tests/benchmark/results/overnight/20261205_s14b"
+S14C_NIGHT = "tests/benchmark/results/overnight/20261205_s14c"
+# Item 37: S14's tree with the equality switch for chains of 2+ and 4+ tests.
+NWAY2 = T13 + "_nway2" + LIT
+NWAY4 = T13 + "_nway4" + LIT
+S15_REGIMES = [("today's engine (tree with +lit and the switch from 2)", "baseline", NWAY2,
+                T13 + LIT),
+               ("improved engine with +lit, no switch", "baseline" + LIT, T13 + LIT, T13 + LIT),
+               ("improved engine with +lit, switch from 2", "baseline" + LIT, NWAY2, T13 + LIT),
+               ("improved engine with +lit, switch from 4", "baseline" + LIT, NWAY4, T13 + LIT),
+               ("the switch's gain on the tree, from 2 (speedup = without / with)",
+                T13 + LIT, NWAY2, None),
+               ("the switch's gain on the tree, from 4 (speedup = without / with)",
+                T13 + LIT, NWAY4, None)]
 # Per stage: its subdirectories ("real", "syn"; either may be missing), the
 # select-walk night it is compared with and that night's subdirectories, and
 # its regimes, each (name, baseline, tree now, tree on that night).
@@ -106,6 +126,16 @@ STAGES = {
                          BASE, "baseline" + LIT, None),
                         ("+lit's gain on the tree (speedup = without / with)",
                          T13 + ALL, T13 + LIT, None)]},
+    # Item 37 (the equality switch, _nway<k>). S15b/S15c compare with the S14
+    # runs of the same queries (real in s14b, synthetic in s14c), S15a with
+    # s14c; the `then` tree is S14's tree with +lit, i.e. the same tree
+    # without the switch. The last two compare the tree with itself.
+    "S15": {"real": "s15_real", "syn": "s15_syn", "then": S14B_NIGHT,
+            "then_real": "s14_real", "then_syn": "../20261205_s14c/s14_syn",
+            "regimes": S15_REGIMES},
+    "S15a": {"real": None, "syn": "s15a_syn", "then": S14C_NIGHT,
+             "then_real": None, "then_syn": "s14_syn",
+             "regimes": S15_REGIMES},
 }
 TIE = 0.02  # |speedup - 1| below this counts as a tie
 # P - H ratios are unstable when the predicate phase is tiny; such queries are
@@ -222,7 +252,7 @@ def main():
               if any(c[x] and (args.run_dir / c[x]).exists() for x in ("real", "syn"))]
     s14a = any((args.run_dir / d).exists() for d in S14A_DIRS)
     if not stages and not s14a:
-        raise SystemExit(f"no S7, S8a, S9, S12, S13 or S14 run under {args.run_dir}")
+        raise SystemExit(f"no S7, S8a, S9, S12, S13, S14 or S15 run under {args.run_dir}")
     if s14a:
         analyse_s14a(args.run_dir)
     for stage in stages:

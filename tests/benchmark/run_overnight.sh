@@ -147,6 +147,20 @@
 #           +lit; methods plain, predicate, calib; 3 repeats. ~1 h 40 and
 #           ~1 h 50. Analysis: tests/benchmark/tree_vs_baseline.py <OUT_DIR>.
 #       Not in the default stage list.
+#   S15 the equality switch (backlog item 37): a chain of equality tests on
+#       one attribute walked as one table lookup (_nway<k>: chains of at least
+#       k tests). Configs: baseline (today's engine), baseline with every
+#       switch and +lit, S14's tree with the same, and that tree with _nway2
+#       and _nway4 (+lit is what makes alias comparisons qualify). Three parts,
+#       each meant as its own run into its own OUT_DIR:
+#       S15a the families the switch targets (smart_homes eq_ladder, eq_never,
+#           control, mix, worst_mix, floor; taxis str_eq_ladder, and, str_rep_eq,
+#           floor), methods plain, predicate, calib; then hardware counters on
+#           a few of them if kernel.perf_event_paranoid <= 2. ~1 h.
+#       S15b S14b's real queries (~2 h) and S15c S14c's synthetic corpus
+#           (~2 h 15), same configs and methods, 3 repeats.
+#       Analysis: tests/benchmark/tree_vs_baseline.py <OUT_DIR>. Not in the
+#       default stage list.
 #
 # Every timing build must be Release (-O3 -DNDEBUG); the script refuses to start
 # otherwise. Runs under systemd-inhibit so the machine cannot suspend mid-run.
@@ -319,6 +333,9 @@ if [ "$SMOKE" = 1 ]; then
   S10P_SH="smart_homes/eq_never_04.txt"
   S10P_TX="taxis/and_rare_04x4.txt"
   S10P_TX_REAL="taxis/q1_any.txt"
+  S15A_SH="smart_homes/eq_ladder_04.txt smart_homes/eq_never_04.txt"
+  S15A_TX="taxis/str_eq_ladder_04.txt"
+  S15P="smart_homes/eq_never_04.txt"
   EV=20000; FINE_EV=20000; R_CHRONO=1; R_TRACY=1; R_REAL=1; R_DEC=1; R_PROBE=1
   COOL_MAX_S=60
 else
@@ -365,6 +382,11 @@ else
            smart_homes/worst_mix_16.txt"
   S10P_TX="taxis/str_rep_eq_24.txt taxis/and_rare_08x4.txt taxis/and_common_08x4.txt"
   S10P_TX_REAL="taxis/q1_any.txt"
+  S15A_SH="smart_homes/eq_ladder_* smart_homes/eq_never_* smart_homes/control_*
+           smart_homes/mix_* smart_homes/worst_mix_* smart_homes/floor_01.txt"
+  S15A_TX="taxis/str_eq_ladder_* taxis/and_* taxis/str_rep_eq_* taxis/floor_01.txt"
+  S15P="smart_homes/eq_never_16.txt smart_homes/eq_ladder_04.txt
+        smart_homes/eq_ladder_16.txt taxis/str_eq_ladder_16.txt"
   EV=0; FINE_EV=200000; R_CHRONO=5; R_TRACY=3; R_REAL=3; R_DEC=3; R_PROBE=3
 fi
 # smart_homes q3_none/q4_none: 7.85/6.67 GB of expected output, excluded like tests/e2e.
@@ -781,6 +803,53 @@ if want S14c; then
   $PY $RUNS --mode chrono --build-dir $PLAIN --queries $SYN $SYN_TAXIS --exclude $S7_ONLY \
     --methods $S14_METHODS --strategies $S14_CONFIGS --repeats $R_DEC --max-events $EV \
     --out-dir "$OUT/s14_syn" >> "$OUT/s14.log" 2>&1
+fi
+
+if want S15a || want S15b || want S15c; then
+  T15="minterm_tree_interned_merge_skip_obdd"
+  LIT15="$ALL+lit"  # the switch needs CompareWithConstant atoms, i.e. +weak+lit
+  S15_CONFIGS="baseline baseline$LIT15 $T15$LIT15 ${T15}_nway2$LIT15 ${T15}_nway4$LIT15"
+  S15_METHODS="plain predicate calib"
+  # run_s15 <out subdir> <query-dir> <methods> <extra args> <queries...>
+  run_s15() {
+    local sub="$1" qdir="$2" methods="$3" extra="$4"; shift 4
+    # shellcheck disable=SC2086  # $methods, $extra and $S15_CONFIGS are lists
+    $PY $RUNS --mode chrono --build-dir $PLAIN --query-dir "$qdir" --queries "$@" \
+      --methods $methods --strategies $S15_CONFIGS --repeats $R_DEC \
+      --max-events $EV $extra --out-dir "$OUT/$sub" >> "$OUT/s15.log" 2>&1
+  }
+fi
+
+if want S15a; then
+  stage "S15a equality switch, target families"
+  # shellcheck disable=SC2086
+  run_s15 s15a_syn queries_optimization "$S15_METHODS" "" $S15A_SH $S15A_TX
+  PARANOID=$(cat /proc/sys/kernel/perf_event_paranoid 2>/dev/null || echo 99)
+  if [ "$PARANOID" -gt 2 ] || ! command -v perf > /dev/null; then
+    echo "WARNING: S15a's counters skipped: kernel.perf_event_paranoid is $PARANOID" \
+      "(needs <= 2: sudo sysctl kernel.perf_event_paranoid=2) or perf is missing" \
+      | tee -a "$OUT/run_info.txt"
+  else
+    stage "S15a equality switch, hardware counters"
+    # shellcheck disable=SC2086
+    run_s15 s15a_perf queries_optimization "predicate calib" "--perf" $S15P
+  fi
+fi
+
+if want S15b; then
+  stage "S15b equality switch, real queries"
+  # shellcheck disable=SC2086
+  $PY $RUNS --mode chrono --build-dir $PLAIN --query-dir queries --queries $REAL \
+    --exclude $REAL_EXCLUDE $REAL_HEAVY --methods $S15_METHODS --strategies $S15_CONFIGS \
+    --repeats $R_DEC --max-events $EV --out-dir "$OUT/s15_real" >> "$OUT/s15.log" 2>&1
+fi
+
+if want S15c; then
+  stage "S15c equality switch, synthetic corpus"
+  # shellcheck disable=SC2086
+  $PY $RUNS --mode chrono --build-dir $PLAIN --queries $SYN $SYN_TAXIS --exclude $S7_ONLY \
+    --methods $S15_METHODS --strategies $S15_CONFIGS --repeats $R_DEC --max-events $EV \
+    --out-dir "$OUT/s15_syn" >> "$OUT/s15.log" 2>&1
 fi
 
 probe end
