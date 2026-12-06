@@ -39,19 +39,19 @@ RUN install -d -m 0755 /etc/apt/keyrings \
 RUN printf '%s\n' \
     'Types: deb' \
     'URIs: https://apt.llvm.org/noble/' \
-    'Suites: llvm-toolchain-noble-19' \
+    'Suites: llvm-toolchain-noble-21' \
     'Components: main' \
     'Architectures: amd64' \
     'Signed-By: /etc/apt/keyrings/llvm-apt.gpg' > /etc/apt/sources.list.d/llvm.sources
 
-RUN apt-get update && apt-get install -y clang-19 clang-format-19 clang-tidy-19
+RUN apt-get update && apt-get install -y clang-21 clang-format-21 clang-tidy-21
 
 RUN mkdir /clang
 
-RUN ln -s /usr/bin/clang-19 /clang/clang
-RUN ln -s /usr/bin/clang++-19 /clang/clang++
+RUN ln -s /usr/bin/clang-21 /clang/clang
+RUN ln -s /usr/bin/clang++-21 /clang/clang++
 
-RUN which clang-19
+RUN which clang-21
 
 # ADD clang to PATH
 ENV PATH="/clang:$PATH"

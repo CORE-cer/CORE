@@ -14,21 +14,16 @@ permissions:
   id-token: write
 
 env:
-  VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
+  VCPKG_BINARY_SOURCES: "clear"
 
 jobs:
   build-wheel:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out repository code
         uses: actions/checkout@v6
 
-      - name: Export GitHub Actions cache variables
-        run: |
-          echo "ACTIONS_CACHE_URL=${ACTIONS_CACHE_URL}" >> $GITHUB_ENV
-          echo "ACTIONS_RUNTIME_TOKEN=${ACTIONS_RUNTIME_TOKEN}" >> $GITHUB_ENV
-
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
 
       - name: Set version
         run: |
@@ -52,23 +47,23 @@ jobs:
             cd {package} &&
             chmod +x ./scripts/install_dependencies.sh &&
             ./scripts/install_dependencies.sh
-          CIBW_ENVIRONMENT_PASS_LINUX: "ACTIONS_CACHE_URL ACTIONS_RUNTIME_TOKEN VCPKG_BINARY_SOURCES"
+          CIBW_ENVIRONMENT_PASS_LINUX: "VCPKG_BINARY_SOURCES"
           CIBW_TEST_COMMAND: >-
             python -c "import pycer; print('pycer loaded successfully')"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pycer-wheel
           path: ./wheelhouse/*.whl
 
   publish:
     needs: build-wheel
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     environment: pypi
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: pycer-wheel
           path: dist/
