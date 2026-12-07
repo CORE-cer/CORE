@@ -5,6 +5,7 @@
 
 #include "core_server/internal/evaluation/logical_cea/logical_cea.hpp"
 #include "core_server/internal/evaluation/logical_cea/transformations/logical_cea_transformer.hpp"
+#include "core_server/internal/evaluation/logical_cea/transformations/optimizations/remove_unreachable_states.hpp"
 #include "core_server/internal/evaluation/predicate_set.hpp"
 #include "shared/datatypes/bitset.hpp"
 
@@ -16,6 +17,8 @@ namespace CORE::Internal::CEA {
  * same events and mark them with the same variables. Therefore, two
  * transitions are synchronized only when their markings are equal, and their
  * predicates are conjoined. Epsilon transitions advance one side at a time.
+ * The product keeps only the pairs a run can reach, so a chain of ANDs grows
+ * with the pairs the operands can reach together, not with every pair.
  */
 class Intersection final : public LogicalCEATransformer {
  public:
@@ -65,7 +68,7 @@ class Intersection final : public LogicalCEATransformer {
         }
       }
     }
-    return out;
+    return RemoveUnreachableStates()(std::move(out));
   }
 
  private:

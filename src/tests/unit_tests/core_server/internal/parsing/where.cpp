@@ -180,6 +180,20 @@ TEST_CASE("not follows the precedence of AS, AND, OR", "[Where]") {
   REQUIRE(formula->equals(expected_formula.get()));
 }
 
+TEST_CASE("not of and keeps its grouping in the query text", "[Where]") {
+  for (std::string clause : {"NOT ( (H OR T) AND T )",
+                             "NOT ( T AND (H OR T) )",
+                             "NOT ( (H AND T) AS x )",
+                             "NOT ( (H AND T) OR T )"}) {
+    auto formula = parse_formula(create_where_query(clause));
+    auto reparsed = parse_formula(create_where_query(formula->to_string()));
+    INFO("Clause: " + clause);
+    INFO("Text: " + formula->to_string());
+    INFO("Reparsed: " + reparsed->to_string());
+    REQUIRE(reparsed->equals(formula.get()));
+  }
+}
+
 TEST_CASE("event:event", "[Where]") {
   auto query = create_where_query("H:T");
   auto expected_formula = make_unique<ContiguousSequencingFormula>(

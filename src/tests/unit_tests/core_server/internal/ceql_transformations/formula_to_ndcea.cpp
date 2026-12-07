@@ -16,6 +16,7 @@
 #include "core_server/internal/coordination/catalog.hpp"
 #include "core_server/internal/coordination/query_catalog.hpp"
 #include "core_server/internal/evaluation/logical_cea/logical_cea.hpp"
+#include "core_server/internal/evaluation/logical_cea/transformations/constructions/intersection.hpp"
 #include "core_server/internal/evaluation/logical_cea/transformations/constructions/not_atomic.hpp"
 #include "core_server/internal/evaluation/logical_cea/transformations/optimizations/add_unique_initial_state.hpp"
 #include "core_server/internal/evaluation/predicate_set.hpp"
@@ -604,5 +605,26 @@ TEST_CASE("Not rejects automata that accept without reading an event",
   cea.initial_states = Bitset::with_bit(0, 1);
   cea.final_states = Bitset::with_bit(0, 1);
   REQUIRE_THROWS_AS(CEA::NotAtomic()(std::move(cea)), std::logic_error);
+}
+
+TEST_CASE("Intersection keeps only the state pairs a run can reach",
+          "[CEQL To LogicalCEA]") {
+  Catalog catalog;
+  Types::StreamInfo stream_info = catalog.add_stream_type({"S", {{"H", {}}}});
+  // Each H automaton reads one H from state 0 to state 1. Of the 2^k pairs of a
+  // chain of k of them, only "all at 0" and "all at 1" can be reached.
+  CEA::LogicalCEA h_cea = build_logical_cea(catalog, "H");
+  CEA::LogicalCEA chain = h_cea;
+  for (int operands = 2; operands <= 4; operands++) {
+    CEA::LogicalCEA next = h_cea;
+    chain = CEA::Intersection()(chain, next);
+    INFO("Operands: " + std::to_string(operands));
+    INFO(chain.to_string());
+    REQUIRE(chain.amount_of_states == 2);
+    REQUIRE(chain.initial_states == 0b1);
+    REQUIRE(chain.final_states == 0b10);
+    REQUIRE(chain.transitions[0].size() == 1);
+    REQUIRE(std::get<2>(chain.transitions[0][0]) == 1);
+  }
 }
 }  // namespace CORE::Internal::CEQL::UnitTests::FormulaToLogicalCEATests

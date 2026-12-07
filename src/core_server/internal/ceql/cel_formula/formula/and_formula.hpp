@@ -4,7 +4,9 @@
 #include <utility>
 
 #include "core_server/internal/ceql/cel_formula/formula/visitors/formula_visitor.hpp"
+#include "filter_formula.hpp"
 #include "formula.hpp"
+#include "or_formula.hpp"
 
 namespace CORE::Internal::CEQL {
 
@@ -37,10 +39,24 @@ struct AndFormula : public Formula {
       return false;
   }
 
+  /**
+   * Parenthesized so that the text parses back to this formula: AND binds
+   * tighter than OR and FILTER, so an operand of either keeps its parentheses,
+   * and the conjunction keeps its own under a tighter operator such as AS.
+   */
   std::string to_string() const override {
-    return left->to_string() + " AND " + right->to_string();
+    return "(" + operand_to_string(*left) + " AND " + operand_to_string(*right) + ")";
   }
 
   void accept_visitor(FormulaVisitor& visitor) override { visitor.visit(*this); }
+
+ private:
+  static std::string operand_to_string(const Formula& operand) {
+    if (dynamic_cast<const OrFormula*>(&operand) != nullptr
+        || dynamic_cast<const FilterFormula*>(&operand) != nullptr) {
+      return "(" + operand.to_string() + ")";
+    }
+    return operand.to_string();
+  }
 };
 }  // namespace CORE::Internal::CEQL
