@@ -6,8 +6,7 @@ when it gets a spec. Remove an item when its spec is built.
 
 ## In progress
 
-- **NOT follows the paper** ([spec](../specs/001-not-operator/spec.md)): `NOT` negates its whole atomic formula, as
-  `docs/papers/Operators_report.pdf`, Section 3, defines it, and accepts the atomic formulas of the paper.
+Nothing.
 
 ## Next
 
@@ -32,7 +31,7 @@ when it gets a spec. Remove an item when its spec is built.
 6. **Online e2e tests in CI without a sanitizer**: CI runs online mode only under the sanitizers, and only for the
    bluesky datasets; add a full online run to the `build-pycer` job.
 7. **The NEXT and LAST operators**: `docs/papers/Operators_report.pdf`, Section 3, defines `NEXT(α)` and `LAST(α)`
-   on atomic formulas through `NOT`, so they follow the NOT spec. Open question: both names are already selection
+   on atomic formulas through `NOT`, so they build on `NOT`. Open question: both names are already selection
    strategies (`SELECT NEXT …`, `SELECT LAST …`); the operators need other names, or the grammar must tell them apart.
 
 ## Later (not ordered)
