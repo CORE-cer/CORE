@@ -23,7 +23,7 @@ Python. What it does and for whom: the product document (`documents.product`).
   in CI on every pull request; run it locally when a change touches many files or adds a new pattern.
 - `make fmt-check` and `make fmt` need clang-format 21, and `make tidy` clang-tidy 21, CI's versions: other versions
   format some code differently, and clang-tidy 23 adds checks that fail on code CI accepts (`LLVM_VERSION` in the
-  Makefile; roadmap).
+  Makefile; CORE-204).
 - `make pycer` rebuilds the Python bindings from scratch (about a minute). Plain `uv run pytest` does not rebuild
   them after C++ changes and can test stale bindings: the `make e2e*` targets rebuild first.
 - `make test-files` runs the unit tests of the given test files only (Catch2 tags each test case with its file's
@@ -126,6 +126,9 @@ project's own skill.
 - A small fix needs no card. A bug someone reported already has one: its issue, typed `Bug` (its type is set on
   GitHub when it lacks one, so the grill finds it).
 - Specs numbered before the board (`specs/001-not-operator/`) keep their numbers.
+- **Work ahead lives on the board**, not in a roadmap file: a card per item. Backlog's order is the ranking, the top
+  first, and a person ranks it by dragging. A goal is a milestone grouping cards ("CEQL operators", "CI and tooling");
+  a card may have none. A part a spec splits off becomes a card in Backlog.
 
 ## Pipeline
 
@@ -138,7 +141,7 @@ project's own skill.
 - **check** runs `uv run --script .github/litespec/litespec_check.py`.
 
 The scripts are litespec's own, copied unchanged from the settings' version into `.github/litespec/`, because
-litespec's repository is private and this repository's pipeline can't clone it (roadmap: Make litespec public). When
+litespec's repository is private and this repository's pipeline can't clone it (CORE-187). When
 `version` moves, copy that version's scripts there. Once litespec is public, the jobs clone it instead (`git clone -q
 --depth 1 --branch v<version> https://github.com/nicobuzeta/litespec litespec`, then `litespec/scripts/…`) and the
 folder goes.

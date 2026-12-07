@@ -11,7 +11,7 @@
   and binds between `AS` and `OR`, as conjunction usually binds tighter than disjunction.
 - A variable may cross `NOT`'s boundary, and the query is accepted: a filter on a variable that binds no event holds,
   as the paper's filter does. Since `NOT` binds nothing, a filter outside it on a variable bound only inside never
-  applies, and selecting that variable outputs it empty. Rejecting such queries goes beyond the paper (roadmap).
+  applies, and selecting that variable outputs it empty. Rejecting such queries goes beyond the paper (CORE-196).
 
 ## A formula's text
 

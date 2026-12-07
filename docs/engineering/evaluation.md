@@ -18,4 +18,4 @@
 - A product keeps only the state pairs a run can reach, so a chain of them grows with what its operands reach
   together, not with every pair.
 - A construction that would run per event, such as `AND` between formulas outside `NOT`, is benchmarked against
-  `main` before it is accepted (roadmap).
+  `main` before it is accepted (CORE-194).
