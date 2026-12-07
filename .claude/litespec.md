@@ -94,7 +94,8 @@ What weighs most here, besides the reviewer's defaults:
 
 - `gh` is signed in as the person who runs the step: everything it posts is in their name.
 - Titles follow conventional commits (`feat:`, `fix:`, `chore:`, `docs:`, `test:`, `refactor:`), as AGENTS.md says.
-- CodeRabbit reviews every pull request; its comments are read with the people's at `/6-code-review`.
+- CodeRabbit reviews a pull request only when someone comments `@coderabbitai review` (`.coderabbit.yaml`); its
+  comments are read with the people's at `/6-code-review`.
 - CI takes about 45 minutes per pull request (clang-tidy, the sanitizer and e2e jobs, the benchmarks).
 
 ## Release
