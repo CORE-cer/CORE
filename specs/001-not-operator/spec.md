@@ -118,7 +118,8 @@ error instead of a query (D5).
   names that say `NOT` takes an event type or negates the expected bits.** They describe the construction this spec
   replaces, and would mislead the next reader.
 - **D10. `NOT` reads the events of every stream the query reads (`FROM`), and only those.** The paper has one
-  stream; for a query it is the sequence of events of its streams, in the order they arrive. It is what `NOT` does
+  stream; for a query it is the sequence of events of its streams, in the order its quarantine passes them on
+  (`FIXED_TIME` and `BOUNDED_TIME` evaluate events in order of time, `DIRECT` as they arrive). It is what `NOT` does
   today.
 - **D11. A formula of any size is accepted inside `NOT`, and the cost per event stays within constitution II.** The
   automaton of `NOT(α)` grows with α, about multiplying the conditions of its `OR` branches, but it is built once per

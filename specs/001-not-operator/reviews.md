@@ -69,6 +69,11 @@ YYYY-MM-DD, or overruled YYYY-MM-DD: what instead (`ask` only)]
 - e2e (converge RB1, 2026-12-06): not needed: RB1's fix adds one unit test to `formula_to_ndcea.cpp`, nothing under `src/core_server/`, `src/shared/`, `src/pybind/` or a grammar
 - sanitizers (converge RB1, 2026-12-06): not needed: only a unit test changed; no thread, lock, ownership or online code
 
+- e2e (code review, 2026-12-06): passed, `make e2e` (125 passed, 6 online cases skipped by default), after the
+  fixes of CodeRabbit's threads
+- sanitizers (code review, 2026-12-06): not needed: the fixes of CodeRabbit's threads change `AndFormula`'s text and
+  trim `Intersection`'s product with the existing `RemoveUnreachableStates`, at query compile time; no thread, lock,
+  owned pointer or online code
 [- <extra check> (US1, or the step, YYYY-MM-DD): the result, and what was read or why (litespec's
 `docs/extra-checks.md#record`), "not needed" included. Delete the heading when the rules have no extra checks.]
 
@@ -112,3 +117,13 @@ it]
 - Round 1: no finding (no CRITICAL, HIGH, MEDIUM or LOW); `make test` passed in its run. No people's threads on the
   pull request (CodeRabbit skips drafts).
 - Result: approved 2026-12-06
+- People's threads (2026-12-06), CodeRabbit's four, from its review when the pull request left draft, before
+  `.coderabbit.yaml` turned automatic reviews off:
+  - `spec.md` D10, "in the order they arrive": fixed; D10 says the order its quarantine passes events on, which for
+    `FIXED_TIME` and `BOUNDED_TIME` is the order of time.
+  - `and_formula.hpp`, the catalog's query text loses an `AND`'s grouping: fixed; `AND` puts itself, and an `OR` or
+    `FILTER` operand, in parentheses (test "not of and keeps its grouping in the query text").
+  - `intersection.hpp`, a chain of `AND`s builds every pair of states before `NOT` trims them: fixed; `Intersection`
+    keeps only the pairs a run can reach (test "Intersection keeps only the state pairs a run can reach").
+  - `CEQLQueryParser.cpp` (`WhereVisitor`), an `AS` variable also holds the events read before its operand: declined
+    on the user's word: the `AS` outside `NOT` has done the same on `main`, so it is a roadmap item for both.

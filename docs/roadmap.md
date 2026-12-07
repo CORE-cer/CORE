@@ -52,6 +52,11 @@ when it gets a spec. Remove an item when its spec is built.
   in `BUY AS b ; NOT(SELL FILTER b[price > 100])` the inner filter doesn't compare against the outer `b`; and
   `SELECT s … WHERE BUY ; NOT(SELL AS s)` always outputs `s` empty. An error would catch these likely mistakes, at the
   cost of going beyond the paper.
+- **An `AS` variable holds only its own operand's events**: when the parser checks a filter's attributes, the
+  variable of `AS` is given every event read since the last `AS`, not only those of its operand, so in `BUY ; SELL AS
+  s` (and `NOT(BUY OR SELL AS s …)`) `s` holds `BUY` as well, and a filter on `s` naming an attribute only `BUY` has
+  passes the check (`WhereVisitor`'s `visitAs_cel_formula` and `visitAtomic_cel_formula_as`). An enclosing `AS`, as
+  in `(BUY ; SELL AS s) AS t`, gets nothing from inside. Fixing it rejects such queries, which parse today.
 - **Say why the formula inside `NOT` isn't atomic**: `NOT(BUY : SELL)`, `NOT(BUY+)` and `NOT(NOT(SELL))` give the
   parser's generic syntax error at the offending token; an error saying that `NOT` accepts only atomic formulas would
   tell the author the rule.
