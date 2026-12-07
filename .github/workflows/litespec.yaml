@@ -1,7 +1,7 @@
 name: litespec
 
 # litespec's close gate and check (.claude/litespec.md, Pipeline). The scripts are litespec's own, copied into
-# .github/litespec/ while litespec's repository is private (docs/roadmap.md).
+# .github/litespec/ while litespec's repository is private (CORE-187).
 
 on:
   pull_request:
