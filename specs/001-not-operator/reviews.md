@@ -105,3 +105,10 @@ it]
   of source besides tests and the generated parser.
 - The user's answer (2026-12-06): run it; push, open the pull request as a draft (the close gate holds the merge;
   `/6-code-review` takes it out of draft at its result), and close PR #180 pointing to it (D8).
+- Merge request: https://github.com/CORE-cer/CORE/pull/185
+- This run's answer (2026-12-06): push, post the findings and replies on the pull request, and take it out of draft
+  at the review's result.
+- Reviewer: claude [ab697c1e641184d49], launched 2026-12-06
+- Round 1: no finding (no CRITICAL, HIGH, MEDIUM or LOW); `make test` passed in its run. No people's threads on the
+  pull request (CodeRabbit skips drafts).
+- Result: approved 2026-12-06
