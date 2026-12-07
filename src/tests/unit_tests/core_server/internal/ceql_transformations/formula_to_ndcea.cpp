@@ -597,4 +597,12 @@ TEST_CASE("Not rejects automata that capture more than one event",
                     std::logic_error);
   REQUIRE_THROWS_AS(CEA::NotAtomic()(build_logical_cea(catalog, "H+")), std::logic_error);
 }
+
+TEST_CASE("Not rejects automata that accept without reading an event",
+          "[CEQL To LogicalCEA]") {
+  CEA::LogicalCEA cea(1);
+  cea.initial_states = Bitset::with_bit(0, 1);
+  cea.final_states = Bitset::with_bit(0, 1);
+  REQUIRE_THROWS_AS(CEA::NotAtomic()(std::move(cea)), std::logic_error);
+}
 }  // namespace CORE::Internal::CEQL::UnitTests::FormulaToLogicalCEATests

@@ -66,6 +66,8 @@ YYYY-MM-DD, or overruled YYYY-MM-DD: what instead (`ask` only)]
 - sanitizers (US3, 2026-12-06): not needed: only unit tests changed; no thread, lock, ownership or online code
 - e2e (converge, 2026-12-06): passed, `make e2e` (125 passed, 6 online cases skipped by default), on the whole feature
 - sanitizers (converge, 2026-12-06): passed, `make test SANITIZER=address` and `make test SANITIZER=thread` (187 + 9 test cases each), `make e2e-asan` and `make e2e-tsan` (default `K`, 20 passed each, no sanitizer report)
+- e2e (converge RB1, 2026-12-06): not needed: RB1's fix adds one unit test to `formula_to_ndcea.cpp`, nothing under `src/core_server/`, `src/shared/`, `src/pybind/` or a grammar
+- sanitizers (converge RB1, 2026-12-06): not needed: only a unit test changed; no thread, lock, ownership or online code
 
 [- <extra check> (US1, or the step, YYYY-MM-DD): the result, and what was read or why (litespec's
 `docs/extra-checks.md#record`), "not needed" included. Delete the heading when the rules have no extra checks.]
@@ -89,6 +91,11 @@ it]
   mean now; the area files hold no rule this changes. `make check` passed. The extra checks ran in full on the whole
   feature and passed (§ build › Checks); none was skipped by the user and no difference was accepted. Still the
   handoff's, per the plan: closing PR #180 once this one opens (D8).
+- Reviewer: claude [aec1dfec1226dbe33], launched 2026-12-06
+- Round 1: no CRITICAL, HIGH or MEDIUM finding. RB1 fixed (test "Not rejects automata that accept without reading
+  an event", which fails with `NotAtomic`'s guard removed); RB2 declined: P5 set the benchmark as a comparison with
+  `main`, whose grammar parses only the one-event-type `OR`, and D11 accepts the automaton's growth since it is built
+  once per query, not per event.
 
 ## code review
 
