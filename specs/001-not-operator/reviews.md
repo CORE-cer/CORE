@@ -96,7 +96,12 @@ it]
   an event", which fails with `NotAtomic`'s guard removed); RB2 declined: P5 set the benchmark as a comparison with
   `main`, whose grammar parses only the one-event-type `OR`, and D11 accepts the automaton's growth since it is built
   once per query, not per event.
+- Round 2: verdict approved; RB1 fixed, RB2's decline accepted.
+- Result: approved 2026-12-06
 
 ## code review
 
-[How much it is needed (needed, worth it, not needed) and why, the user's answer, then the loop's lines.]
+- Triage (2026-12-06): needed: it changes CEQL's grammar, an interface query authors depend on, and about 510 lines
+  of source besides tests and the generated parser.
+- The user's answer (2026-12-06): run it; push, open the pull request as a draft (the close gate holds the merge;
+  `/6-code-review` takes it out of draft at its result), and close PR #180 pointing to it (D8).
