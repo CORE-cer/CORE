@@ -37,6 +37,12 @@ when it gets a spec. Remove an item when its spec is built.
 
 ## Later (not ordered)
 
+- **`AND` between formulas outside `NOT`**: `AND` is accepted only inside `NOT` (decision 0001), though its
+  construction (`CEA::Intersection`) works on any two formulas; outside, it is a grammar alternative in `cel_formula`
+  and its visit. What it needs first: a benchmark, since outside `NOT` the product automaton is what runs per event
+  and its states multiply (constitution II); checks with `;`, `+`, `:+`, time windows and the selection strategies;
+  and whether the strict meaning (both sides bind the same variables) still fits, since `(BUY ; SELL AS s) AND
+  (BUY ; SELL)` would capture nothing.
 - **`AND` of a stream-qualified event and an unqualified one**: inside `NOT`, `Stock>SELL AND SELL` captures nothing,
   because `Stock>SELL` binds one more variable than `SELL`, so `NOT(Stock>SELL AND SELL)` captures every event. It
   follows the paper's strict `AND`; check whether users expect the two sides to agree, which would mean changing how
