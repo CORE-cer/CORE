@@ -95,6 +95,9 @@ What weighs most here, besides the reviewer's defaults:
 ## Merge requests
 
 - `gh` is signed in as the person who runs the step: everything it posts is in their name.
+- A pull request ends its body with a `Closes #<issue number>` line for each card its branch carries: the spec's or
+  the fix's, and the card of every fix made later on that branch (`/fix` adds its line with `gh pr edit <N> --body-file
+  <file>` when it makes the title again). The merge then closes each issue, and the board moves it to Done.
 - Titles follow conventional commits (`feat:`, `fix:`, `chore:`, `docs:`, `test:`, `refactor:`), as AGENTS.md says.
 - CodeRabbit reviews a pull request only when someone comments `@coderabbitai review` (`.coderabbit.yaml`); its
   comments are read with the people's at `/6-code-review`.
@@ -107,7 +110,22 @@ None. A merge into the base branch is the release; a GitHub release publishes `p
 
 ## Tracker
 
-None.
+A card is an issue of this repository, on the CORE board (github.com/orgs/CORE-cer/projects/3), worked with the
+project's own skill.
+
+- A card's key is `CORE-<issue number>`: `CORE-184` is issue #184. Branches, spec folders and card lines carry the
+  key; a pull request's body and GitHub's own links carry `#184`.
+- The board is kept light: a title, a short body (what is wrong or wanted, and why) and a type are all a new card
+  takes. No estimates, iterations or required assignees.
+- **Backlog to Ready is a person's move**, the yes to build a planned spec (`tracker.requires.build`): drag the card,
+  or answer `/4-build`'s question.
+- **Done is GitHub's move**: the merge closes the issue (see Merge requests) and the board moves a closed issue to
+  Done. No step moves a card there.
+- **A fix's card reaches In Review through the board**: litespec moves a fix's card only at its start, and the board's
+  "Pull request linked to issue" workflow moves it to In Review when the pull request that closes it opens.
+- A small fix needs no card. A bug someone reported already has one: its issue, typed `Bug` (its type is set on
+  GitHub when it lacks one, so the grill finds it).
+- Specs numbered before the board (`specs/001-not-operator/`) keep their numbers.
 
 ## Pipeline
 
