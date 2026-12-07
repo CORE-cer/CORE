@@ -64,6 +64,8 @@ YYYY-MM-DD, or overruled YYYY-MM-DD: what instead (`ask` only)]
 - sanitizers (US2, 2026-12-06): passed, `make test SANITIZER=address` (184 + 9 test cases), over `AndFormula`'s ownership of its sides and `Intersection`'s product states; the thread sanitizer and the sanitizer e2e runs left for converge, as the plan says (nothing here touches threads or the online path)
 - e2e (US3, 2026-12-06): not needed: US3 adds three test cases to `not-eval.cpp` and changes nothing under `src/core_server/`, `src/shared/`, `src/pybind/`, a grammar or a dataset
 - sanitizers (US3, 2026-12-06): not needed: only unit tests changed; no thread, lock, ownership or online code
+- e2e (converge, 2026-12-06): passed, `make e2e` (125 passed, 6 online cases skipped by default), on the whole feature
+- sanitizers (converge, 2026-12-06): passed, `make test SANITIZER=address` and `make test SANITIZER=thread` (187 + 9 test cases each), `make e2e-asan` and `make e2e-tsan` (default `K`, 20 passed each, no sanitizer report)
 
 [- <extra check> (US1, or the step, YYYY-MM-DD): the result, and what was read or why (litespec's
 `docs/extra-checks.md#record`), "not needed" included. Delete the heading when the rules have no extra checks.]
@@ -78,6 +80,15 @@ YYYY-MM-DD, or overruled YYYY-MM-DD: what instead (`ask` only)]
 it]
 
 ## converge
+
+- Own pass (2026-12-06): gate passed (every task `[X]`; nothing parked, no questions). Read the code against US1.1 to
+  US3.3, D1 to D11 and P1 to P5: each has its code and a test, and no gap was found. Every formula visitor
+  (`FormulaToLogicalCEA`, `GetAllASVariablesVisitor`, `GetAllAtomicFilters`) handles `AndFormula` and `NotFormula`;
+  no old name (`NegateExpected`, `NotEventTypeFormula`, `not_event_type_atomic_cel_formula`) is left; formulas are
+  never serialized, so the online path is untouched. The glossary and decision 0001 already say what `NOT` and `AND`
+  mean now; the area files hold no rule this changes. `make check` passed. The extra checks ran in full on the whole
+  feature and passed (§ build › Checks); none was skipped by the user and no difference was accepted. Still the
+  handoff's, per the plan: closing PR #180 once this one opens (D8).
 
 ## code review
 
