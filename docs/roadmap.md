@@ -59,6 +59,12 @@ Nothing.
 - **Say why the formula inside `NOT` isn't atomic**: `NOT(BUY : SELL)`, `NOT(BUY+)` and `NOT(NOT(SELL))` give the
   parser's generic syntax error at the offending token; an error saying that `NOT` accepts only atomic formulas would
   tell the author the rule.
+- **LLVM 23 for formatting and static analysis**: CI, `make fmt` and `make tidy` pin clang-format and clang-tidy 21
+  (`LLVM_VERSION` in the Makefile, the workflows' LLVM apt source). clang-tidy 23 adds checks that `.clang-tidy`'s
+  `bugprone-*` turns on and that fail on code as it is (`bugprone-signed-bitwise`,
+  `bugprone-unsafe-to-allow-exceptions`), and clang-format 23 may format some code differently. Moving means fixing or
+  turning off those checks, reformatting `src/` in one commit, and LLVM's apt repository for 23 in every workflow;
+  it goes well with CI on Ubuntu 26.04.
 - **CI on Ubuntu 26.04**: the workflows are pinned to `ubuntu-24.04`, since they install clang 21 from LLVM's 24.04
   (noble) repository; on `ubuntu-latest` (26.04) the thread sanitizer e2e job failed before running any test, with
   pytest given its own script as a test path. Moving means LLVM's repository for 26.04, then the sanitizer jobs again.
