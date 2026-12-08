@@ -58,9 +58,7 @@ class GenericEvaluator {
         }
         uint64_t attribute_index = indexes[event_type_id];
         // This should not be null
-        time = CEA::OptionalAttributeAccessor<Types::IntValue>::get(event, attribute_index)
-                 ->get()
-                 .val;
+        time = CEA::OptionalAttributeAccessor<int64_t>::get(event, attribute_index).value();
         break;
       }
       default:

@@ -73,21 +73,20 @@ class NonStronglyTypedAttribute : public MathExpr<GlobalType> {
 
   template <typename LocalType>
   std::optional<GlobalType> eval(Types::EventWrapper& event, size_t pos) {
-    auto val = OptionalAttributeAccessor<typename ToCoreType<LocalType>::type>::get(event,
-                                                                                    pos);
+    auto val = OptionalAttributeAccessor<LocalType>::get(event, pos);
     if (!val.has_value()) {
       return std::nullopt;
     } else if constexpr (std::is_same_v<GlobalType, LocalType>) {
-      return val->get().val;
+      return val;
     } else if constexpr (std::is_same_v<GlobalType, std::string_view>) {
-      stored_string = std::to_string(val->get().val);  // It is not a string already.
+      stored_string = std::to_string(val.value());  // It is not a string already.
       return stored_string;
     } else if constexpr (std::is_same_v<LocalType, std::string_view>) {
       assert(false
              && "Local Type is string and global type is not, this should never happen.");
       return {};
     } else {
-      return static_cast<GlobalType>(val->get().val);
+      return static_cast<GlobalType>(val.value());
     }
   }
 

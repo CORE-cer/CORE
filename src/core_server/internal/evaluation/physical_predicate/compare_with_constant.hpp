@@ -14,7 +14,6 @@
 #include "cassert"
 #include "comparison_type.hpp"
 #include "core_server/internal/evaluation/physical_predicate/accessor.hpp"
-#include "core_server/internal/evaluation/physical_predicate/compare_with_attribute.hpp"
 #include "physical_predicate.hpp"
 #include "shared/datatypes/eventWrapper.hpp"
 #include "truth_value.hpp"
@@ -49,22 +48,21 @@ class CompareWithConstant : public PhysicalPredicate {
 
   TruthValue eval(Types::EventWrapper& event) override {
     ZoneScopedN("CompareWithConstant::eval()");
-    auto attribute_val = OptionalAttributeAccessor<
-      typename ToCoreType<ValueType>::type>::get(event, pos_to_compare);
+    auto attribute_val = OptionalAttributeAccessor<ValueType>::get(event, pos_to_compare);
     if (!attribute_val.has_value())
       return TruthValue::UNKNOWN;
     else if constexpr (Comp == ComparisonType::EQUALS)
-      return attribute_val->get().val == constant_val ? TRUE : FALSE;
+      return attribute_val == constant_val ? TRUE : FALSE;
     else if constexpr (Comp == ComparisonType::GREATER)
-      return attribute_val->get().val > constant_val ? TRUE : FALSE;
+      return attribute_val > constant_val ? TRUE : FALSE;
     else if constexpr (Comp == ComparisonType::GREATER_EQUALS)
-      return attribute_val->get().val >= constant_val ? TRUE : FALSE;
+      return attribute_val >= constant_val ? TRUE : FALSE;
     else if constexpr (Comp == ComparisonType::LESS_EQUALS)
-      return attribute_val->get().val <= constant_val ? TRUE : FALSE;
+      return attribute_val <= constant_val ? TRUE : FALSE;
     else if constexpr (Comp == ComparisonType::LESS)
-      return attribute_val->get().val < constant_val ? TRUE : FALSE;
+      return attribute_val < constant_val ? TRUE : FALSE;
     else if constexpr (Comp == ComparisonType::NOT_EQUALS)
-      return attribute_val->get().val != constant_val ? TRUE : FALSE;
+      return attribute_val != constant_val ? TRUE : FALSE;
     else
       assert(false && "Operator() not implemented for some ComparisonType");
   }
