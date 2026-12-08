@@ -4,13 +4,14 @@
 #include <set>
 #include <string>
 
+#include "core_server/internal/ceql/cel_formula/formula/and_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/as_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/contiguous_iteration_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/contiguous_sequencing_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/filter_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/non_contiguous_iteration_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/non_contiguous_sequencing_formula.hpp"
-#include "core_server/internal/ceql/cel_formula/formula/not_event_type_formula.hpp"
+#include "core_server/internal/ceql/cel_formula/formula/not_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/or_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/visitors/formula_visitor.hpp"
 
@@ -52,14 +53,17 @@ struct GetAllASVariablesVisitor : public FormulaVisitor {
     formula.right->accept_visitor(*this);
   }
 
+  void visit(AndFormula& formula) override {
+    formula.left->accept_visitor(*this);
+    formula.right->accept_visitor(*this);
+  }
+
   void visit(ContiguousIterationFormula& formula) override {
     formula.formula->accept_visitor(*this);
   }
 
   void visit(FilterFormula& formula) override { formula.formula->accept_visitor(*this); }
 
-  void visit(NotEventTypeFormula& formula) override {
-    formula.not_formula->accept_visitor(*this);
-  }
+  void visit(NotFormula& formula) override { formula.formula->accept_visitor(*this); }
 };
 }  // namespace CORE::Internal::CEQL

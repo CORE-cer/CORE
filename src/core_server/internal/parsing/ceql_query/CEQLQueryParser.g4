@@ -48,7 +48,7 @@ from_clause
 cel_formula
  : LEFT_PARENTHESIS cel_formula RIGHT_PARENTHESIS     # par_cel_formula
  | s_event_name                                       # event_type_cel_formula
- | K_NOT LEFT_PARENTHESIS atomic_cel_formula RIGHT_PARENTHESIS   # not_event_type_atomic_cel_formula
+ | K_NOT LEFT_PARENTHESIS atomic_cel_formula RIGHT_PARENTHESIS   # not_cel_formula
  | cel_formula K_AS event_name                        # as_cel_formula
  | cel_formula PLUS                                   # non_contiguous_iteration_cel_formula
  | cel_formula COLON_PLUS                             # contiguous_iteration_cel_formula
@@ -173,8 +173,12 @@ event_name
  ;
 
 atomic_cel_formula
- : s_event_name                                   # atomic_cel_formula_r
- | atomic_cel_formula K_FILTER filter             # atomic_cel_formula_filter
+ : LEFT_PARENTHESIS atomic_cel_formula RIGHT_PARENTHESIS   # par_atomic_cel_formula
+ | s_event_name                                            # atomic_cel_formula_r
+ | atomic_cel_formula K_AS event_name                      # atomic_cel_formula_as
+ | atomic_cel_formula K_AND atomic_cel_formula             # atomic_cel_formula_and
+ | atomic_cel_formula K_OR atomic_cel_formula              # atomic_cel_formula_or
+ | atomic_cel_formula K_FILTER filter                      # atomic_cel_formula_filter
  ;
 
 stream_name

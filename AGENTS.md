@@ -14,7 +14,7 @@ Use `make` from the repository root; `make help` lists every target. The Makefil
 | `make test-files FILES="src/tests/unit_tests/.../x.cpp"` | Build + run those files' unit tests (selected by file name: a test file of the same name elsewhere runs too) |
 | `make valgrind` | Build + run the unit tests under valgrind |
 | `make fmt` / `make fmt-check` | Reformat `src/` / fail if anything is unformatted (requires clang-format 21, CI's version) |
-| `make tidy` | clang-tidy static analysis (slow) |
+| `make tidy` | clang-tidy static analysis (slow; requires clang-tidy 21, CI's version) |
 | `make grammar` | Regenerate ANTLR grammar files |
 | `make pycer` | Rebuild and reinstall the Python bindings |
 | `make e2e`, `make e2e-online` | Rebuild pycer, then run the e2e query tests |

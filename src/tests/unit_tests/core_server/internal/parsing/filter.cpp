@@ -19,7 +19,8 @@
 #include "core_server/internal/ceql/cel_formula/filters/or_filter.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/filter_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/formula.hpp"
-#include "core_server/internal/ceql/cel_formula/formula/not_event_type_formula.hpp"
+#include "core_server/internal/ceql/cel_formula/formula/not_formula.hpp"
+#include "core_server/internal/ceql/cel_formula/formula/or_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/predicate/inequality_predicate.hpp"
 #include "core_server/internal/ceql/query/from.hpp"
 #include "core_server/internal/ceql/query/where.hpp"
@@ -50,7 +51,6 @@ std::string create_query(std::string filter_clause) {
   // clang-format on
 }
 
-// Agregue esto para hacer el test de FILTER NOT
 std::string create_not_query(std::string not_clause) {
   // clang-format off
   return "SELECT ALL * \n"
@@ -67,7 +67,6 @@ Where parse_where(std::string query) {
     {"S", {{"H", {}}, {"T", {temp}}}});
   stream_info = catalog.add_stream_type({"S1", {{"H", {}}, {"t2", {temp}}}});
   stream_info = catalog.add_stream_type({"S2", {{"H", {}}, {"S", {}}}});
-  // Agregue esto para hacer el test de FILTER NOT
   stream_info = catalog.add_stream_type({"S3", {{"H", {}}, {"T", {temp}}}});
 
   antlr4::ANTLRInputStream input(query);
@@ -189,13 +188,29 @@ TEST_CASE("or filter works", "[Predicate, Inequality]") {
   REQUIRE(filter->equals(expected_filter.get()));
 }
 
-// Test de FILTER NOT
 TEST_CASE("not event filter", "[Where, Not, FILTER]") {
   auto query = create_not_query("T FILTER T[temp>2]");
   auto formula = parse_formula(query);
-  auto expected_formula = std::make_unique<CEQL::NotEventTypeFormula>(
+  auto expected_formula = std::make_unique<CEQL::NotFormula>(
     std::make_unique<CEQL::FilterFormula>(
       make_unique<EventTypeFormula>("T"),
+      make_unique<AtomicFilter>(
+        "T",
+        make_unique<InequalityPredicate>(make_unique<Attribute>("temp"),
+                                         InequalityPredicate::LogicalOperation::GREATER,
+                                         make_unique<IntegerLiteral>(2)))));
+  INFO("Expected: " + expected_formula->to_string());
+  INFO("Got: " + formula->to_string());
+  REQUIRE(formula->equals(expected_formula.get()));
+}
+
+TEST_CASE("not of or filter binds loosest", "[Where, Not, FILTER]") {
+  auto query = create_not_query("H OR T FILTER T[temp>2]");
+  auto formula = parse_formula(query);
+  auto expected_formula = std::make_unique<CEQL::NotFormula>(
+    std::make_unique<CEQL::FilterFormula>(
+      make_unique<CEQL::OrFormula>(make_unique<EventTypeFormula>("H"),
+                                   make_unique<EventTypeFormula>("T")),
       make_unique<AtomicFilter>(
         "T",
         make_unique<InequalityPredicate>(make_unique<Attribute>("temp"),
