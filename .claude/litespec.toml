@@ -85,7 +85,7 @@ subtask_done = ""                      # the status a finished subtask takes; ""
 [tracker.on]                           # a moment of the work = the status its step moves the card to. litespec knows
                                        # no statuses: these are the board's own names. A moment left "" is a move
                                        # litespec never makes (a person's, or the pipeline's): its step says so.
-plan_committed = "Backlog"             # /3-plan committed the spec and its plan
+plan_committed = "Ready"               # /3-plan committed the spec and its plan
 build_started = "In Progress"          # /4-build starts
 review_opened = "In Review"            # the merge request is open for people (/5-converge, or /6-code-review)
 closed = ""                            # /7-close: the spec says Built
@@ -97,7 +97,7 @@ fix_closed = ""                        # a fix closes (/fix, or the code review 
 [tracker.requires]                     # a step = the statuses its card must be in to start; [] = it never waits.
                                        # A person's move is the yes: no step moves a card into one of these. The
                                        # first listed is where "go on and move the card" moves it.
-build = ["Ready"]                      # (["Ready to build"]): the team's yes to build
+build = []                             # (["Ready to build"]): the team's yes to build
 code_review = []                       # only its review of people's comments (["In review"])
 close = []                             # (["In review"]): someone took the review
 fix = []

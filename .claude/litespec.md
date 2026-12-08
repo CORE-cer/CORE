@@ -117,8 +117,8 @@ project's own skill.
   key; a pull request's body and GitHub's own links carry `#184`.
 - The board is kept light: a title, a short body (what is wrong or wanted, and why) and a type are all a new card
   takes. No estimates, iterations or required assignees.
-- **Backlog to Ready is a person's move**, the yes to build a planned spec (`tracker.requires.build`): drag the card,
-  or answer `/4-build`'s question.
+- **Ready means planned**: Backlog holds cards with no plan yet, specs being written included. `/3-plan`'s handoff
+  asks to move the card to Ready, and that yes is the yes to build: `/4-build` waits for no column.
 - **Done is GitHub's move**: the merge closes the issue (see Merge requests) and the board moves a closed issue to
   Done. No step moves a card there.
 - **A fix's card reaches In Review through the board**: litespec moves a fix's card only at its start, and the board's
