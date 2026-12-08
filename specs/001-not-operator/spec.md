@@ -3,7 +3,7 @@
 **Branch**: `feature/001-not-operator`
 **Base**: `main`
 **Created**: 2026-12-06
-**Status**: Built 2026-12-06
+**Status**: Built 2026-12-08
 **Input**: Grilled with the user on 2026-12-06, from their request to formalize `NOT` after the paper and fix it,
 and from the unmerged PR #180 (`fix/not-atomic-semantics`), specified with OpenSpec before litespec.
 

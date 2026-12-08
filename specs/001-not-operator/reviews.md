@@ -127,3 +127,8 @@ it]
     keeps only the pairs a run can reach (test "Intersection keeps only the state pairs a run can reach").
   - `CEQLQueryParser.cpp` (`WhereVisitor`), an `AS` variable also holds the events read before its operand: declined
     on the user's word: the `AS` outside `NOT` has done the same on `main`, so it is a roadmap item for both.
+- CI's clang-tidy (2026-12-08), after the close: failed on `intersection.hpp`, where the code review's fix uses
+  `std::move` without `<utility>` (`misc-include-cleaner`); it stops at the first failure. Fixed. clang-tidy had never
+  run locally: `make tidy` ran the system's clang-tidy 23, which fails on code CI accepts, so it now takes clang-tidy
+  21, as `make fmt` takes clang-format 21; with it, the branch's changed sources pass. Moving to LLVM 23 is a
+  roadmap item.
