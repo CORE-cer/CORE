@@ -21,7 +21,9 @@ Python. What it does and for whom: the product document (`documents.product`).
 - `commands.checks` is the fast gate (format check, unit and third-party tests). The e2e and sanitizer tests are
   slower and run when a change can affect them: see Extra checks. clang-tidy (`make tidy`, about half an hour) runs
   in CI on every pull request; run it locally when a change touches many files or adds a new pattern.
-- `make fmt-check` and `make fmt` need clang-format 21, CI's version: other versions format some code differently.
+- `make fmt-check` and `make fmt` need clang-format 21, and `make tidy` clang-tidy 21, CI's versions: other versions
+  format some code differently, and clang-tidy 23 adds checks that fail on code CI accepts (`LLVM_VERSION` in the
+  Makefile; roadmap).
 - `make pycer` rebuilds the Python bindings from scratch (about a minute). Plain `uv run pytest` does not rebuild
   them after C++ changes and can test stale bindings: the `make e2e*` targets rebuild first.
 - `make test-files` runs the unit tests of the given test files only (Catch2 tags each test case with its file's

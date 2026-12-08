@@ -27,7 +27,7 @@ if [ "${FAIL_FAST:-false}" = "true" ]; then
     halt_flag="--halt now,fail=1"
 fi
 
-parallel --bar --jobs $number_of_cores $halt_flag clang-tidy -p build/${BUILD_TYPE}/compile_commands.json --header-filter=".*\/src\/.*" -system-headers ::: $files
+parallel --bar --jobs $number_of_cores $halt_flag "${CLANG_TIDY:-clang-tidy}" -p build/${BUILD_TYPE}/compile_commands.json --header-filter=".*\/src\/.*" -system-headers ::: $files
 clang_tidy_result=$?
 
 
