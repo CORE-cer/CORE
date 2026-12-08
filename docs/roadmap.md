@@ -64,7 +64,12 @@ Nothing.
   `bugprone-*` turns on and that fail on code as it is (`bugprone-signed-bitwise`,
   `bugprone-unsafe-to-allow-exceptions`), and clang-format 23 may format some code differently. Moving means fixing or
   turning off those checks, reformatting `src/` in one commit, and LLVM's apt repository for 23 in every workflow;
-  it goes well with CI on Ubuntu 26.04.
+  it goes well with CI on Ubuntu 26.04. Pinning them through `uv` instead would make the move a version bump: PyPI
+  publishes both tools as wheels (`clang-format`, `clang-tidy`), so a dependency group in `pyproject.toml` locks the
+  version in `uv.lock` for every developer and CI, and the Makefile and workflows call `uv run clang-format` and `uv
+  run clang-tidy` (the `CLANG_FORMAT` and `CLANG_TIDY` lookups and the workflows' LLVM step for them go). Check first
+  that the clang-tidy wheel finds the compiler's builtin headers on this code. The compiler and clangd stay outside
+  it: CI builds with clang 21 and gcc 14, and clangd is each person's editor.
 - **CI on Ubuntu 26.04**: the workflows are pinned to `ubuntu-24.04`, since they install clang 21 from LLVM's 24.04
   (noble) repository; on `ubuntu-latest` (26.04) the thread sanitizer e2e job failed before running any test, with
   pytest given its own script as a test path. Moving means LLVM's repository for 26.04, then the sanitizer jobs again.
