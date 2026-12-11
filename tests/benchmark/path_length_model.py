@@ -302,7 +302,28 @@ def load_pipeline_rows(results: Path) -> tuple[list[dict], list[dict]]:
     return total, predicate
 
 
-def dump_trees(build_dir: Path, query_order: list[str], out_path: Path) -> Path:
+def load_decomp_rows(decomp: Path, baseline: str, tree: str) -> tuple[list[dict], list[dict]]:
+    """smart_homes rows from a replay-decomposition dir (decompose.py's
+    decomposition.csv, e.g. S13's s13_corpus_decomp), in the same shape as
+    load_pipeline_rows: `baseline` and `tree` are renamed to the strategy names
+    load_deltas compares ("baseline", "minterm_tree"), and the per-event
+    times (E_ns, predicate_ns = P - H) become whole-run seconds, so that
+    load_deltas' (baseline - tree) / events gives the same µs per event."""
+    total, predicate = [], []
+    names = {baseline: "baseline", tree: "minterm_tree"}
+    for r in load_rows(decomp / "decomposition.csv"):
+        if r["dataset"] != "smart_homes" or r["strategy"] not in names:
+            continue
+        n = int(r["events"])
+        row = {"query": r["query"], "strategy": names[r["strategy"]], "event_count": n,
+               "matches": r["matches"]}
+        total.append({**row, "total_time_s": float(r["E_ns"]) * n / 1e9})
+        predicate.append({**row, "predicate_time_s": float(r["predicate_ns"]) * n / 1e9})
+    return total, predicate
+
+
+def dump_trees(build_dir: Path, query_order: list[str], out_path: Path,
+               strategy: str = "minterm_tree") -> Path:
     """Runs core_bench --dump-tree for every query, in query_order (the order
     extract_all_trees zips names with blocks), into one log file."""
     core_bench = build_dir / "core_bench"
@@ -310,7 +331,7 @@ def dump_trees(build_dir: Path, query_order: list[str], out_path: Path) -> Path:
         for name in query_order:
             result = subprocess.run(
                 [str(core_bench), "--dataset", "smart_homes", "--query", name,
-                 "--strategy", "minterm_tree", "--dump-tree"],
+                 "--strategy", strategy, "--dump-tree"],
                 capture_output=True, text=True, check=True,
             )
             out.write(result.stdout)
@@ -489,29 +510,48 @@ def run_fit(label: str, time_column: str, query_order, trees, n_real, sel, csv_r
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--results", type=Path, required=True,
+    parser.add_argument("--results", type=Path,
                         help="a run_overnight.sh results directory (needs S1 and S2)")
+    parser.add_argument("--decomp", type=Path,
+                        help="instead of --results: a replay-decomposition dir (decomposition"
+                             ".csv), e.g. S13's s13_corpus_decomp; fits E and P - H")
+    parser.add_argument("--baseline", default="baseline",
+                        help="with --decomp: the baseline's strategy name")
+    parser.add_argument("--tree", default="minterm_tree",
+                        help="with --decomp: the tree's strategy name (also used for the "
+                             "tree dump, without its +switch suffixes)")
     parser.add_argument("--build-dir", type=Path, default=PROJECT_ROOT / "build/Release-opt",
                         help="where core_bench lives (for the tree dump)")
     parser.add_argument("--tree-log", type=Path,
                         help="reuse this tree dump instead of running core_bench")
     args = parser.parse_args()
+    if (args.results is None) == (args.decomp is None):
+        parser.error("give exactly one of --results and --decomp")
+    out_dir = args.results or args.decomp
 
     query_files = sorted(glob.glob(str(QUERIES_DIR / "*.txt")))
     query_order = [Path(f).name for f in query_files]
+    # The engine switches change how atoms are read, not the tree's shape, so
+    # the dump uses the tree's name without them.
+    dump_strategy = args.tree.split("+")[0] if args.decomp else "minterm_tree"
     log_path = args.tree_log or dump_trees(
-        args.build_dir, query_order, args.results / "tree_dump_smart_homes.log")
+        args.build_dir, query_order, out_dir / f"tree_dump_smart_homes_{dump_strategy}.log",
+        dump_strategy)
     trees, n_real = extract_all_trees(log_path, query_order)
 
     sel = Selectivity(SMART_HOMES / "smart_homes_data.csv")
-    total_rows, predicate_rows = load_pipeline_rows(args.results)
+    if args.decomp:
+        total_rows, predicate_rows = load_decomp_rows(args.decomp, args.baseline, args.tree)
+    else:
+        total_rows, predicate_rows = load_pipeline_rows(args.results)
 
     fused_rows, fused_fit = run_fit(
-        "Total time (plain chrono loop_s)", "total_time_s",
+        "Total time (E)" if args.decomp else "Total time (plain chrono loop_s)", "total_time_s",
         query_order, trees, n_real, sel, total_rows,
     )
     pred_rows, pred_fit = run_fit(
-        "Predicate time (Tracy predicate_corr_s)", "predicate_time_s",
+        "Predicate time (P - H)" if args.decomp else "Predicate time (Tracy predicate_corr_s)",
+        "predicate_time_s",
         query_order, trees, n_real, sel, predicate_rows,
     )
 
