@@ -12,7 +12,7 @@ max_stories = 3                        # more stories than this in one spec, and
 [branches]
 base = "main"                          # merge requests go into origin/<base>; the close gate counts from it
 production = ""                        # the branch /release merges into; "" = a merge into the base is the release
-spec_key = "number"                    # "number": three digits (021) | "card": the card's key (ABC-123; a number
+spec_key = "card"                      # "number": three digits (021) | "card": the card's key (ABC-123; a number
                                        # without a card), needs a tracker
 worktrees = "../{repo}-worktrees/{name}"   # where a new worktree goes; {repo}: the main checkout's folder name;
                                        # {name}: the branch's name without feature/ or fix/ (021-access)
@@ -39,7 +39,7 @@ principles = "docs/principles.md"      # MUST rules; a conflict with one is crit
 product = "PRODUCT.md"                 # users, purpose, what it is not
 glossary = "docs/glossary.md"          # the words in use, with the list of areas
 decisions = "docs/decisions/"          # decision records (format and the Replaces rule in its README)
-roadmap = "docs/roadmap.md"            # work ahead; false when it lives elsewhere (the rules say where)
+roadmap = false                        # work ahead; false when it lives elsewhere (the rules say where)
 pending_cleanups = false               # what is left to drop later, where old and new schemas overlap
 
 [building]
@@ -74,10 +74,10 @@ host = "github"                        # "gitlab" (glab) | "github" (gh): litesp
 title_keys = "none"                    # card keys in titles: "all" | "release" (only the release's) | "none"
 
 [tracker]                              # skill = "": no cards; no step touches one
-skill = ""                             # the skill that works the cards (a person's litespec.local.toml may name another)
-card_line = ""                         # the header line a spec and a fix record carry: **<card_line>**: <key>
-spec_card = ""                         # a spec's card type
-fix_cards = []                         # a fix's card types
+skill = "github-cards"                 # the skill that works the cards (a person's litespec.local.toml may name another)
+card_line = "Card"                     # the header line a spec and a fix record carry: **<card_line>**: <key>
+spec_card = "Feature"                  # a spec's card type
+fix_cards = ["Bug", "Task"]            # a fix's card types
 moves_without_asking = false           # moves and attachments run without asking (each step's report says them)
 subtasks = false                       # a subtask per story and per review round's fixes
 subtask_done = ""                      # the status a finished subtask takes; "" = litespec leaves subtasks where they are
@@ -85,13 +85,13 @@ subtask_done = ""                      # the status a finished subtask takes; ""
 [tracker.on]                           # a moment of the work = the status its step moves the card to. litespec knows
                                        # no statuses: these are the board's own names. A moment left "" is a move
                                        # litespec never makes (a person's, or the pipeline's): its step says so.
-plan_committed = ""                    # /3-plan committed the spec and its plan
-build_started = ""                     # /4-build starts
-review_opened = ""                     # the merge request is open for people (/5-converge, or /6-code-review)
+plan_committed = "Ready"               # /3-plan committed the spec and its plan
+build_started = "In Progress"          # /4-build starts
+review_opened = "In Review"            # the merge request is open for people (/5-converge, or /6-code-review)
 closed = ""                            # /7-close: the spec says Built
 release_opened = ""                    # /release opened the merge request into production
 released = ""                          # /release, after the merge: the pipeline and the health check passed
-fix_started = ""                       # /fix starts
+fix_started = "In Progress"            # /fix starts
 fix_closed = ""                        # a fix closes (/fix, or the code review that follows it)
 
 [tracker.requires]                     # a step = the statuses its card must be in to start; [] = it never waits.
