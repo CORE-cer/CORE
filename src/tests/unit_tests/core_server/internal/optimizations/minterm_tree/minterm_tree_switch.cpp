@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "core_server/internal/evaluation/evaluation_context.hpp"
+#include "core_server/internal/optimizations/equality_switch_keys.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
 #include "core_server/internal/optimizations/short_circuit_strategy.hpp"
 #include "core_server/internal/optimizations/string_equality_strategy.hpp"
@@ -51,7 +52,8 @@ CeqlParityChecker checker(const std::string& filter,
                           Evaluation::EngineSwitches engine_switches,
                           size_t min_chain,
                           TLS layout = TLS::PointerBranch,
-                          SCS short_circuit = SCS::Off) {
+                          SCS short_circuit = SCS::Off,
+                          EqualitySwitchKeys keys = EqualitySwitchKeys::All) {
   return CeqlParityChecker(filter,
                            process_catalog,
                            StringEqualityStrategy::InternedEquality,
@@ -59,7 +61,8 @@ CeqlParityChecker checker(const std::string& filter,
                            layout,
                            engine_switches,
                            short_circuit,
-                           min_chain);
+                           min_chain,
+                           keys);
 }
 
 // event1s over the integers `ints` (as Integer1, with Integer2 cycling over
@@ -157,6 +160,49 @@ TEST_CASE("A string equality ladder is walked as one switch",
   check_all(on,
             events({0, 1},
                    {"AAPL", "MSFT", "GOOG", "AMZN", "", "AAP", "AAPL ", "aapl", "ZZZZ"}));
+}
+
+TEST_CASE("IntegersOnly keeps the integer switches and drops the string one",
+          "[MintermTreeEvaluator][Optimizations][Switch]") {
+  // A ticker ladder and a household-style ladder in one query: the strings
+  // are tested first (discovery order), so each of their branches carries an
+  // integer chain.
+  const std::string filter =
+    "event1[String = 'AAPL'] AND event1[String = 'MSFT'] AND event1[String = 'GOOG'] AND "
+    "event1[Integer1 = 1] AND event1[Integer1 = 2] AND event1[Integer1 = 3]";
+  for (SCS short_circuit : {SCS::Off, SCS::Both}) {
+    INFO("short-circuit " << static_cast<int>(short_circuit));
+    CeqlParityChecker all = checker(filter,
+                                    switches(false, false),
+                                    2,
+                                    TLS::PointerBranch,
+                                    short_circuit,
+                                    EqualitySwitchKeys::All);
+    CeqlParityChecker ints = checker(filter,
+                                     switches(false, false),
+                                     2,
+                                     TLS::PointerBranch,
+                                     short_circuit,
+                                     EqualitySwitchKeys::IntegersOnly);
+    const std::vector<size_t> all_lengths = all.checker.minterm.debug_equality_switches(
+      kEvent1);
+    const std::vector<size_t> int_lengths = ints.checker.minterm.debug_equality_switches(
+      kEvent1);
+    // All: the string chain first (pre-order, it is the root), then one
+    // integer chain per string branch. IntegersOnly: the same minus the first.
+    REQUIRE(!int_lengths.empty());
+    REQUIRE(all_lengths.size() == int_lengths.size() + 1);
+    CHECK(std::vector<size_t>(all_lengths.begin() + 1, all_lengths.end()) == int_lengths);
+    for (size_t length : int_lengths) CHECK(length == 3);
+    // The same tree either way.
+    CHECK(all.checker.minterm.debug_leaf_count(kEvent1)
+          == ints.checker.minterm.debug_leaf_count(kEvent1));
+    CHECK(ints.checker.minterm.describe().find("integer keys only") != std::string::npos);
+    CHECK(all.checker.minterm.describe().find("integer keys only") == std::string::npos);
+    const std::vector<std::string> tickers = {"AAPL", "MSFT", "GOOG", "", "AMZN", "aapl"};
+    check_all(all, events(kInts, tickers));
+    check_all(ints, events(kInts, tickers));
+  }
 }
 
 TEST_CASE("Strongly typed equalities get switches without any engine switch",

@@ -22,6 +22,7 @@
 #include "core_server/internal/evaluation/physical_predicate/or_predicate.hpp"
 #include "core_server/internal/evaluation/physical_predicate/physical_predicate.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
+#include "core_server/internal/optimizations/equality_switch_keys.hpp"
 #include "core_server/internal/optimizations/minterm_tree/atom_extractor.hpp"
 #include "core_server/internal/optimizations/minterm_tree/atom_ordering.hpp"
 #include "core_server/internal/optimizations/minterm_tree/equality_switch.hpp"
@@ -135,6 +136,7 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   // with the branch walk, every chain of at least that many equality tests on
   // one attribute is walked as one table lookup (see equality_switch.hpp);
   // the trees and their answers are unchanged, other layouts ignore it.
+  // `equality_switch_keys` = IntegersOnly leaves string chains as tests.
   explicit MintermTreeEvaluator(
     const std::vector<std::shared_ptr<CEA::PhysicalPredicate>>& predicates,
     size_t max_leaves_per_tree = kMaxLeavesPerTree,
@@ -144,7 +146,8 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     OpaqueAtomMergingStrategy opaque_atom_merging = OpaqueAtomMergingStrategy::Off,
     const Evaluation::EvaluationContext& context = {},
     ShortCircuitStrategy short_circuit = ShortCircuitStrategy::Off,
-    size_t equality_switch_min_chain = 0)
+    size_t equality_switch_min_chain = 0,
+    EqualitySwitchKeys equality_switch_keys = EqualitySwitchKeys::All)
       : predicates_(predicates),
         context_(context),
         max_leaves_per_tree_(max_leaves_per_tree),
@@ -154,6 +157,7 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
         opaque_atom_merging_(opaque_atom_merging),
         short_circuit_(short_circuit),
         equality_switch_min_chain_(equality_switch_min_chain),
+        equality_switch_keys_(equality_switch_keys),
         translator_(ctx_, string_equality, opaque_atom_merging),
         algebra_(ctx_) {
     build();
@@ -647,7 +651,10 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
         out += "; equality switches: " + std::to_string(switches) + " ("
                + std::to_string(values) + " values in all, largest "
                + std::to_string(largest) + ", chains of at least "
-               + std::to_string(std::max<size_t>(equality_switch_min_chain_, 2)) + ")";
+               + std::to_string(std::max<size_t>(equality_switch_min_chain_, 2))
+               + (equality_switch_keys_ == EqualitySwitchKeys::IntegersOnly
+                    ? ", integer keys only)"
+                    : ")");
       } else {
         out += "; equality switches: not used by this tree layout";
       }
@@ -763,6 +770,8 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   // Backlog item 37: the shortest chain of equality tests given a switch (0 =
   // off), and per event type the length of each chain that got one.
   size_t equality_switch_min_chain_;
+  // Which chains qualify: all, or integer ones only (strings stay tests).
+  EqualitySwitchKeys equality_switch_keys_;
   std::map<Types::UniqueEventTypeId, std::vector<size_t>> equality_switches_per_type_;
   z3::context ctx_;
   PhysicalPredicateZ3Translator translator_;
@@ -1585,7 +1594,8 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     // typed one), and an atom without an equality test never joins a chain.
     if (uses_equality_switches()) {
       std::vector<size_t> lengths = attach_equality_switches(*tree,
-                                                             equality_switch_min_chain_);
+                                                             equality_switch_min_chain_,
+                                                             equality_switch_keys_);
       if (!lengths.empty()) equality_switches_per_type_[event_type] = std::move(lengths);
     }
 

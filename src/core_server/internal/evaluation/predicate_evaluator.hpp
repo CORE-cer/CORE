@@ -12,6 +12,7 @@
 #include "core_server/internal/evaluation/evaluation_context.hpp"
 #include "core_server/internal/evaluation/physical_predicate/physical_predicate.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
+#include "core_server/internal/optimizations/equality_switch_keys.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
 #include "core_server/internal/optimizations/optimized_predicate_evaluator.hpp"
 #include "core_server/internal/optimizations/optimized_predicate_evaluator_factory.hpp"
@@ -108,7 +109,9 @@ struct PredicateEvaluator {
     const EvaluationContext& context = {},
     Optimizations::ShortCircuitStrategy short_circuit =
       Optimizations::ShortCircuitStrategy::Off,
-    size_t equality_switch_min_chain = 0)
+    size_t equality_switch_min_chain = 0,
+    Optimizations::EqualitySwitchKeys equality_switch_keys =
+      Optimizations::EqualitySwitchKeys::All)
       : PredicateEvaluator(to_shared(std::move(unique_predicates)),
                            strategy,
                            atom_ordering,
@@ -117,7 +120,8 @@ struct PredicateEvaluator {
                            opaque_atom_merging,
                            context,
                            short_circuit,
-                           equality_switch_min_chain) {}
+                           equality_switch_min_chain,
+                           equality_switch_keys) {}
 
   // The same, from predicates that are already shared (e.g. a test comparing
   // two evaluators built over the very same predicate objects).
@@ -130,7 +134,9 @@ struct PredicateEvaluator {
                      const EvaluationContext& context,
                      Optimizations::ShortCircuitStrategy short_circuit =
                        Optimizations::ShortCircuitStrategy::Off,
-                     size_t equality_switch_min_chain = 0)
+                     size_t equality_switch_min_chain = 0,
+                     Optimizations::EqualitySwitchKeys equality_switch_keys =
+                       Optimizations::EqualitySwitchKeys::All)
       : predicates(std::move(shared_predicates)), switches(context.switches) {
     optimized_evaluator = Optimizations::make_optimized_predicate_evaluator(
       strategy,
@@ -141,7 +147,8 @@ struct PredicateEvaluator {
       opaque_atom_merging,
       context,
       short_circuit,
-      equality_switch_min_chain);
+      equality_switch_min_chain,
+      equality_switch_keys);
     if (optimized_evaluator == nullptr) build_type_plans(context);
   }
 
