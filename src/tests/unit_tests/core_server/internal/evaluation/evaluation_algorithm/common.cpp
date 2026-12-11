@@ -12,6 +12,7 @@
 
 #include "core_server/internal/interface/backend.hpp"
 #include "core_server/internal/interface/engine_options.hpp"
+#include "core_server/internal/optimizations/equality_switch_keys.hpp"
 #include "core_server/internal/optimizations/predicate_evaluation_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
 #include "shared/datatypes/catalog/datatypes.hpp"
@@ -124,8 +125,13 @@ Interface::EngineOptions test_engine_options() {
   // queries only get switches with CORE_TEST_ENGINE_SWITCHES=weak,lit.
   // NOLINTNEXTLINE(concurrency-mt-unsafe): read once, before any thread starts
   const char* equality_switch = std::getenv("CORE_TEST_EQUALITY_SWITCH");
-  const std::string equality_switch_value = equality_switch == nullptr ? ""
-                                                                       : equality_switch;
+  std::string equality_switch_value = equality_switch == nullptr ? "" : equality_switch;
+  // A trailing `i` (e.g. "2i"): integer chains only, as core_bench's `_nway2i`.
+  bool integers_only = false;
+  if (equality_switch_value.size() > 1 && equality_switch_value.back() == 'i') {
+    integers_only = true;
+    equality_switch_value.pop_back();
+  }
   if (!equality_switch_value.empty()) {
     size_t parsed = 0;
     size_t min_chain = 0;
@@ -136,10 +142,15 @@ Interface::EngineOptions test_engine_options() {
     }
     if (parsed != equality_switch_value.size() || min_chain == 1) {
       throw std::runtime_error(
-        "CORE_TEST_EQUALITY_SWITCH must be 0 or a chain length >= 2, got '"
+        "CORE_TEST_EQUALITY_SWITCH must be 0 or a chain length >= 2 (optionally followed "
+        "by "
+        "'i' for integer chains only), got '"
         + equality_switch_value + "'");
     }
     options.equality_switch_min_chain = min_chain;
+    if (integers_only) {
+      options.equality_switch_keys = Optimizations::EqualitySwitchKeys::IntegersOnly;
+    }
   }
   return options;
 }

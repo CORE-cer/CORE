@@ -40,6 +40,7 @@
 #include "core_server/internal/evaluation/predicate_evaluator.hpp"
 #include "core_server/internal/interface/modules/query/evaluators/single_evaluator.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
+#include "core_server/internal/optimizations/equality_switch_keys.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
 #include "core_server/internal/optimizations/predicate_evaluation_strategy.hpp"
 #include "core_server/internal/optimizations/short_circuit_strategy.hpp"
@@ -122,7 +123,9 @@ class BenchEvaluator {
                  const Evaluation::EngineSwitches& switches = {},
                  Optimizations::ShortCircuitStrategy short_circuit =
                    Optimizations::ShortCircuitStrategy::Off,
-                 size_t equality_switch_min_chain = 0) {
+                 size_t equality_switch_min_chain = 0,
+                 Optimizations::EqualitySwitchKeys equality_switch_keys =
+                   Optimizations::EqualitySwitchKeys::All) {
     ZoneScopedN("Bench::add_query");
     std::optional<CEQL::Query> parsed_query;
     {
@@ -158,7 +161,8 @@ class BenchEvaluator {
         opaque_atom_merging,
         Evaluation::EvaluationContext{switches, query_catalog_->relevant_event_types()},
         short_circuit,
-        equality_switch_min_chain);
+        equality_switch_min_chain,
+        equality_switch_keys);
     }
     if (keep_predicate_copy) {
       // A cheap copy (shared_ptrs) that send_all_split evaluates on its own.

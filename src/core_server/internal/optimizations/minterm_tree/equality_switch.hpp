@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "core_server/internal/evaluation/physical_predicate/physical_predicate.hpp"
+#include "core_server/internal/optimizations/equality_switch_keys.hpp"
 #include "shared/datatypes/eventWrapper.hpp"
 
 namespace CORE::Internal::Optimizations::MintermTree {
@@ -170,9 +171,20 @@ std::optional<CEA::EqualityTest> test_of(const Node& node) {
 }
 
 template <typename Node>
-void attach(Node* node, size_t min_chain, std::vector<size_t>& lengths) {
+void attach(Node* node,
+            size_t min_chain,
+            EqualitySwitchKeys keys,
+            std::vector<size_t>& lengths) {
   if (node == nullptr || node->isLeaf()) return;
-  if (std::optional<CEA::EqualityTest> head = test_of(*node); head.has_value()) {
+  std::optional<CEA::EqualityTest> head = test_of(*node);
+  // With IntegersOnly, a node testing a string is treated like one without an
+  // equality test: no chain starts here, but the walk below still looks for
+  // integer chains under it. Checking the head is enough, since every test in
+  // a chain reads the same attribute (same_attribute), so has the same kind.
+  if (head.has_value() && keys == EqualitySwitchKeys::IntegersOnly && head->is_string()) {
+    head.reset();
+  }
+  if (head.has_value()) {
     // Follow the false children while they test the same attribute against a
     // constant not seen yet in this chain.
     std::vector<std::pair<CEA::EqualityTest, Node*>> entries;
@@ -195,13 +207,13 @@ void attach(Node* node, size_t min_chain, std::vector<size_t>& lengths) {
       lengths.push_back(entries.size());
       // The nodes inside the chain are skipped by the walk, so none of them
       // gets a switch; what hangs off the chain can have its own.
-      for (const auto& [test, target] : entries) attach(target, min_chain, lengths);
-      attach(fallback, min_chain, lengths);
+      for (const auto& [test, target] : entries) attach(target, min_chain, keys, lengths);
+      attach(fallback, min_chain, keys, lengths);
       return;
     }
   }
-  attach(node->left.get(), min_chain, lengths);
-  attach(node->right.get(), min_chain, lengths);
+  attach(node->left.get(), min_chain, keys, lengths);
+  attach(node->right.get(), min_chain, keys, lengths);
 }
 
 }  // namespace EqualitySwitchDetail
@@ -212,11 +224,15 @@ void attach(Node* node, size_t min_chain, std::vector<size_t>& lengths) {
 // been replaced by the ones the walk will call, since the switch reads the
 // attribute the way those atoms do. Returns the length of each chain that got
 // a switch, in pre-order. `min_chain` below 2 is treated as 2: a "chain" of one
-// test gains nothing from a table.
+// test gains nothing from a table. `keys` = IntegersOnly leaves chains on a
+// string attribute as they are (see equality_switch_keys.hpp for why).
 template <typename Node>
-std::vector<size_t> attach_equality_switches(Node& root, size_t min_chain) {
+std::vector<size_t>
+attach_equality_switches(Node& root,
+                         size_t min_chain,
+                         EqualitySwitchKeys keys = EqualitySwitchKeys::All) {
   std::vector<size_t> lengths;
-  EqualitySwitchDetail::attach(&root, std::max<size_t>(min_chain, 2), lengths);
+  EqualitySwitchDetail::attach(&root, std::max<size_t>(min_chain, 2), keys, lengths);
   return lengths;
 }
 

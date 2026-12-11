@@ -65,6 +65,7 @@
 #include "bench_common.hpp"
 #include "core_server/internal/evaluation/evaluation_context.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
+#include "core_server/internal/optimizations/equality_switch_keys.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
 #include "core_server/internal/optimizations/optimized_predicate_evaluator.hpp"
 #include "core_server/internal/optimizations/optimized_predicate_evaluator_factory.hpp"
@@ -81,6 +82,7 @@ namespace {
 
 using CORE::Internal::Evaluation::EngineSwitches;
 using CORE::Internal::Optimizations::AtomOrderingStrategy;
+using CORE::Internal::Optimizations::EqualitySwitchKeys;
 using CORE::Internal::Optimizations::OpaqueAtomMergingStrategy;
 using CORE::Internal::Optimizations::PredicateEvaluationStrategy;
 using CORE::Internal::Optimizations::ShortCircuitStrategy;
@@ -105,8 +107,9 @@ struct StrategyConfig {
   EngineSwitches switches;
   ShortCircuitStrategy short_circuit = ShortCircuitStrategy::Off;
   // Backlog item 37: `_nway<k>`, chains of at least k equality tests walked
-  // as one lookup (0 = off).
+  // as one lookup (0 = off); `_nway<k>i` switches integer chains only.
   size_t equality_switch_min_chain = 0;
+  EqualitySwitchKeys equality_switch_keys = EqualitySwitchKeys::All;
 };
 
 // Strategy names, as used by tests/benchmark/tracy_runs.py --strategies.
@@ -138,6 +141,8 @@ struct StrategyConfig {
 // minterm_tree_interned_merge_skip_obdd_nway2+fold+ref+weak+lit. Only the
 // branch walk (the default layout) has it, so a layout suffix with it is
 // refused; alias queries need +weak+lit for their comparisons to qualify.
+// `_nway<k>i` (e.g. `_nway2i`) switches integer chains only and leaves string
+// chains as tests (S15: string bisection mispredicts and loses).
 //
 // After all of that, ANY name, baseline included, can carry engine switches
 // (evaluation/evaluation_context.hpp) as `+` tokens in any order: `+fold`
@@ -211,12 +216,17 @@ StrategyConfig strategy_without_switches(const std::string& full_name) {
   // Then `_nway<k>` (item 37), which sits between the short-circuit suffix
   // and the layout's; only the branch walk has the switch.
   size_t equality_switch_min_chain = 0;
+  auto equality_switch_keys = EqualitySwitchKeys::All;
   if (const size_t at = name.rfind("_nway"); at != std::string::npos && at > 0) {
-    const std::string digits = name.substr(at + 5);
+    std::string digits = name.substr(at + 5);
+    // A trailing `i` (`_nway2i`): integer chains only.
+    const bool integers_only = digits.size() > 1 && digits.back() == 'i';
+    if (integers_only) digits.pop_back();
     if (!digits.empty() && std::all_of(digits.begin(), digits.end(), [](unsigned char c) {
           return std::isdigit(c) != 0;
         })) {
       equality_switch_min_chain = std::stoul(digits);
+      if (integers_only) equality_switch_keys = EqualitySwitchKeys::IntegersOnly;
       if (equality_switch_min_chain < 2) {
         throw std::runtime_error("--strategy " + full_name + ": _nway needs k >= 2");
       }
@@ -254,6 +264,7 @@ StrategyConfig strategy_without_switches(const std::string& full_name) {
   StrategyConfig tree{PES::MintermTree, AOS::AsDiscovered, SES::Opaque, layout, merging};
   tree.short_circuit = short_circuit;
   tree.equality_switch_min_chain = equality_switch_min_chain;
+  tree.equality_switch_keys = equality_switch_keys;
   if (name == "minterm_tree") {
   } else if (name == "minterm_tree_ordered") {
     tree.atom_ordering = AOS::MostSharedAttributesFirst;
@@ -357,7 +368,8 @@ int run(int argc, char** argv) {
       "minterm_tree_interned_ordered; any minterm_tree* name may end in _merge (merge "
       "identical opaque atoms), then in _skip, _obdd or _skip_obdd (short-circuit, items "
       "36/38), then in _nway<k> (chains of at least k equality tests on one "
-      "attribute walked as one lookup, item 37; branch walk only), and then in a "
+      "attribute walked as one lookup, item 37; branch walk only; _nway<k>i: integer "
+      "chains only), and then in a "
       "tree-layout suffix: _checked (the original "
       "walk through operator()), _select (child picked by a cmov, the default until "
       "2026-12-04; _direct names it too), _array or _array_implicit; without one, the "
@@ -461,7 +473,8 @@ int run(int argc, char** argv) {
                        /*keep_predicate_copy=*/false,
                        config.switches,
                        config.short_circuit,
-                       config.equality_switch_min_chain);
+                       config.equality_switch_min_chain,
+                       config.equality_switch_keys);
     } catch (const Bench::UnsupportedQuery& error) {
       std::cerr << "core_bench: " << error.what() << std::endl;
       code = 3;
@@ -499,7 +512,8 @@ int run(int argc, char** argv) {
                        || !program.get<std::string>("--path-diff").empty(),
                      config.switches,
                      config.short_circuit,
-                     config.equality_switch_min_chain);
+                     config.equality_switch_min_chain,
+                     config.equality_switch_keys);
   } catch (const Bench::UnsupportedQuery& error) {
     json << ",\"status\":\"unsupported\",\"reason\":\"" << json_escape(error.what())
          << "\",\"profile_level\":\"" << profile_level() << "\"}";
@@ -530,7 +544,8 @@ int run(int argc, char** argv) {
                     /*keep_predicate_copy=*/true,
                     other_config.switches,
                     other_config.short_circuit,
-                    other_config.equality_switch_min_chain);
+                    other_config.equality_switch_min_chain,
+                    other_config.equality_switch_keys);
     auto mine = engine.optimized_evaluator();
     auto theirs = other.optimized_evaluator();
     if (mine == nullptr || theirs == nullptr) {

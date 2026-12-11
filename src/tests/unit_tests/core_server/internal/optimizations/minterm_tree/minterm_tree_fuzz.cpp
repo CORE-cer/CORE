@@ -53,6 +53,7 @@
 #include "core_server/internal/evaluation/physical_predicate/or_predicate.hpp"
 #include "core_server/internal/evaluation/physical_predicate/physical_predicate.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
+#include "core_server/internal/optimizations/equality_switch_keys.hpp"
 #include "core_server/internal/optimizations/minterm_tree/minterm_tree_evaluator.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
 #include "core_server/internal/optimizations/short_circuit_strategy.hpp"
@@ -989,8 +990,9 @@ TEST_CASE("Random equality ladders give the baseline's bitsets with the equality
           "[MintermTreeEvaluator][Optimizations][Fuzz][Switch]") {
   // Backlog item 37 with +weak+lit (the comparisons become CompareWithConstant,
   // so ladders qualify), cycling through the short-circuit options, folding on
-  // and off, and minimum chain lengths 2 and 3. check() compares the tree with
-  // the original baseline; the switch must never change a bitset.
+  // and off, minimum chain lengths 2 and 3, and every chain or integer chains
+  // only (EqualitySwitchKeys). check() compares the tree with the original
+  // baseline; the switch must never change a bitset.
   const uint64_t kSeeds = seeds_to_run();
   constexpr ShortCircuitStrategy kOptions[] = {ShortCircuitStrategy::Off,
                                                ShortCircuitStrategy::SkipDecidedAtoms,
@@ -1013,7 +1015,9 @@ TEST_CASE("Random equality ladders give the baseline's bitsets with the equality
                              TreeLayoutStrategy::PointerBranch,
                              switches,
                              kOptions[seed % 4],
-                             /*equality_switch_min_chain=*/2 + (seed / 4) % 2);
+                             /*equality_switch_min_chain=*/2 + (seed / 4) % 2,
+                             (seed / 8) % 2 == 0 ? EqualitySwitchKeys::All
+                                                 : EqualitySwitchKeys::IntegersOnly);
     for (int i = 0; i < 100; i++) {
       auto event = generator.event();
       parity.check(event, "random event #" + std::to_string(i));

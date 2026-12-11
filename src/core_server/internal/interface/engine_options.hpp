@@ -4,6 +4,7 @@
 
 #include "core_server/internal/evaluation/evaluation_context.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
+#include "core_server/internal/optimizations/equality_switch_keys.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
 #include "core_server/internal/optimizations/predicate_evaluation_strategy.hpp"
 #include "core_server/internal/optimizations/short_circuit_strategy.hpp"
@@ -60,6 +61,13 @@ struct EngineOptions {
   // (alias) comparisons qualify only once they are CompareWithConstant, i.e.
   // with switches.specialize_weak_attributes and inline_literal_comparisons.
   size_t equality_switch_min_chain = 0;
+
+  // Backlog item 37, follow-up: which chains get the switch above. All (the
+  // default) switches integer and string chains, as first built; IntegersOnly
+  // leaves string chains as tests, because their bisection mispredicts and
+  // loses to the chain (S15, 2026-12-06). Inert while the switch is off.
+  Optimizations::EqualitySwitchKeys
+    equality_switch_keys = Optimizations::EqualitySwitchKeys::All;
 
   // Engine-level fixes of per-event predicate-evaluation costs (backlog items
   // 18, 35, 8), each off by default. Unlike the fields above they apply to

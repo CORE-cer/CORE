@@ -367,6 +367,56 @@ TEST_CASE("Chains under a switch's targets and fallback get their own switches",
   require_same_leaves(*tree, around({1, 2}), {"a"}, {0, 1, 2, 3, 6, 7, 8, 9});
 }
 
+// Item 37's follow-up (S15): string chains bisect, mispredict and lose, so
+// EqualitySwitchKeys::IntegersOnly leaves them as tests while integer chains,
+// including those hanging off a string chain, still get a switch.
+TEST_CASE("IntegersOnly switches integer chains and leaves string chains as tests",
+          "[MintermTreeCore][Optimizations][Switch]") {
+  Atoms atoms;
+  // S=="a" ? (x==1 ? . : x==2 ? . : .) : S=="b" ? . : (y==7 ? . : y==8 ? . : .)
+  auto build = [&atoms]() {
+    std::unique_ptr<Node> under_a = chain({atoms.x_eq(1), atoms.x_eq(2)}, leaf());
+    std::unique_ptr<Node> rest = chain({atoms.y_eq(7), atoms.y_eq(8)}, leaf());
+    return test(atoms.s_eq("a"),
+                std::move(under_a),
+                test(atoms.s_eq("b"), leaf(), std::move(rest)));
+  };
+  const std::vector<std::string> ss = {"", "a", "b", "c"};
+  const std::vector<int64_t> ys = {0, 6, 7, 8, 9};
+
+  SECTION("All: the string chain and both integer chains") {
+    std::unique_ptr<Node> tree = build();
+    CHECK(attach_equality_switches(*tree, 2, EqualitySwitchKeys::All)
+          == std::vector<size_t>{2, 2, 2});
+    CHECK(tree->eq_switch != nullptr);
+    require_same_leaves(*tree, around({1, 2}), ss, ys);
+  }
+
+  SECTION("IntegersOnly: only the integer chains, under and after the string tests") {
+    std::unique_ptr<Node> tree = build();
+    CHECK(attach_equality_switches(*tree, 2, EqualitySwitchKeys::IntegersOnly)
+          == std::vector<size_t>{2, 2});
+    // Both string tests stay plain nodes, walked one test at a time.
+    CHECK(tree->eq_switch == nullptr);
+    CHECK(tree->right->eq_switch == nullptr);
+    CHECK(tree->left->eq_switch != nullptr);
+    CHECK(tree->right->right->eq_switch != nullptr);
+    require_same_leaves(*tree, around({1, 2}), ss, ys);
+  }
+
+  SECTION("IntegersOnly on a tree of integer chains changes nothing") {
+    std::unique_ptr<Node> tree = chain({atoms.x_eq(1), atoms.x_eq(5), atoms.x_eq(9)},
+                                       leaf());
+    CHECK(attach_equality_switches(*tree, 2, EqualitySwitchKeys::IntegersOnly)
+          == std::vector<size_t>{3});
+  }
+
+  SECTION("The default is All") {
+    std::unique_ptr<Node> tree = chain({atoms.s_eq("a"), atoms.s_eq("b")}, leaf());
+    CHECK(attach_equality_switches(*tree, 2) == std::vector<size_t>{2});
+  }
+}
+
 TEST_CASE("An equality switch refuses a chain it would answer wrongly",
           "[MintermTreeCore][Optimizations][Switch]") {
   Atoms atoms;

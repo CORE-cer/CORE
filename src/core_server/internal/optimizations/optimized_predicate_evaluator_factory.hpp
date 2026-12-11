@@ -7,6 +7,7 @@
 #include "core_server/internal/evaluation/evaluation_context.hpp"
 #include "core_server/internal/evaluation/physical_predicate/physical_predicate.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
+#include "core_server/internal/optimizations/equality_switch_keys.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
 #include "core_server/internal/optimizations/optimized_predicate_evaluator.hpp"
 #include "core_server/internal/optimizations/predicate_evaluation_strategy.hpp"
@@ -28,8 +29,9 @@ bool is_minterm_tree_available();
 // only meaningful for
 // MintermTree; ignored otherwise. `context` carries the engine switches and the
 // query's event types (see evaluation/evaluation_context.hpp). `short_circuit`
-// (backlog items 36, 38) and `equality_switch_min_chain` (backlog item 37, 0 =
-// off) are only meaningful for MintermTree, too.
+// (backlog items 36, 38), `equality_switch_min_chain` (backlog item 37, 0 =
+// off) and `equality_switch_keys` (which chains it covers) are only meaningful
+// for MintermTree, too.
 //
 // Lives in a .cpp so that only that one translation unit ever includes the
 // optimization's heavy dependencies.
@@ -42,6 +44,7 @@ std::shared_ptr<OptimizedPredicateEvaluator> make_optimized_predicate_evaluator(
   OpaqueAtomMergingStrategy opaque_atom_merging = OpaqueAtomMergingStrategy::Off,
   const Evaluation::EvaluationContext& context = {},
   ShortCircuitStrategy short_circuit = ShortCircuitStrategy::Off,
-  size_t equality_switch_min_chain = 0);
+  size_t equality_switch_min_chain = 0,
+  EqualitySwitchKeys equality_switch_keys = EqualitySwitchKeys::All);
 
 }  // namespace CORE::Internal::Optimizations
