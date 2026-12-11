@@ -161,6 +161,17 @@
 #           (~2 h 15), same configs and methods, 3 repeats.
 #       Analysis: tests/benchmark/tree_vs_baseline.py <OUT_DIR>. Not in the
 #       default stage list.
+#   S16 the integer-only equality switch (backlog item 37, follow-up): S15
+#       found integer chains win (dense table) and string chains lose (the
+#       bisection mispredicts), so _nway<k>i switches integer chains only.
+#       Same three parts and queries as S15 (S16a target families + counters,
+#       S16b real queries, S16c synthetic corpus), each its own OUT_DIR.
+#       Configs: baseline with every switch and +lit, S14's tree with the same,
+#       and that tree with _nway2 and with _nway2i, so the two switches are
+#       compared on one night (today's baseline and _nway4 are in S15). Same
+#       methods and repeats as S15; roughly 45 min + 1 h 30 + 1 h 40.
+#       Analysis: tests/benchmark/tree_vs_baseline.py <OUT_DIR>. Not in the
+#       default stage list.
 #
 # Every timing build must be Release (-O3 -DNDEBUG); the script refuses to start
 # otherwise. Runs under systemd-inhibit so the machine cannot suspend mid-run.
@@ -805,18 +816,24 @@ if want S14c; then
     --out-dir "$OUT/s14_syn" >> "$OUT/s14.log" 2>&1
 fi
 
-if want S15a || want S15b || want S15c; then
+if want S15a || want S15b || want S15c || want S16a || want S16b || want S16c; then
   T15="minterm_tree_interned_merge_skip_obdd"
   LIT15="$ALL+lit"  # the switch needs CompareWithConstant atoms, i.e. +weak+lit
   S15_CONFIGS="baseline baseline$LIT15 $T15$LIT15 ${T15}_nway2$LIT15 ${T15}_nway4$LIT15"
+  # S16 (item 37's follow-up): _nway2 against the integer-only _nway2i.
+  S16_CONFIGS="baseline$LIT15 $T15$LIT15 ${T15}_nway2$LIT15 ${T15}_nway2i$LIT15"
   S15_METHODS="plain predicate calib"
-  # run_s15 <out subdir> <query-dir> <methods> <extra args> <queries...>
+  # run_s15 <out subdir> <query-dir> <methods> <extra args> <queries...>, with
+  # the configs in $SW_CONFIGS and the log in $SW_LOG (S15's unless S16 sets
+  # them).
+  SW_CONFIGS="$S15_CONFIGS"
+  SW_LOG="$OUT/s15.log"
   run_s15() {
     local sub="$1" qdir="$2" methods="$3" extra="$4"; shift 4
-    # shellcheck disable=SC2086  # $methods, $extra and $S15_CONFIGS are lists
+    # shellcheck disable=SC2086  # $methods, $extra and $SW_CONFIGS are lists
     $PY $RUNS --mode chrono --build-dir $PLAIN --query-dir "$qdir" --queries "$@" \
-      --methods $methods --strategies $S15_CONFIGS --repeats $R_DEC \
-      --max-events $EV $extra --out-dir "$OUT/$sub" >> "$OUT/s15.log" 2>&1
+      --methods $methods --strategies $SW_CONFIGS --repeats $R_DEC \
+      --max-events $EV $extra --out-dir "$OUT/$sub" >> "$SW_LOG" 2>&1
   }
 fi
 
@@ -850,6 +867,43 @@ if want S15c; then
   $PY $RUNS --mode chrono --build-dir $PLAIN --queries $SYN $SYN_TAXIS --exclude $S7_ONLY \
     --methods $S15_METHODS --strategies $S15_CONFIGS --repeats $R_DEC --max-events $EV \
     --out-dir "$OUT/s15_syn" >> "$OUT/s15.log" 2>&1
+fi
+
+if want S16a || want S16b || want S16c; then
+  SW_CONFIGS="$S16_CONFIGS"
+  SW_LOG="$OUT/s16.log"
+fi
+
+if want S16a; then
+  stage "S16a integer-only equality switch, target families"
+  # shellcheck disable=SC2086
+  run_s15 s16a_syn queries_optimization "$S15_METHODS" "" $S15A_SH $S15A_TX
+  PARANOID=$(cat /proc/sys/kernel/perf_event_paranoid 2>/dev/null || echo 99)
+  if [ "$PARANOID" -gt 2 ] || ! command -v perf > /dev/null; then
+    echo "WARNING: S16a's counters skipped: kernel.perf_event_paranoid is $PARANOID" \
+      "(needs <= 2: sudo sysctl kernel.perf_event_paranoid=2) or perf is missing" \
+      | tee -a "$OUT/run_info.txt"
+  else
+    stage "S16a integer-only equality switch, hardware counters"
+    # shellcheck disable=SC2086
+    run_s15 s16a_perf queries_optimization "predicate calib" "--perf" $S15P
+  fi
+fi
+
+if want S16b; then
+  stage "S16b integer-only equality switch, real queries"
+  # shellcheck disable=SC2086
+  $PY $RUNS --mode chrono --build-dir $PLAIN --query-dir queries --queries $REAL \
+    --exclude $REAL_EXCLUDE $REAL_HEAVY --methods $S15_METHODS --strategies $S16_CONFIGS \
+    --repeats $R_DEC --max-events $EV --out-dir "$OUT/s16_real" >> "$OUT/s16.log" 2>&1
+fi
+
+if want S16c; then
+  stage "S16c integer-only equality switch, synthetic corpus"
+  # shellcheck disable=SC2086
+  $PY $RUNS --mode chrono --build-dir $PLAIN --queries $SYN $SYN_TAXIS --exclude $S7_ONLY \
+    --methods $S15_METHODS --strategies $S16_CONFIGS --repeats $R_DEC --max-events $EV \
+    --out-dir "$OUT/s16_syn" >> "$OUT/s16.log" 2>&1
 fi
 
 probe end
