@@ -46,6 +46,11 @@ S15c (s15_syn). Configs: today's baseline, the baseline and S14's tree with
 every switch and +lit, and that tree with _nway2 and _nway4. `then` is the S14
 run of the same queries, whose tree is the same one without the switch.
 
+S16 (item 37's follow-up, `_nway<k>i`: integer chains only) has the same three
+parts and queries (s16a_syn, s16_real, s16_syn). Configs: the baseline and
+S14's tree with every switch and +lit, and that tree with _nway2 and _nway2i.
+`then` is the S15 run of the same queries (same baseline, tree and _nway2).
+
   .venv/bin/python tests/benchmark/tree_vs_baseline.py <run dir> [--then DIR]
 
 Analyses every stage found in the run dir; writes <stage>_ANALYSIS.md for each
@@ -85,6 +90,19 @@ S15_REGIMES = [("today's engine (tree with +lit and the switch from 2)", "baseli
                 T13 + LIT, NWAY2, None),
                ("the switch's gain on the tree, from 4 (speedup = without / with)",
                 T13 + LIT, NWAY4, None)]
+# Item 37's follow-up: the switch on integer chains only (strings stay tests).
+NWAY2I = T13 + "_nway2i" + LIT
+S15A_NIGHT = "tests/benchmark/results/overnight/20261206_s15a"
+S15B_NIGHT = "tests/benchmark/results/overnight/20261206_s15b"
+S16_REGIMES = [("improved engine with +lit, no switch", "baseline" + LIT, T13 + LIT, T13 + LIT),
+               ("improved engine with +lit, switch from 2 (every chain)", "baseline" + LIT,
+                NWAY2, NWAY2),
+               ("improved engine with +lit, switch from 2 (integer chains only)",
+                "baseline" + LIT, NWAY2I, None),
+               ("the integer-only switch's gain on the tree (speedup = without / with)",
+                T13 + LIT, NWAY2I, None),
+               ("integer-only against every chain (speedup = _nway2 / _nway2i)",
+                NWAY2, NWAY2I, None)]
 # Per stage: its subdirectories ("real", "syn"; either may be missing), the
 # select-walk night it is compared with and that night's subdirectories, and
 # its regimes, each (name, baseline, tree now, tree on that night).
@@ -136,6 +154,14 @@ STAGES = {
     "S15a": {"real": None, "syn": "s15a_syn", "then": S14C_NIGHT,
              "then_real": None, "then_syn": "s14_syn",
              "regimes": S15_REGIMES},
+    # Item 37's follow-up (_nway2i). `then` is S15 on the same queries: S16b
+    # with s15b, S16c with s15c, S16a with s15a.
+    "S16": {"real": "s16_real", "syn": "s16_syn", "then": S15B_NIGHT,
+            "then_real": "s15_real", "then_syn": "../20261206_s15c/s15_syn",
+            "regimes": S16_REGIMES},
+    "S16a": {"real": None, "syn": "s16a_syn", "then": S15A_NIGHT,
+             "then_real": None, "then_syn": "s15a_syn",
+             "regimes": S16_REGIMES},
 }
 TIE = 0.02  # |speedup - 1| below this counts as a tie
 # P - H ratios are unstable when the predicate phase is tiny; such queries are
@@ -252,7 +278,7 @@ def main():
               if any(c[x] and (args.run_dir / c[x]).exists() for x in ("real", "syn"))]
     s14a = any((args.run_dir / d).exists() for d in S14A_DIRS)
     if not stages and not s14a:
-        raise SystemExit(f"no S7, S8a, S9, S12, S13, S14 or S15 run under {args.run_dir}")
+        raise SystemExit(f"no S7, S8a, S9, S12, S13, S14, S15 or S16 run under {args.run_dir}")
     if s14a:
         analyse_s14a(args.run_dir)
     for stage in stages:
