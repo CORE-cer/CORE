@@ -1,0 +1,15 @@
+SELECT * FROM S
+WHERE (TRIP as A1; TRIP as A2; TRIP as A3; TRIP as A4; TRIP as A5; TRIP as A6; TRIP as A7; TRIP as A8; TRIP as G1)
+FILTER
+    A1[total_amount > 6.00 AND total_amount > 8.00 AND tip_amount > 0.00] AND
+    A2[fare_amount > 6.00 AND fare_amount > 7.00 AND fare_amount > 8.00] AND
+    A3[trip_distance > 0.60 AND long_time_in_secs > 422 AND tip_amount > 0.00] AND
+    A4[long_time_in_secs > 360 AND total_amount > 10.50 AND tip_amount > 0.00] AND
+    A5[long_time_in_secs > 184 AND trip_distance > 0.90 AND long_time_in_secs > 534] AND
+    A6[long_time_in_secs > 292 AND fare_amount > 5.50 AND total_amount > 7.00] AND
+    A7[trip_distance > 1.11 AND trip_distance > 1.40 AND trip_distance > 1.76] AND
+    A8[fare_amount > 4.00 AND total_amount > 9.00 AND tip_amount > 0.00] AND
+    G1[total_amount < 0]
+WITHIN 1000 EVENTS
+CONSUME BY ANY
+LIMIT 1000

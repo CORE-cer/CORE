@@ -1,0 +1,11 @@
+SELECT * FROM S
+WHERE (TRIP as A1; TRIP as A2; TRIP as A3; TRIP as A4; TRIP as G1)
+FILTER
+    A1[(fare_amount > 5.00 OR pickup_zone = 'Yorkville East') AND (long_time_in_secs > 205 OR dropoff_zone = 'Union Sq')] AND
+    A2[(trip_distance > 0.70 OR pickup_zone = 'University Heights/Morris Heights') AND (total_amount > 5.80 OR dropoff_zone = 'Morrisania/Melrose')] AND
+    A3[(fare_amount > 4.50 OR pickup_zone = 'Long Island City/Queens Plaza') AND (long_time_in_secs > 186 OR dropoff_zone = 'Manhattanville')] AND
+    A4[(trip_distance > 0.66 OR pickup_zone = 'Starrett City') AND (total_amount > 5.50 OR dropoff_zone = 'Midwood')] AND
+    G1[total_amount < 0]
+WITHIN 1000 EVENTS
+CONSUME BY ANY
+LIMIT 1000

@@ -1,0 +1,11 @@
+SELECT * FROM S
+WHERE (TRIP as A1; TRIP as A2; TRIP as A3; TRIP as A4; TRIP as G1)
+FILTER
+    A1[(pickup_zone = 'Soundview/Castle Hill' AND dropoff_zone = 'Whitestone' AND fare_amount > 5.00 AND long_time_in_secs > 205) OR (pickup_zone = 'Clinton East' AND dropoff_zone = 'Flatiron' AND trip_distance > 0.70 AND total_amount > 5.80)] AND
+    A2[(pickup_zone = 'Midtown Center' AND dropoff_zone = 'Midtown Center' AND fare_amount > 4.50 AND long_time_in_secs > 186) OR (pickup_zone = 'Times Sq/Theatre District' AND dropoff_zone = 'East New York' AND trip_distance > 0.66 AND total_amount > 5.50)] AND
+    A3[(pickup_zone = 'Starrett City' AND dropoff_zone = 'Bay Ridge' AND fare_amount > 4.50 AND long_time_in_secs > 180) OR (pickup_zone = 'Little Italy/NoLiTa' AND dropoff_zone = 'Laurelton' AND trip_distance > 0.60 AND total_amount > 5.50)] AND
+    A4[(pickup_zone = 'Lincoln Square West' AND dropoff_zone = 'Glen Oaks' AND fare_amount > 4.50 AND long_time_in_secs > 180) OR (pickup_zone = 'Melrose South' AND dropoff_zone = 'Melrose South' AND trip_distance > 0.60 AND total_amount > 5.50)] AND
+    G1[total_amount < 0]
+WITHIN 1000 EVENTS
+CONSUME BY ANY
+LIMIT 1000

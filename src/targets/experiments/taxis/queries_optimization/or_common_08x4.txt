@@ -1,0 +1,15 @@
+SELECT * FROM S
+WHERE (TRIP as A1; TRIP as A2; TRIP as A3; TRIP as A4; TRIP as A5; TRIP as A6; TRIP as A7; TRIP as A8; TRIP as G1)
+FILTER
+    A1[fare_amount > 5.00 OR dropoff_zone = 'Longwood' OR pickup_zone = 'Grymes Hill/Clifton' OR dropoff_zone = 'Laurelton'] AND
+    A2[long_time_in_secs > 205 OR dropoff_zone = 'Chinatown' OR pickup_zone = 'Long Island City/Queens Plaza' OR dropoff_zone = 'Upper West Side South'] AND
+    A3[trip_distance > 0.70 OR dropoff_zone = 'Flatiron' OR pickup_zone = 'Soundview/Castle Hill' OR dropoff_zone = 'Alphabet City'] AND
+    A4[total_amount > 5.80 OR dropoff_zone = 'Lower East Side' OR pickup_zone = 'East Harlem North' OR dropoff_zone = 'Clinton West'] AND
+    A5[fare_amount > 4.50 OR dropoff_zone = 'West Brighton' OR pickup_zone = 'Kips Bay' OR dropoff_zone = 'East Concourse/Concourse Village'] AND
+    A6[long_time_in_secs > 186 OR dropoff_zone = 'Morrisania/Melrose' OR pickup_zone = 'Kensington' OR dropoff_zone = 'Greenwich Village South'] AND
+    A7[trip_distance > 0.66 OR dropoff_zone = 'Times Sq/Theatre District' OR pickup_zone = 'Midtown North' OR dropoff_zone = 'Central Harlem'] AND
+    A8[total_amount > 5.50 OR dropoff_zone = 'University Heights/Morris Heights' OR pickup_zone = 'Sutton Place/Turtle Bay North' OR dropoff_zone = 'Sutton Place/Turtle Bay North'] AND
+    G1[total_amount < 0]
+WITHIN 1000 EVENTS
+CONSUME BY ANY
+LIMIT 1000

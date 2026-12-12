@@ -1,0 +1,11 @@
+SELECT * FROM S
+WHERE (TRIP as A1; TRIP as A2; TRIP as A3; TRIP as A4; TRIP as G1)
+FILTER
+    A1[fare_amount > 5.00 OR dropoff_zone = 'Alphabet City' OR pickup_zone = 'Lincoln Square East' OR dropoff_zone = 'Lower East Side'] AND
+    A2[long_time_in_secs > 205 OR dropoff_zone = 'Astoria' OR pickup_zone = 'Starrett City' OR dropoff_zone = 'Upper West Side South'] AND
+    A3[trip_distance > 0.70 OR dropoff_zone = 'Longwood' OR pickup_zone = 'Lincoln Square West' OR dropoff_zone = 'Central Harlem'] AND
+    A4[total_amount > 5.80 OR dropoff_zone = 'Kips Bay' OR pickup_zone = 'Yorkville West' OR dropoff_zone = 'Penn Station/Madison Sq West'] AND
+    G1[total_amount < 0]
+WITHIN 1000 EVENTS
+CONSUME BY ANY
+LIMIT 1000
