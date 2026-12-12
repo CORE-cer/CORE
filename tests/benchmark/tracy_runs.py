@@ -206,6 +206,24 @@ def export_trace(tools_dir: Path, trace: Path) -> None:
                            stdout=out, check=True)
 
 
+ORDER_TAG = re.compile(r"_ord([A-Z]+)(?:\+|$)")
+
+
+def order_args(args, dataset, query, strategy) -> list[str]:
+    """An `_ord<TAG>` strategy (backlog items 20/57) is timed with the atom
+    order tests/benchmark/order_search.py found for this query:
+    <--atom-order-dir>/<dataset>__<query stem>__<TAG>.order."""
+    match = ORDER_TAG.search(strategy)
+    if match is None:
+        return []
+    if args.atom_order_dir is None:
+        sys.exit(f"{strategy}: an _ord<TAG> strategy needs --atom-order-dir")
+    path = args.atom_order_dir / f"{dataset}__{Path(query).stem}__{match.group(1)}.order"
+    if not path.exists():
+        sys.exit(f"no atom order file {path}")
+    return ["--atom-order-file", str(path)]
+
+
 def attempt(args, out_dir, dataset, query, strategy, repeat, label):
     """One try. Returns (status, summary dict or None)."""
     json_path = out_dir / f"{label}.json"
@@ -235,7 +253,7 @@ def attempt(args, out_dir, dataset, query, strategy, repeat, label):
         str(args.build_dir / "core_bench"), "--dataset", dataset, "--query", query,
         "--query-dir", args.query_dir, "--strategy", strategy, "--method", args.method,
         "--max-events", str(args.max_events), "--repeat", str(repeat),
-        "--out-json", str(json_path)] + perf_args
+        "--out-json", str(json_path)] + perf_args + order_args(args, dataset, query, strategy)
     with open(out_dir / f"{label}.log", "a") as log:
         capture = None
         if args.mode == "tracy":
@@ -352,6 +370,9 @@ def main() -> None:
                         help="chrono mode: also count hardware events (perf stat) around "
                              "core_bench's timed loop only; needs "
                              "kernel.perf_event_paranoid <= 2")
+    parser.add_argument("--atom-order-dir", type=Path, default=None,
+                        help="atom order files for _ord<TAG> strategies (items 20/57), "
+                             "written by order_search.py")
     parser.add_argument("--export-and-delete", action="store_true",
                         help="export each trace to CSV right after capture, delete the .tracy")
     parser.add_argument("--out-dir", type=Path, default=None,

@@ -51,6 +51,12 @@ parts and queries (s16a_syn, s16_real, s16_syn). Configs: the baseline and
 S14's tree with every switch and +lit, and that tree with _nway2 and _nway2i.
 `then` is the S15 run of the same queries (same baseline, tree and _nway2).
 
+S17 (backlog items 20/57, the atom order found from event data by
+order_search.py) has s17a_syn (the families an order can change), s17_real
+and s17_today (the real queries in today's engine, stage "S17c"). Configs:
+the baseline and S16's tree _nway2i with every switch and +lit, and that
+tree in the orders _ordT, _ordC and _ordO.
+
   .venv/bin/python tests/benchmark/tree_vs_baseline.py <run dir> [--then DIR]
 
 Analyses every stage found in the run dir; writes <stage>_ANALYSIS.md for each
@@ -103,6 +109,27 @@ S16_REGIMES = [("improved engine with +lit, no switch", "baseline" + LIT, T13 + 
                 T13 + LIT, NWAY2I, None),
                ("integer-only against every chain (speedup = _nway2 / _nway2i)",
                 NWAY2, NWAY2I, None)]
+# S17 (items 20/57): the atom order found from event data (order_search.py),
+# on S16's best tree. _ordT: fewest tests per event on a 10% prefix; _ordC:
+# lowest summed test cost on the prefix; _ordO: fewest tests on the whole
+# stream (the upper bound).
+S16B_NIGHT = "tests/benchmark/results/overnight/20261211_s16b"
+ORD = {tag: T13 + "_nway2i_ord" + tag + LIT for tag in "TCO"}
+S17_REGIMES = [("improved engine with +lit, tree _nway2i in discovery order", "baseline" + LIT,
+                NWAY2I, NWAY2I)]
+for _tag, _what in (("T", "fewest tests, 10% prefix"), ("C", "lowest cost, 10% prefix"),
+                    ("O", "fewest tests, whole stream")):
+    S17_REGIMES.append((f"improved engine with +lit, order _ord{_tag} ({_what})",
+                        "baseline" + LIT, ORD[_tag], None))
+for _tag in "TCO":
+    S17_REGIMES.append((f"the order's own gain, _ord{_tag} (speedup = discovery / ordered)",
+                        NWAY2I, ORD[_tag], None))
+S17_REGIMES.append(("cost against count (speedup = _ordT / _ordC)", ORD["T"], ORD["C"], None))
+T17_TODAY = T13 + "_nway2i"
+S17C_REGIMES = [("today's engine, tree _nway2i in discovery order", "baseline", T17_TODAY, None),
+                ("today's engine, order _ordT", "baseline", T17_TODAY + "_ordT", None),
+                ("today's engine, the order's own gain (speedup = discovery / _ordT)",
+                 T17_TODAY, T17_TODAY + "_ordT", None)]
 # Per stage: its subdirectories ("real", "syn"; either may be missing), the
 # select-walk night it is compared with and that night's subdirectories, and
 # its regimes, each (name, baseline, tree now, tree on that night).
@@ -162,6 +189,12 @@ STAGES = {
     "S16a": {"real": None, "syn": "s16a_syn", "then": S15A_NIGHT,
              "then_real": None, "then_syn": "s15a_syn",
              "regimes": S16_REGIMES},
+    # Items 20/57 (atom order from data). `then` is S16b, whose _nway2i is the
+    # same tree in discovery order.
+    "S17": {"real": "s17_real", "syn": "s17a_syn", "then": S16B_NIGHT,
+            "then_real": "s16_real", "then_syn": None, "regimes": S17_REGIMES},
+    "S17c": {"real": "s17_today", "syn": None, "then": S16B_NIGHT,
+             "then_real": None, "then_syn": None, "regimes": S17C_REGIMES},
 }
 TIE = 0.02  # |speedup - 1| below this counts as a tie
 # P - H ratios are unstable when the predicate phase is tiny; such queries are
@@ -278,7 +311,7 @@ def main():
               if any(c[x] and (args.run_dir / c[x]).exists() for x in ("real", "syn"))]
     s14a = any((args.run_dir / d).exists() for d in S14A_DIRS)
     if not stages and not s14a:
-        raise SystemExit(f"no S7, S8a, S9, S12, S13, S14, S15 or S16 run under {args.run_dir}")
+        raise SystemExit(f"no S7, S8a, S9, S12, S13, S14, S15, S16 or S17 run under {args.run_dir}")
     if s14a:
         analyse_s14a(args.run_dir)
     for stage in stages:
