@@ -7,6 +7,9 @@
 // baseline's bitsets, queries with one atom per predicate must keep exactly
 // today's tree, and an atom that could fail stays out of the trees. The
 // generic rules themselves are brute-forced in tree_core/short_circuit.cpp.
+// The last cases (tag [Item39]) take the shapes of backlog item 39's query
+// families (ORs, ORs of ANDs, ANDs of ORs, nesting, shared atoms) and compare
+// the tree's path with the baseline's own count of tests per event.
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -16,6 +19,7 @@
 #include <vector>
 
 #include "core_server/internal/evaluation/evaluation_context.hpp"
+#include "core_server/internal/evaluation/physical_predicate/test_counter.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
 #include "core_server/internal/optimizations/short_circuit_strategy.hpp"
 #include "core_server/internal/optimizations/string_equality_strategy.hpp"
@@ -191,6 +195,148 @@ TEST_CASE("A guarded division stays out of the trees with the options on",
       for (int64_t integer2 : {0, 1, 11, 12, -1}) {
         auto event = make_event_type_1("s", integer1, integer2, 0.0, 0.0);
         parity.check(event);
+      }
+    }
+  }
+}
+
+namespace {
+
+// Backlog item 39: the shapes of the AND/OR query families (ORs, ORs of ANDs,
+// ANDs of ORs, nesting, atoms shared across predicates), small enough to
+// check exhaustively. Integer1 plays the pickup zone, Integer2 the dropoff,
+// Double1 a threshold attribute.
+// Each shape is two or three predicates, joined with std::string so the
+// literals' concatenation is explicit.
+const std::string kOrPredicate1 = "X[Integer1 = 1 OR Integer2 = 11 OR Double1 > 1.5]";
+const std::string kOrPredicate2 = "X[Integer1 = 2 OR Integer2 = 12]";
+const std::string kDnfPredicate1 =
+  "X[(Integer1 = 1 AND Integer2 = 11) OR (Integer1 = 2 AND Integer2 = 12)]";
+const std::string kDnfPredicate2 =
+  "X[(Integer1 = 3 AND Integer2 = 13) OR (Integer1 = 4 AND Double1 < 1.0)]";
+const std::string kCnfPredicate1 =
+  "X[(Integer1 = 1 OR Integer1 = 2) AND (Integer2 = 11 OR Integer2 = 12)]";
+const std::string kCnfPredicate2 =
+  "X[(Integer1 = 3 OR Double1 > 1.0) AND (Integer2 = 13 OR Integer2 = 14)]";
+// ((a AND b) OR c) AND d) OR e, left-deep as in nest_*_d5
+const std::string kNestPredicate1 =
+  "X[(((Integer1 = 1 AND Integer2 = 11) OR Double1 > 1.5) AND Integer2 > 10) OR Integer1 "
+  "= 3]";
+const std::string kNestPredicate2 = "X[(Integer1 = 2 AND Integer2 = 12) OR Double1 > "
+                                    "1.0]";
+const std::vector<std::string> kItem39Shapes = {
+  kOrPredicate1 + " AND " + kOrPredicate2,      // or: an OR chain per predicate
+  kDnfPredicate1 + " AND " + kDnfPredicate2,    // dnf: ORs of ANDs
+  kCnfPredicate1 + " AND " + kCnfPredicate2,    // cnf: ANDs of ORs
+  kNestPredicate1 + " AND " + kNestPredicate2,  // nest
+  // share: one atom written in several predicates
+  std::string("X[Integer2 > 10 AND Integer1 = 1] AND X[Integer2 > 10 AND Integer1 = 2]")
+    + " AND X[Double1 < 1.0 AND Integer2 > 10]",
+};
+
+size_t occurrences(const std::string& text, const std::string& needle) {
+  size_t count = 0;
+  for (size_t at = text.find(needle); at != std::string::npos;
+       at = text.find(needle, at + 1)) {
+    count++;
+  }
+  return count;
+}
+
+// Every combination of the values the shapes test, on both event types.
+std::vector<Types::EventWrapper> item39_grid() {
+  std::vector<Types::EventWrapper> events;
+  for (int64_t integer1 = 0; integer1 <= 4; integer1++) {
+    for (int64_t integer2 = 10; integer2 <= 14; integer2++) {
+      for (double double1 : {0.0, 1.2, 2.0}) {
+        events.push_back(make_event_type_1("s", integer1, integer2, double1, 0.0));
+      }
+      events.push_back(make_event_type_2(integer1, integer2));
+    }
+  }
+  return events;
+}
+
+}  // namespace
+
+TEST_CASE("Item 39 shapes: every option keeps the baseline's bitsets",
+          "[MintermTreeEvaluator][Optimizations][ShortCircuit][Item39]") {
+  Evaluation::EngineSwitches all;
+  all.fold_type_checks = true;
+  all.bitset_by_reference = true;
+  all.specialize_weak_attributes = true;
+  all.inline_literal_comparisons = true;
+  for (const std::string& filter : kItem39Shapes) {
+    for (SCS option :
+         {SCS::Off, SCS::SkipDecidedAtoms, SCS::DontCareReduction, SCS::Both}) {
+      for (bool switches : {false, true}) {
+        INFO("filter " << filter << "\noption " << static_cast<int>(option)
+                       << ", switches " << switches);
+        CeqlParityChecker parity = checker(filter,
+                                           option,
+                                           TLS::PointerBranch,
+                                           StringEqualityStrategy::Opaque,
+                                           switches ? all : Evaluation::EngineSwitches{});
+        // Every predicate of the filter is in the trees, none evaluated directly
+        // (the CNF shape was before item 39: its And admits any event type).
+        const std::string text = parity.checker.minterm.trees_to_string();
+        REQUIRE(occurrences(text, "(tree)") == occurrences(filter, "X["));
+        for (auto& event : item39_grid()) parity.check(event);
+      }
+    }
+  }
+}
+
+TEST_CASE("Item 39 shapes: tests per event against the baseline's own count",
+          "[MintermTreeEvaluator][Optimizations][ShortCircuit][Item39]") {
+  // With fold_type_checks, neither side evaluates the event-name checks per
+  // event, so the tree's path and the baseline's counted tests
+  // (PredicateEvaluator::debug_tests) count the same kind of thing.
+  //
+  // What the grid shows, and this case pins down:
+  //   * SkipDecidedAtoms decides per whole predicate: it skips an atom once
+  //     every predicate containing it is decided. In `(a AND b) OR c` with a
+  //     false, the baseline skips b (the And stops) but the predicate still
+  //     depends on c, so the skip tree may still test b. So on the nested
+  //     shapes (dnf, cnf, nest) some events test MORE atoms than the baseline;
+  //     on the flat ones (an OR chain, shared atoms in ANDs) none do.
+  //   * DontCareReduction (alone or with skip) removes such tests afterwards:
+  //     on every shape here no event tests more than the baseline, and the
+  //     total is lower than the baseline's.
+  // The don't-care result is what these shapes show, not a guarantee (an event
+  // that stopped at a removed test walks the kept side).
+  Evaluation::EngineSwitches fold;
+  fold.fold_type_checks = true;
+  CEA::TestCounter counter;
+  const std::vector<bool> nested = {false, true, true, true, false};
+  for (size_t shape = 0; shape < kItem39Shapes.size(); shape++) {
+    const std::string& filter = kItem39Shapes[shape];
+    for (SCS option : {SCS::SkipDecidedAtoms, SCS::DontCareReduction, SCS::Both}) {
+      CeqlParityChecker parity = checker(filter,
+                                         option,
+                                         TLS::PointerBranch,
+                                         StringEqualityStrategy::Opaque,
+                                         fold);
+      size_t more = 0, tree_total = 0, baseline_total = 0;
+      for (auto& event : item39_grid()) {
+        const size_t tree = parity.checker.minterm.debug_path_length(event);
+        const size_t baseline = parity.checker.improved.debug_tests(event, counter).tests;
+        tree_total += tree;
+        baseline_total += baseline;
+        if (tree > baseline) more++;
+      }
+      INFO("filter " << filter << "\noption " << static_cast<int>(option) << ": tree "
+                     << tree_total << " tests, baseline " << baseline_total
+                     << ", events with more: " << more);
+      if (option == SCS::SkipDecidedAtoms) {
+        if (nested[shape]) {
+          REQUIRE(more > 0);
+        } else {
+          REQUIRE(more == 0);
+        }
+      } else {
+        REQUIRE(more == 0);
+        REQUIRE(tree_total < baseline_total);
       }
     }
   }

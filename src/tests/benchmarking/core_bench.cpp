@@ -30,7 +30,11 @@
 //                 reporting how many events test fewer / as many / more atoms
 //                 under --strategy than under S, and the largest change either
 //                 way (backlog items 36/38: the reductions shorten the typical
-//                 path but may lengthen rarer ones). Both must be tree strategies.
+//                 path but may lengthen rarer ones). --strategy must be a tree;
+//                 S may be a baseline (e.g. baseline+fold+ref+weak+lit,
+//                 backlog item 39): then its count is the atoms the baseline
+//                 evaluates after And/Or stop early, and `other_repeats` the
+//                 evaluations of an atom already evaluated on that event.
 // --order-search tests|cost
 //                 no timing of the engine: searches, per event type, the order
 //                 in which the tree should refine its atoms (backlog items
@@ -768,15 +772,29 @@ int run(int argc, char** argv) {
                     other_config.equality_switch_keys);
     auto mine = engine.optimized_evaluator();
     auto theirs = other.optimized_evaluator();
-    if (mine == nullptr || theirs == nullptr) {
-      throw std::runtime_error("--path-diff needs two tree strategies");
+    if (mine == nullptr) {
+      throw std::runtime_error("--path-diff needs a tree strategy in --strategy");
     }
+    // A baseline on the other side (backlog item 39): its count is the atoms
+    // it evaluates after And/Or stop early (PredicateEvaluator::debug_tests),
+    // checked against its own bitsets. A tree's equality switch counts as one
+    // test (debug_path_length); the baseline has no switch.
+    const bool against_baseline = theirs == nullptr;
+    CORE::Internal::CEA::TestCounter counter;
     size_t decisions = 0, other_decisions = 0, shorter = 0, equal = 0, longer = 0;
-    size_t max_increase = 0, max_decrease = 0;
+    size_t max_increase = 0, max_decrease = 0, other_repeats = 0;
     for (auto& event : events) {
       CORE::Types::EventWrapper wrapper(event);
       const size_t here = mine->debug_path_length(wrapper);
-      const size_t there = theirs->debug_path_length(wrapper);
+      size_t there = 0;
+      if (against_baseline) {
+        CORE::Types::EventWrapper baseline_wrapper(event);
+        const auto count = other.baseline_tests(baseline_wrapper, counter);
+        there = count.tests;
+        other_repeats += count.repeats;
+      } else {
+        there = theirs->debug_path_length(wrapper);
+      }
       decisions += here;
       other_decisions += there;
       if (here < there) {
@@ -794,7 +812,9 @@ int run(int argc, char** argv) {
          << ",\"other_decisions\":" << other_decisions << ",\"shorter\":" << shorter
          << ",\"equal\":" << equal << ",\"longer\":" << longer
          << ",\"max_increase\":" << max_increase << ",\"max_decrease\":" << max_decrease
-         << ",\"profile_level\":\"" << profile_level() << "\"}";
+         << ",\"against_baseline\":" << (against_baseline ? "true" : "false")
+         << ",\"other_repeats\":" << other_repeats << ",\"profile_level\":\""
+         << profile_level() << "\"}";
     emit(json.str(), out_json);
     return 0;
   }

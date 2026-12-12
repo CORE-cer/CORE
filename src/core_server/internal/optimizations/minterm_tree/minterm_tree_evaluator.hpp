@@ -1341,22 +1341,24 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   // speculatively (a division that the baseline's short-circuit might have
   // guarded).
   //
-  // One predicate that admits any event type is nevertheless handled by the trees:
-  // an Or. The CEQL visitor for weakly typed filters builds `alias[a OR b]` with
-  // the constructor that admits every event type (it computes the union of the
-  // children's event types but does not apply it). That is harmless at runtime
-  // because an Or evaluates its children through operator(), which returns false
-  // for event types a child does not admit, so the Or is false for every event
-  // type none of its atoms names. The translation mirrors exactly that (gated
-  // children, see PhysicalPredicate::translate), so as long as every atom names
-  // its event types the trees can handle it. Any other predicate that admits
-  // every event type (stream/event name checks, ...) depends on the event itself
-  // and stays direct.
+  // A compound predicate (And/Or/Not) that admits any event type is nevertheless
+  // handled by the trees. The CEQL visitor for weakly typed filters builds
+  // `alias[a OR b]` with the constructor that admits every event type (it
+  // computes the union of the children's event types but does not apply it),
+  // and an And or Not whose children are all such Ors admits every type too
+  // (`alias[(a OR b) AND (c OR d)]`, backlog item 39; before that only a
+  // top-level Or was accepted, and these stayed direct). That is harmless at
+  // runtime: the event-type checks still happen inside, at each Or's children
+  // (operator()), and the translation mirrors exactly where they happen (gated
+  // or not, see PhysicalPredicate::translate). So as long as every atom names
+  // its event types, the trees can handle it; an event type whose formula would
+  // need an atom evaluated outside its types falls back through
+  // tree_can_reproduce. An atom that admits every event type (stream/event name
+  // checks, ...) depends on the event itself and stays direct.
   static std::optional<std::string>
   direct_evaluation_reason(CEA::PhysicalPredicate* predicate) {
     const std::string admits_any = "it admits any event type";
-    if (predicate->admits_any_event_type
-        && dynamic_cast<const CEA::OrPredicate*>(predicate) == nullptr) {
+    if (predicate->admits_any_event_type && !predicate->is_compound()) {
       return admits_any;
     }
     std::vector<CEA::PhysicalPredicate*> atoms;
