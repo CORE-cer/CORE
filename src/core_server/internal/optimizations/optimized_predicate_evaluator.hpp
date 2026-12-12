@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "shared/datatypes/aliases/event_type_id.hpp"
@@ -62,6 +63,38 @@ class OptimizedPredicateEvaluator {
   virtual size_t debug_walk_with_eval(Types::UniqueEventTypeId /*event_type*/,
                                       std::vector<Types::EventWrapper>& /*events*/) {
     return 0;
+  }
+
+  // ---- Atom-order search hooks (core_bench --order-search, items 20/57) ----
+  // Atom ids below follow the order the type's tree refined its atoms in
+  // (the same ids as debug_atom_mask).
+
+  // The type's atoms as to_string(), by id (empty if it has no tree).
+  virtual std::vector<std::string>
+  debug_atom_order(Types::UniqueEventTypeId /*event_type*/) const {
+    return {};
+  }
+
+  // How many atoms the type's tree was built from (0 if it has no tree).
+  virtual size_t debug_atom_count(Types::UniqueEventTypeId /*event_type*/) const {
+    return 0;
+  }
+
+  // The ids of the atoms `event` is tested on along its path, in walk order;
+  // an equality switch (item 37) is reported as the id of its chain's first
+  // atom. Its size equals debug_path_length(event).
+  virtual std::vector<size_t> debug_path_atom_ids(Types::EventWrapper& /*event*/) {
+    return {};
+  }
+
+  // Each atom's cost in ns per call, by id, with the event already in cache
+  // (as on a walk past its first test), over `events` (all of the given
+  // type), the fastest of `repeats` loops. Empty if the type has no tree.
+  virtual std::vector<double>
+  debug_time_atoms(Types::UniqueEventTypeId /*event_type*/,
+                   std::vector<Types::EventWrapper>& /*events*/,
+                   size_t /*repeats*/) {
+    return {};
   }
 };
 

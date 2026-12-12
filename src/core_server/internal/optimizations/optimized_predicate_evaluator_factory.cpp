@@ -3,10 +3,12 @@
 #include <cstddef>
 #include <memory>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include "core_server/internal/evaluation/evaluation_context.hpp"
 #include "core_server/internal/evaluation/physical_predicate/physical_predicate.hpp"
+#include "core_server/internal/optimizations/atom_order.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
 #include "core_server/internal/optimizations/equality_switch_keys.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
@@ -49,7 +51,8 @@ std::shared_ptr<OptimizedPredicateEvaluator> make_optimized_predicate_evaluator(
   const Evaluation::EvaluationContext& context,
   ShortCircuitStrategy short_circuit,
   size_t equality_switch_min_chain,
-  EqualitySwitchKeys equality_switch_keys) {
+  EqualitySwitchKeys equality_switch_keys,
+  std::shared_ptr<const AtomOrder> atom_order) {
   switch (strategy) {
     case PredicateEvaluationStrategy::Default:
       return nullptr;
@@ -66,7 +69,8 @@ std::shared_ptr<OptimizedPredicateEvaluator> make_optimized_predicate_evaluator(
         context,
         short_circuit,
         equality_switch_min_chain,
-        equality_switch_keys);
+        equality_switch_keys,
+        std::move(atom_order));
 
       // Make the run self-documenting so a benchmark can confirm the
       // optimization was really active. (There is no logger when no server

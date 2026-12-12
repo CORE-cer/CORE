@@ -75,7 +75,8 @@ class SimpleQuery : public GenericQuery {
                                 this->query_catalog.relevant_event_types()},
                               options.short_circuit,
                               options.equality_switch_min_chain,
-                              options.equality_switch_keys);
+                              options.equality_switch_keys,
+                              options.atom_order);
     }
 
     std::optional<Internal::CEA::CEA> nondet_cea;

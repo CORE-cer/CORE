@@ -11,6 +11,7 @@
 
 #include "core_server/internal/evaluation/evaluation_context.hpp"
 #include "core_server/internal/evaluation/physical_predicate/physical_predicate.hpp"
+#include "core_server/internal/optimizations/atom_order.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
 #include "core_server/internal/optimizations/equality_switch_keys.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
@@ -111,7 +112,8 @@ struct PredicateEvaluator {
       Optimizations::ShortCircuitStrategy::Off,
     size_t equality_switch_min_chain = 0,
     Optimizations::EqualitySwitchKeys equality_switch_keys =
-      Optimizations::EqualitySwitchKeys::All)
+      Optimizations::EqualitySwitchKeys::All,
+    std::shared_ptr<const Optimizations::AtomOrder> atom_order = nullptr)
       : PredicateEvaluator(to_shared(std::move(unique_predicates)),
                            strategy,
                            atom_ordering,
@@ -121,7 +123,8 @@ struct PredicateEvaluator {
                            context,
                            short_circuit,
                            equality_switch_min_chain,
-                           equality_switch_keys) {}
+                           equality_switch_keys,
+                           std::move(atom_order)) {}
 
   // The same, from predicates that are already shared (e.g. a test comparing
   // two evaluators built over the very same predicate objects).
@@ -136,7 +139,8 @@ struct PredicateEvaluator {
                        Optimizations::ShortCircuitStrategy::Off,
                      size_t equality_switch_min_chain = 0,
                      Optimizations::EqualitySwitchKeys equality_switch_keys =
-                       Optimizations::EqualitySwitchKeys::All)
+                       Optimizations::EqualitySwitchKeys::All,
+                     std::shared_ptr<const Optimizations::AtomOrder> atom_order = nullptr)
       : predicates(std::move(shared_predicates)), switches(context.switches) {
     optimized_evaluator = Optimizations::make_optimized_predicate_evaluator(
       strategy,
@@ -148,7 +152,8 @@ struct PredicateEvaluator {
       context,
       short_circuit,
       equality_switch_min_chain,
-      equality_switch_keys);
+      equality_switch_keys,
+      std::move(atom_order));
     if (optimized_evaluator == nullptr) build_type_plans(context);
   }
 
