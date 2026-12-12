@@ -1,0 +1,11 @@
+SELECT * FROM S
+WHERE (TRIP as A1; TRIP as A2; TRIP as A3; TRIP as A4; TRIP as G1)
+FILTER
+    A1[(fare_amount > 5.00 AND long_time_in_secs > 205 AND pickup_zone = 'Clinton West' AND dropoff_zone = 'Lincoln Square West') OR (trip_distance > 0.70 AND total_amount > 5.80 AND pickup_zone = 'Yorkville East' AND dropoff_zone = 'Yorkville East')] AND
+    A2[(fare_amount > 4.50 AND long_time_in_secs > 186 AND pickup_zone = 'Lower East Side' AND dropoff_zone = 'TriBeCa/Civic Center') OR (trip_distance > 0.66 AND total_amount > 5.50 AND pickup_zone = 'Yorkville West' AND dropoff_zone = 'West Brighton')] AND
+    A3[(fare_amount > 4.50 AND long_time_in_secs > 180 AND pickup_zone = 'Flatiron' AND dropoff_zone = 'Longwood') OR (trip_distance > 0.60 AND total_amount > 5.50 AND pickup_zone = 'Manhattanville' AND dropoff_zone = 'Yorkville West')] AND
+    A4[(fare_amount > 4.50 AND long_time_in_secs > 180 AND pickup_zone = 'Midtown East' AND dropoff_zone = 'Sutton Place/Turtle Bay North') OR (trip_distance > 0.60 AND total_amount > 5.50 AND pickup_zone = 'Gravesend' AND dropoff_zone = 'Chinatown')] AND
+    G1[total_amount < 0]
+WITHIN 1000 EVENTS
+CONSUME BY ANY
+LIMIT 1000

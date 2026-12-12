@@ -1,0 +1,15 @@
+SELECT * FROM S
+WHERE (TRIP as A1; TRIP as A2; TRIP as A3; TRIP as A4; TRIP as A5; TRIP as A6; TRIP as A7; TRIP as A8; TRIP as G1)
+FILTER
+    A1[(fare_amount > 5.00 AND long_time_in_secs > 205 AND pickup_zone = 'Melrose South' AND dropoff_zone = 'East Concourse/Concourse Village') OR (trip_distance > 0.70 AND total_amount > 5.80 AND pickup_zone = 'Times Sq/Theatre District' AND dropoff_zone = 'East Harlem North')] AND
+    A2[(fare_amount > 4.50 AND long_time_in_secs > 186 AND pickup_zone = 'Midtown Center' AND dropoff_zone = 'University Heights/Morris Heights') OR (trip_distance > 0.66 AND total_amount > 5.50 AND pickup_zone = 'University Heights/Morris Heights' AND dropoff_zone = 'Upper East Side South')] AND
+    A3[(fare_amount > 4.50 AND long_time_in_secs > 180 AND pickup_zone = 'Little Italy/NoLiTa' AND dropoff_zone = 'Flatiron') OR (trip_distance > 0.60 AND total_amount > 5.50 AND pickup_zone = 'Clinton East' AND dropoff_zone = 'Penn Station/Madison Sq West')] AND
+    A4[(fare_amount > 4.50 AND long_time_in_secs > 180 AND pickup_zone = 'Morrisania/Melrose' AND dropoff_zone = 'Long Island City/Queens Plaza') OR (trip_distance > 0.60 AND total_amount > 5.50 AND pickup_zone = 'Sutton Place/Turtle Bay North' AND dropoff_zone = 'Yorkville East')] AND
+    A5[(fare_amount > 4.50 AND long_time_in_secs > 180 AND pickup_zone = 'Lincoln Square West' AND dropoff_zone = 'Upper West Side North') OR (trip_distance > 0.55 AND total_amount > 5.00 AND pickup_zone = 'Midtown East' AND dropoff_zone = 'Upper West Side South')] AND
+    A6[(fare_amount > 4.00 AND long_time_in_secs > 159 AND pickup_zone = 'West Brighton' AND dropoff_zone = 'Midtown East') OR (trip_distance > 0.50 AND total_amount > 5.00 AND pickup_zone = 'Flatiron' AND dropoff_zone = 'Grymes Hill/Clifton')] AND
+    A7[(fare_amount > 4.00 AND long_time_in_secs > 131 AND pickup_zone = 'Long Island City/Queens Plaza' AND dropoff_zone = 'Lincoln Square East') OR (trip_distance > 0.48 AND total_amount > 5.00 AND pickup_zone = 'East Concourse/Concourse Village' AND dropoff_zone = 'Midtown South')] AND
+    A8[(fare_amount > 4.00 AND long_time_in_secs > 120 AND pickup_zone = 'Upper West Side North' AND dropoff_zone = 'Kips Bay') OR (trip_distance > 0.40 AND total_amount > 4.50 AND pickup_zone = 'Chinatown' AND dropoff_zone = 'Times Sq/Theatre District')] AND
+    G1[total_amount < 0]
+WITHIN 1000 EVENTS
+CONSUME BY ANY
+LIMIT 1000

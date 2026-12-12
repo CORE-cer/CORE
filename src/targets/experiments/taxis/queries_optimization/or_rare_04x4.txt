@@ -1,0 +1,11 @@
+SELECT * FROM S
+WHERE (TRIP as A1; TRIP as A2; TRIP as A3; TRIP as A4; TRIP as G1)
+FILTER
+    A1[pickup_zone = 'Sutton Place/Turtle Bay North' OR dropoff_zone = 'East Harlem North' OR pickup_zone = 'Kensington' OR dropoff_zone = 'Little Italy/NoLiTa'] AND
+    A2[pickup_zone = 'University Heights/Morris Heights' OR dropoff_zone = 'East New York' OR pickup_zone = 'Gravesend' OR dropoff_zone = 'University Heights/Morris Heights'] AND
+    A3[pickup_zone = 'Grymes Hill/Clifton' OR dropoff_zone = 'Gravesend' OR pickup_zone = 'Greenwich Village South' OR dropoff_zone = 'Midtown East'] AND
+    A4[pickup_zone = 'Midtown Center' OR dropoff_zone = 'Glen Oaks' OR pickup_zone = 'Lower East Side' OR dropoff_zone = 'Yorkville East'] AND
+    G1[total_amount < 0]
+WITHIN 1000 EVENTS
+CONSUME BY ANY
+LIMIT 1000

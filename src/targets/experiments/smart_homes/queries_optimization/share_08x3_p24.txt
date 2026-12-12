@@ -1,0 +1,15 @@
+SELECT * FROM S
+WHERE (LOAD as A1; LOAD as A2; LOAD as A3; LOAD as A4; LOAD as A5; LOAD as A6; LOAD as A7; LOAD as A8; LOAD as G1)
+FILTER
+    A1[household_id < 16 AND household_id < 13 AND household_id < 10] AND
+    A2[household_id < 16 AND value > 18.01 AND value > 19.50] AND
+    A3[value > 5.04 AND value > 7.78 AND value > 14.06] AND
+    A4[household_id < 11 AND household_id < 11 AND household_id < 10] AND
+    A5[value > 10.34 AND household_id < 13 AND value > 12.27] AND
+    A6[value > 3.63 AND household_id < 13 AND value > 16.38] AND
+    A7[household_id < 17 AND household_id < 16 AND household_id < 15] AND
+    A8[value > 6.44 AND value > 8.91 AND value > 23.38] AND
+    G1[value < 0]
+WITHIN 2 [plug_timestamp]
+CONSUME BY ANY
+LIMIT 1000

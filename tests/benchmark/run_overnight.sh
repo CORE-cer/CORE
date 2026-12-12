@@ -190,6 +190,20 @@
 #       Methods plain, predicate, calib, 3 repeats. Analysis:
 #       tests/benchmark/tree_vs_baseline.py <OUT_DIR>. Not in the default
 #       stage list.
+#   S18 complex predicates (backlog item 39): the AND/OR families written by
+#       tests/benchmark/gen_bool_families.py (ORs, ORs of ANDs, ANDs of ORs,
+#       nesting, atoms shared across predicates, independent thresholds).
+#       S18a taxis' families plus four controls (and_rare_04x4,
+#           and_common_04x4, floor_01, str_eq_ladder_08);
+#       S18b smart_homes' families.
+#       Configs: in the improved engine (every switch and +lit) the baseline,
+#       the tree without short-circuit, with _skip, with _obdd and with both
+#       (all _merge and _nway2i); in today's engine (no switches) the baseline
+#       and the tree with both. Methods plain, predicate, calib, 3 repeats,
+#       about 1 h + 15 min. The tests per event come from a separate pass
+#       without timing (tests/benchmark/bool_families.py). Analysis:
+#       tests/benchmark/tree_vs_baseline.py <OUT_DIR>. Not in the default
+#       stage list.
 #
 # Every timing build must be Release (-O3 -DNDEBUG); the script refuses to start
 # otherwise. Runs under systemd-inhibit so the machine cannot suspend mid-run.
@@ -983,6 +997,40 @@ if want S17c; then
     --exclude $REAL_EXCLUDE $REAL_HEAVY --methods $S17_METHODS \
     --strategies baseline $T17 ${T17}_ordT --repeats $R_DEC --max-events $EV \
     --out-dir "$OUT/s17_today" >> "$OUT/s17.log" 2>&1
+fi
+
+if want S18a || want S18b; then
+  M18="minterm_tree_interned_merge"
+  LIT18="$ALL+lit"
+  S18_CONFIGS="baseline$LIT18 ${M18}_nway2i$LIT18 ${M18}_skip_nway2i$LIT18
+               ${M18}_obdd_nway2i$LIT18 ${M18}_skip_obdd_nway2i$LIT18
+               baseline ${M18}_skip_obdd_nway2i"
+  S18_METHODS="plain predicate calib"
+  if [ "$SMOKE" = 1 ]; then
+    S18A="taxis/nest_04_d3.txt taxis/cnf_rare_04x2x2.txt"
+    S18B="smart_homes/dnf_rare_04x2x2.txt"
+  else
+    S18A="taxis/or_* taxis/dnf_* taxis/cnf_* taxis/nest_* taxis/share_* taxis/indep_*
+          taxis/and_rare_04x4.txt taxis/and_common_04x4.txt taxis/floor_01.txt
+          taxis/str_eq_ladder_08.txt"
+    S18B="smart_homes/dnf_* smart_homes/cnf_* smart_homes/share_*"
+  fi
+fi
+
+if want S18a; then
+  stage "S18a complex predicates, taxis"
+  # shellcheck disable=SC2086
+  $PY $RUNS --mode chrono --build-dir $PLAIN --queries $S18A \
+    --methods $S18_METHODS --strategies $S18_CONFIGS --repeats $R_DEC --max-events $EV \
+    --out-dir "$OUT/s18a_taxis" >> "$OUT/s18.log" 2>&1
+fi
+
+if want S18b; then
+  stage "S18b complex predicates, smart_homes"
+  # shellcheck disable=SC2086
+  $PY $RUNS --mode chrono --build-dir $PLAIN --queries $S18B \
+    --methods $S18_METHODS --strategies $S18_CONFIGS --repeats $R_DEC --max-events $EV \
+    --out-dir "$OUT/s18b_homes" >> "$OUT/s18.log" 2>&1
 fi
 
 probe end

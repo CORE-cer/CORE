@@ -57,6 +57,12 @@ and s17_today (the real queries in today's engine, stage "S17c"). Configs:
 the baseline and S16's tree _nway2i with every switch and +lit, and that
 tree in the orders _ordT, _ordC and _ordO.
 
+S18 (backlog item 39, complex predicates) has s18a_taxis and s18b_homes (the
+AND/OR families of gen_bool_families.py, stages "S18a" and "S18b"). Configs:
+in the improved engine the baseline and minterm_tree_interned_merge_nway2i
+without short-circuit, with _skip, _obdd and _skip_obdd; in today's engine the
+baseline and the _skip_obdd tree.
+
   .venv/bin/python tests/benchmark/tree_vs_baseline.py <run dir> [--then DIR]
 
 Analyses every stage found in the run dir; writes <stage>_ANALYSIS.md for each
@@ -130,6 +136,22 @@ S17C_REGIMES = [("today's engine, tree _nway2i in discovery order", "baseline", 
                 ("today's engine, order _ordT", "baseline", T17_TODAY + "_ordT", None),
                 ("today's engine, the order's own gain (speedup = discovery / _ordT)",
                  T17_TODAY, T17_TODAY + "_ordT", None)]
+# S18 (item 39): the AND/OR families (gen_bool_families.py), the tree with
+# each short-circuit option. `then` is S17a, for the probe ratio only.
+S17A_NIGHT = "tests/benchmark/results/overnight/20261212_s17a"
+MERGE18 = "minterm_tree_interned_merge"
+M18 = MERGE18 + "_nway2i"  # no short-circuit
+SC18 = {name: MERGE18 + suffix + "_nway2i" for name, suffix in
+        (("skip", "_skip"), ("obdd", "_obdd"), ("skip_obdd", "_skip_obdd"))}
+S18_REGIMES = [("improved engine with +lit, tree without short-circuit", "baseline" + LIT,
+                M18 + LIT, None)]
+for _name, _tree in SC18.items():
+    S18_REGIMES.append((f"improved engine with +lit, tree with _{_name}", "baseline" + LIT,
+                        _tree + LIT, None))
+for _name, _tree in SC18.items():
+    S18_REGIMES.append((f"the short-circuit's own gain, _{_name} (speedup = without / with)",
+                        M18 + LIT, _tree + LIT, None))
+S18_REGIMES.append(("today's engine, tree with _skip_obdd", "baseline", SC18["skip_obdd"], None))
 # Per stage: its subdirectories ("real", "syn"; either may be missing), the
 # select-walk night it is compared with and that night's subdirectories, and
 # its regimes, each (name, baseline, tree now, tree on that night).
@@ -195,12 +217,20 @@ STAGES = {
             "then_real": "s16_real", "then_syn": None, "regimes": S17_REGIMES},
     "S17c": {"real": "s17_today", "syn": None, "then": S16B_NIGHT,
              "then_real": None, "then_syn": None, "regimes": S17C_REGIMES},
+    # Item 39 (complex predicates): synthetic only, one entry per dataset.
+    "S18a": {"real": None, "syn": "s18a_taxis", "then": S17A_NIGHT,
+             "then_real": None, "then_syn": None, "regimes": S18_REGIMES},
+    "S18b": {"real": None, "syn": "s18b_homes", "then": S17A_NIGHT,
+             "then_real": None, "then_syn": None, "regimes": S18_REGIMES},
 }
 TIE = 0.02  # |speedup - 1| below this counts as a tie
 # P - H ratios are unstable when the predicate phase is tiny; such queries are
 # left out of the P - H summaries (still listed per query).
 MIN_PH_NS = 2.0
-FAMILY = re.compile(r"^(.*?)_\d+(?:x\d+)?(_guard)?\.txt$")
+# A family name is the query name without its sizes: `and_rare_04x2`,
+# `dnf_rare_08x2x4` (item 39: two size factors), `nest_04_d3` and
+# `share_08x3_p06` (the depth and the pool size stay in the family name).
+FAMILY = re.compile(r"^(.*?)_\d+(?:x\d+)*(_[dp]\d+)?(_guard)?\.txt$")
 
 
 def load(manifest):
@@ -268,7 +298,7 @@ def fmt(v, d=2):
 
 def family(q):
     m = FAMILY.match(q)
-    return (m.group(1) + (m.group(2) or "")) if m else q.removesuffix(".txt")
+    return (m.group(1) + (m.group(2) or "") + (m.group(3) or "")) if m else q.removesuffix(".txt")
 
 
 def summary_row(label, run, qs, tree, base):
@@ -311,7 +341,7 @@ def main():
               if any(c[x] and (args.run_dir / c[x]).exists() for x in ("real", "syn"))]
     s14a = any((args.run_dir / d).exists() for d in S14A_DIRS)
     if not stages and not s14a:
-        raise SystemExit(f"no S7, S8a, S9, S12, S13, S14, S15, S16 or S17 run under {args.run_dir}")
+        raise SystemExit(f"no S7, S8a, S9, S12, S13, S14, S15, S16, S17 or S18 run under {args.run_dir}")
     if s14a:
         analyse_s14a(args.run_dir)
     for stage in stages:

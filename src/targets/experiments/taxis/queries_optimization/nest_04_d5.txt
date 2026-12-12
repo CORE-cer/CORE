@@ -1,0 +1,11 @@
+SELECT * FROM S
+WHERE (TRIP as A1; TRIP as A2; TRIP as A3; TRIP as A4; TRIP as G1)
+FILTER
+    A1[(((pickup_zone = 'Yorkville West' AND dropoff_zone = 'Soundview/Castle Hill') OR fare_amount > 33.00) AND fare_amount > 5.00) OR pickup_zone = 'Upper West Side North'] AND
+    A2[(((pickup_zone = 'Whitestone' AND dropoff_zone = 'Yorkville West') OR tip_amount > 5.00) AND long_time_in_secs > 205) OR pickup_zone = 'Midwood'] AND
+    A3[(((pickup_zone = 'Times Sq/Theatre District' AND dropoff_zone = 'Astoria') OR trip_distance > 10.93) AND trip_distance > 0.70) OR pickup_zone = 'East Concourse/Concourse Village'] AND
+    A4[(((pickup_zone = 'Grymes Hill/Clifton' AND dropoff_zone = 'Kips Bay') OR tolls_amount > 0.00) AND total_amount > 5.80) OR pickup_zone = 'Melrose South'] AND
+    G1[total_amount < 0]
+WITHIN 1000 EVENTS
+CONSUME BY ANY
+LIMIT 1000

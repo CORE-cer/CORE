@@ -1,0 +1,15 @@
+SELECT * FROM S
+WHERE (TRIP as A1; TRIP as A2; TRIP as A3; TRIP as A4; TRIP as A5; TRIP as A6; TRIP as A7; TRIP as A8; TRIP as G1)
+FILTER
+    A1[(fare_amount > 5.00 OR pickup_zone = 'Times Sq/Theatre District') AND (long_time_in_secs > 205 OR dropoff_zone = 'Gravesend')] AND
+    A2[(trip_distance > 0.70 OR pickup_zone = 'Midwood') AND (total_amount > 5.80 OR dropoff_zone = 'Alphabet City')] AND
+    A3[(fare_amount > 4.50 OR pickup_zone = 'Two Bridges/Seward Park') AND (long_time_in_secs > 186 OR dropoff_zone = 'Melrose South')] AND
+    A4[(trip_distance > 0.66 OR pickup_zone = 'Clinton West') AND (total_amount > 5.50 OR dropoff_zone = 'University Heights/Morris Heights')] AND
+    A5[(fare_amount > 4.50 OR pickup_zone = 'Melrose South') AND (long_time_in_secs > 180 OR dropoff_zone = 'West Brighton')] AND
+    A6[(trip_distance > 0.60 OR pickup_zone = 'Longwood') AND (total_amount > 5.50 OR dropoff_zone = 'Chinatown')] AND
+    A7[(fare_amount > 4.50 OR pickup_zone = 'Kips Bay') AND (long_time_in_secs > 180 OR dropoff_zone = 'Midwood')] AND
+    A8[(trip_distance > 0.60 OR pickup_zone = 'Upper West Side South') AND (total_amount > 5.50 OR dropoff_zone = 'Glen Oaks')] AND
+    G1[total_amount < 0]
+WITHIN 1000 EVENTS
+CONSUME BY ANY
+LIMIT 1000

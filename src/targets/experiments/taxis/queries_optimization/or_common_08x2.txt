@@ -1,0 +1,15 @@
+SELECT * FROM S
+WHERE (TRIP as A1; TRIP as A2; TRIP as A3; TRIP as A4; TRIP as A5; TRIP as A6; TRIP as A7; TRIP as A8; TRIP as G1)
+FILTER
+    A1[fare_amount > 5.00 OR dropoff_zone = 'Bay Ridge'] AND
+    A2[long_time_in_secs > 205 OR dropoff_zone = 'Yorkville East'] AND
+    A3[trip_distance > 0.70 OR dropoff_zone = 'Union Sq'] AND
+    A4[total_amount > 5.80 OR dropoff_zone = 'University Heights/Morris Heights'] AND
+    A5[fare_amount > 4.50 OR dropoff_zone = 'Chinatown'] AND
+    A6[long_time_in_secs > 186 OR dropoff_zone = 'TriBeCa/Civic Center'] AND
+    A7[trip_distance > 0.66 OR dropoff_zone = 'Clinton East'] AND
+    A8[total_amount > 5.50 OR dropoff_zone = 'Midtown East'] AND
+    G1[total_amount < 0]
+WITHIN 1000 EVENTS
+CONSUME BY ANY
+LIMIT 1000

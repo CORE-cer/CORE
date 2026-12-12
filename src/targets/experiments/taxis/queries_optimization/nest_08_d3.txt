@@ -1,0 +1,15 @@
+SELECT * FROM S
+WHERE (TRIP as A1; TRIP as A2; TRIP as A3; TRIP as A4; TRIP as A5; TRIP as A6; TRIP as A7; TRIP as A8; TRIP as G1)
+FILTER
+    A1[(pickup_zone = 'Morrisania/Melrose' AND dropoff_zone = 'Times Sq/Theatre District') OR fare_amount > 33.00] AND
+    A2[(pickup_zone = 'Melrose South' AND dropoff_zone = 'Lincoln Square East') OR tip_amount > 5.00] AND
+    A3[(pickup_zone = 'Clinton East' AND dropoff_zone = 'Grymes Hill/Clifton') OR trip_distance > 10.93] AND
+    A4[(pickup_zone = 'Chinatown' AND dropoff_zone = 'Midtown East') OR tolls_amount > 0.00] AND
+    A5[(pickup_zone = 'Starrett City' AND dropoff_zone = 'Whitestone') OR fare_amount > 34.50] AND
+    A6[(pickup_zone = 'Union Sq' AND dropoff_zone = 'East Village') OR tip_amount > 5.00] AND
+    A7[(pickup_zone = 'Clinton West' AND dropoff_zone = 'Greenwich Village South') OR trip_distance > 11.36] AND
+    A8[(pickup_zone = 'East Harlem North' AND dropoff_zone = 'Yorkville East') OR tolls_amount > 4.80] AND
+    G1[total_amount < 0]
+WITHIN 1000 EVENTS
+CONSUME BY ANY
+LIMIT 1000

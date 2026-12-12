@@ -1,0 +1,11 @@
+SELECT * FROM S
+WHERE (TRIP as A1; TRIP as A2; TRIP as A3; TRIP as A4; TRIP as G1)
+FILTER
+    A1[(pickup_zone = 'Midtown East' AND dropoff_zone = 'Astoria') OR (pickup_zone = 'Little Italy/NoLiTa' AND dropoff_zone = 'Morrisania/Melrose')] AND
+    A2[(pickup_zone = 'Melrose South' AND dropoff_zone = 'Midwood') OR (pickup_zone = 'Flatiron' AND dropoff_zone = 'Bay Ridge')] AND
+    A3[(pickup_zone = 'Clinton West' AND dropoff_zone = 'Upper West Side North') OR (pickup_zone = 'Chinatown' AND dropoff_zone = 'Soundview/Castle Hill')] AND
+    A4[(pickup_zone = 'Long Island City/Queens Plaza' AND dropoff_zone = 'Sutton Place/Turtle Bay North') OR (pickup_zone = 'Union Sq' AND dropoff_zone = 'Midtown East')] AND
+    G1[total_amount < 0]
+WITHIN 1000 EVENTS
+CONSUME BY ANY
+LIMIT 1000

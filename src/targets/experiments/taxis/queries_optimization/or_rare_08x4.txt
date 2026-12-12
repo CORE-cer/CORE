@@ -1,0 +1,15 @@
+SELECT * FROM S
+WHERE (TRIP as A1; TRIP as A2; TRIP as A3; TRIP as A4; TRIP as A5; TRIP as A6; TRIP as A7; TRIP as A8; TRIP as G1)
+FILTER
+    A1[pickup_zone = 'Penn Station/Madison Sq West' OR dropoff_zone = 'Soundview/Castle Hill' OR pickup_zone = 'East Harlem North' OR dropoff_zone = 'Lincoln Square East'] AND
+    A2[pickup_zone = 'Gravesend' OR dropoff_zone = 'Two Bridges/Seward Park' OR pickup_zone = 'Upper West Side North' OR dropoff_zone = 'Central Harlem'] AND
+    A3[pickup_zone = 'West Village' OR dropoff_zone = 'East Harlem North' OR pickup_zone = 'Midtown East' OR dropoff_zone = 'East Concourse/Concourse Village'] AND
+    A4[pickup_zone = 'Yorkville East' OR dropoff_zone = 'Kips Bay' OR pickup_zone = 'Bay Ridge' OR dropoff_zone = 'Greenwich Village South'] AND
+    A5[pickup_zone = 'West Brighton' OR dropoff_zone = 'Midwood' OR pickup_zone = 'Starrett City' OR dropoff_zone = 'Upper East Side South'] AND
+    A6[pickup_zone = 'Kensington' OR dropoff_zone = 'East New York' OR pickup_zone = 'Midtown Center' OR dropoff_zone = 'Bay Ridge'] AND
+    A7[pickup_zone = 'Manhattanville' OR dropoff_zone = 'University Heights/Morris Heights' OR pickup_zone = 'Soundview/Castle Hill' OR dropoff_zone = 'Yorkville West'] AND
+    A8[pickup_zone = 'Sutton Place/Turtle Bay North' OR dropoff_zone = 'Midtown Center' OR pickup_zone = 'Lincoln Square West' OR dropoff_zone = 'TriBeCa/Civic Center'] AND
+    G1[total_amount < 0]
+WITHIN 1000 EVENTS
+CONSUME BY ANY
+LIMIT 1000

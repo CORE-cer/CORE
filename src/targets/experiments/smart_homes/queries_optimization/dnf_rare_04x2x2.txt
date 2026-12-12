@@ -1,0 +1,11 @@
+SELECT * FROM S
+WHERE (LOAD as A1; LOAD as A2; LOAD as A3; LOAD as A4; LOAD as G1)
+FILTER
+    A1[(household_id = 9 AND plug_id = 1) OR (household_id = 7 AND value > 37.39)] AND
+    A2[(household_id = 15 AND plug_id = 12) OR (household_id = 13 AND value > 38.20)] AND
+    A3[(household_id = 2 AND plug_id = 0) OR (household_id = 4 AND value > 39.13)] AND
+    A4[(household_id = 17 AND plug_id = 2) OR (household_id = 3 AND value > 40.11)] AND
+    G1[value < 0]
+WITHIN 2 [plug_timestamp]
+CONSUME BY ANY
+LIMIT 1000
