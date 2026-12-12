@@ -441,7 +441,8 @@ def analyse(stage, cfg, run_dir, then_dir):
                 checks.append(f"WARN {name} {d}/{q}: H differs across strategies "
                               f"({', '.join(fmt(h, 1) for h in hs)} ns): process layout, "
                               "item 34; P-H uses the minimum")
-    ratio = probe_ratio(run_dir, then_dir) if then_real.rows or then_syn.rows else None
+    # The probe needs only the then night's probe runs, not rows of this stage.
+    ratio = probe_ratio(run_dir, then_dir) if then_dir is not None and then_dir.exists() else None
     md.append("## Checks\n")
     md.append("\n".join(f"* {c}" for c in checks) if checks else
               "* bitset checksums and match counts identical across strategies; "
