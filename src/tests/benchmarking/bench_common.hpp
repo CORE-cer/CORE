@@ -39,6 +39,7 @@
 #include "core_server/internal/evaluation/enumeration/tecs/enumerator.hpp"
 #include "core_server/internal/evaluation/predicate_evaluator.hpp"
 #include "core_server/internal/interface/modules/query/evaluators/single_evaluator.hpp"
+#include "core_server/internal/optimizations/atom_order.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
 #include "core_server/internal/optimizations/equality_switch_keys.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
@@ -125,7 +126,8 @@ class BenchEvaluator {
                    Optimizations::ShortCircuitStrategy::Off,
                  size_t equality_switch_min_chain = 0,
                  Optimizations::EqualitySwitchKeys equality_switch_keys =
-                   Optimizations::EqualitySwitchKeys::All) {
+                   Optimizations::EqualitySwitchKeys::All,
+                 std::shared_ptr<const Optimizations::AtomOrder> atom_order = nullptr) {
     ZoneScopedN("Bench::add_query");
     std::optional<CEQL::Query> parsed_query;
     {
@@ -162,7 +164,8 @@ class BenchEvaluator {
         Evaluation::EvaluationContext{switches, query_catalog_->relevant_event_types()},
         short_circuit,
         equality_switch_min_chain,
-        equality_switch_keys);
+        equality_switch_keys,
+        std::move(atom_order));
     }
     if (keep_predicate_copy) {
       // A cheap copy (shared_ptrs) that send_all_split evaluates on its own.
@@ -384,6 +387,35 @@ inline std::string read_file(const std::string& path) {
   std::ostringstream buf;
   buf << in.rdbuf();
   return buf.str();
+}
+
+// An atom order file (backlog items 20/57), as core_bench --order-search
+// writes it: one line per event type, `<event type id>\t<permutation>`, the
+// permutation as space-separated discovery indices (see
+// optimizations/atom_order.hpp); anything after a `#`, and blank lines, are
+// ignored (the writer puts the atoms there for people to read).
+inline std::shared_ptr<const Optimizations::AtomOrder>
+read_atom_order(const std::string& path) {
+  std::ifstream in(path);
+  if (!in.is_open()) throw std::runtime_error("cannot open atom order file " + path);
+  auto order = std::make_shared<Optimizations::AtomOrder>();
+  std::string line;
+  while (std::getline(in, line)) {
+    if (const size_t hash = line.find('#'); hash != std::string::npos) line.resize(hash);
+    std::istringstream fields(line);
+    uint64_t event_type = 0;
+    if (!(fields >> event_type)) continue;  // blank or comment-only line
+    std::vector<size_t> permutation;
+    size_t index = 0;
+    while (fields >> index) permutation.push_back(index);
+    if (permutation.empty()) {
+      throw std::runtime_error("atom order file " + path + ": no order for event type "
+                               + std::to_string(event_type));
+    }
+    order->per_event_type[static_cast<Types::UniqueEventTypeId>(event_type)] = std::move(
+      permutation);
+  }
+  return order;
 }
 
 // Any dataset, typed by its declared stream (same rules as tests/e2e/csv_parser.py):

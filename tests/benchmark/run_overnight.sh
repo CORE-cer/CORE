@@ -172,6 +172,24 @@
 #       methods and repeats as S15; roughly 45 min + 1 h 30 + 1 h 40.
 #       Analysis: tests/benchmark/tree_vs_baseline.py <OUT_DIR>. Not in the
 #       default stage list.
+#   S17 the atom order found from event data (backlog items 20 and 57). The
+#       orders come from tests/benchmark/order_search.py, run beforehand into
+#       a directory given with --atom-orders DIR (one file per query and
+#       search: _ordT = fewest tests on a 10% prefix, _ordC = lowest test
+#       cost on the prefix, _ordO = fewest tests on the whole stream). The
+#       tree is S16's best, minterm_tree_interned_merge_skip_obdd_nway2i.
+#       S17a the families an order can change (taxis and_*, str_eq_ladder_*,
+#           cost_vs_count_*; smart_homes worst_mix_*, mix_*, thr_ladder_*,
+#           late_exit_thr_*, eq_ladder_16 as a control), configs: baseline
+#           and tree with every switch and +lit, the tree with each order in
+#           $S17_TAGS (default "T C O"); then hardware counters on three.
+#       S17b the real queries, same configs.
+#       S17c the real queries in today's engine (no switches): baseline,
+#           tree, tree with _ordT (the order searched with the switches on:
+#           still exact, possibly not the best for this engine).
+#       Methods plain, predicate, calib, 3 repeats. Analysis:
+#       tests/benchmark/tree_vs_baseline.py <OUT_DIR>. Not in the default
+#       stage list.
 #
 # Every timing build must be Release (-O3 -DNDEBUG); the script refuses to start
 # otherwise. Runs under systemd-inhibit so the machine cannot suspend mid-run.
@@ -213,6 +231,7 @@ SMOKE=0
 NO_ASLR=0
 OUT=""
 COMPARE=""
+ATOM_ORDERS=""
 STAGES="S0,S1,S2,S3,S4"
 ARGS=("$@")
 while [ $# -gt 0 ]; do
@@ -221,6 +240,7 @@ while [ $# -gt 0 ]; do
     --stages) shift; STAGES="$1" ;;
     --compare) shift; COMPARE="$1" ;;
     --no-aslr) NO_ASLR=1 ;;
+    --atom-orders) shift; ATOM_ORDERS="$1" ;;
     *) OUT="$1" ;;
   esac
   shift
@@ -904,6 +924,65 @@ if want S16c; then
   $PY $RUNS --mode chrono --build-dir $PLAIN --queries $SYN $SYN_TAXIS --exclude $S7_ONLY \
     --methods $S15_METHODS --strategies $S16_CONFIGS --repeats $R_DEC --max-events $EV \
     --out-dir "$OUT/s16_syn" >> "$OUT/s16.log" 2>&1
+fi
+
+if want S17a || want S17b || want S17c; then
+  if [ -z "$ATOM_ORDERS" ] || [ ! -d "$ATOM_ORDERS" ]; then
+    echo "S17 needs --atom-orders DIR (written by tests/benchmark/order_search.py)" >&2
+    exit 1
+  fi
+  T17="minterm_tree_interned_merge_skip_obdd_nway2i"
+  LIT17="$ALL+lit"
+  S17_TAGS="${S17_TAGS:-T C O}"
+  S17_CONFIGS="baseline$LIT17 $T17$LIT17"
+  for tag in $S17_TAGS; do S17_CONFIGS="$S17_CONFIGS ${T17}_ord$tag$LIT17"; done
+  S17_METHODS="plain predicate calib"
+  S17_ORD="--atom-order-dir $ATOM_ORDERS"
+  if [ "$SMOKE" = 1 ]; then
+    S17A="taxis/cost_vs_count_02.txt smart_homes/worst_mix_03.txt"
+    S17P="taxis/cost_vs_count_02.txt"
+  else
+    S17A="taxis/and_* taxis/str_eq_ladder_* taxis/cost_vs_count_* smart_homes/worst_mix_*
+          smart_homes/mix_* smart_homes/thr_ladder_* smart_homes/late_exit_thr_*
+          smart_homes/eq_ladder_16.txt"
+    S17P="taxis/cost_vs_count_06.txt taxis/and_common_08x4.txt smart_homes/worst_mix_16.txt"
+  fi
+fi
+
+if want S17a; then
+  stage "S17a atom order, target families"
+  # shellcheck disable=SC2086
+  $PY $RUNS --mode chrono --build-dir $PLAIN --queries $S17A $S17_ORD \
+    --methods $S17_METHODS --strategies $S17_CONFIGS --repeats $R_DEC --max-events $EV \
+    --out-dir "$OUT/s17a_syn" >> "$OUT/s17.log" 2>&1
+  PARANOID=$(cat /proc/sys/kernel/perf_event_paranoid 2>/dev/null || echo 99)
+  if [ "$PARANOID" -gt 2 ] || ! command -v perf > /dev/null; then
+    echo "WARNING: S17a's counters skipped: kernel.perf_event_paranoid is $PARANOID" \
+      | tee -a "$OUT/run_info.txt"
+  else
+    stage "S17a atom order, hardware counters"
+    # shellcheck disable=SC2086
+    $PY $RUNS --mode chrono --build-dir $PLAIN --queries $S17P $S17_ORD --perf \
+      --methods predicate calib --strategies $S17_CONFIGS --repeats $R_DEC --max-events $EV \
+      --out-dir "$OUT/s17a_perf" >> "$OUT/s17.log" 2>&1
+  fi
+fi
+
+if want S17b; then
+  stage "S17b atom order, real queries"
+  # shellcheck disable=SC2086
+  $PY $RUNS --mode chrono --build-dir $PLAIN --query-dir queries --queries $REAL $S17_ORD \
+    --exclude $REAL_EXCLUDE $REAL_HEAVY --methods $S17_METHODS --strategies $S17_CONFIGS \
+    --repeats $R_DEC --max-events $EV --out-dir "$OUT/s17_real" >> "$OUT/s17.log" 2>&1
+fi
+
+if want S17c; then
+  stage "S17c atom order, real queries, today's engine"
+  # shellcheck disable=SC2086
+  $PY $RUNS --mode chrono --build-dir $PLAIN --query-dir queries --queries $REAL $S17_ORD \
+    --exclude $REAL_EXCLUDE $REAL_HEAVY --methods $S17_METHODS \
+    --strategies baseline $T17 ${T17}_ordT --repeats $R_DEC --max-events $EV \
+    --out-dir "$OUT/s17_today" >> "$OUT/s17.log" 2>&1
 fi
 
 probe end

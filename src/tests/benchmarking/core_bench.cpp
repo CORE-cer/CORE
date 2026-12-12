@@ -31,6 +31,14 @@
 //                 under --strategy than under S, and the largest change either
 //                 way (backlog items 36/38: the reductions shorten the typical
 //                 path but may lengthen rarer ones). Both must be tree strategies.
+// --order-search tests|cost
+//                 no timing of the engine: searches, per event type, the order
+//                 in which the tree should refine its atoms (backlog items
+//                 20/57; order_search.hpp), on the first --train-fraction of
+//                 the events, within --search-seconds per type; writes the
+//                 order to --order-out and a JSON report. Run it with the plain
+//                 strategy name (no `_ord`); time the order with `_ord<TAG>` and
+//                 --atom-order-file.
 //
 // Usage:
 //   core_bench --dataset smart_homes --query rep_eq_24.txt --strategy minterm_tree
@@ -48,6 +56,7 @@
 #include <argparse/argparse.hpp>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -60,10 +69,13 @@
 #include <sstream>
 #include <string>
 #include <tracy/Tracy.hpp>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "bench_common.hpp"
 #include "core_server/internal/evaluation/evaluation_context.hpp"
+#include "core_server/internal/optimizations/atom_order.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
 #include "core_server/internal/optimizations/equality_switch_keys.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
@@ -73,6 +85,7 @@
 #include "core_server/internal/optimizations/short_circuit_strategy.hpp"
 #include "core_server/internal/optimizations/string_equality_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
+#include "order_search.hpp"
 #include "shared/datatypes/bitset.hpp"
 #include "shared/datatypes/catalog/stream_info.hpp"
 #include "shared/datatypes/event.hpp"
@@ -110,6 +123,11 @@ struct StrategyConfig {
   // as one lookup (0 = off); `_nway<k>i` switches integer chains only.
   size_t equality_switch_min_chain = 0;
   EqualitySwitchKeys equality_switch_keys = EqualitySwitchKeys::All;
+  // Backlog items 20/57: `_ord<TAG>` (e.g. `_ordT`) builds the trees in the
+  // atom order read from --atom-order-file; the tag only names which search
+  // found the order (tests/benchmark/order_search.py: T = tests per event on
+  // a prefix, C = cost on a prefix, O = tests per event on the whole stream).
+  std::string order_tag;
 };
 
 // Strategy names, as used by tests/benchmark/tracy_runs.py --strategies.
@@ -143,6 +161,11 @@ struct StrategyConfig {
 // refused; alias queries need +weak+lit for their comparisons to qualify.
 // `_nway<k>i` (e.g. `_nway2i`) switches integer chains only and leaves string
 // chains as tests (S15: string bisection mispredicts and loses).
+//
+// After `_nway<k>` (or the short-circuit suffix), `_ord<TAG>` with TAG in
+// capital letters (backlog items 20/57): the atoms are refined in the order
+// given by --atom-order-file (written by --order-search), e.g.
+// minterm_tree_interned_merge_skip_obdd_nway2i_ordT+fold+ref+weak+lit.
 //
 // After all of that, ANY name, baseline included, can carry engine switches
 // (evaluation/evaluation_context.hpp) as `+` tokens in any order: `+fold`
@@ -213,6 +236,18 @@ StrategyConfig strategy_without_switches(const std::string& full_name) {
       break;
     }
   }
+  // Then `_ord<TAG>` (items 20/57), after `_nway<k>`. The tag must be capital
+  // letters, so `minterm_tree_ordered` is never read as one.
+  std::string order_tag;
+  if (const size_t at = name.rfind("_ord"); at != std::string::npos && at > 0) {
+    const std::string tag = name.substr(at + 4);
+    if (!tag.empty() && std::all_of(tag.begin(), tag.end(), [](unsigned char c) {
+          return std::isupper(c) != 0;
+        })) {
+      order_tag = tag;
+      name.resize(at);
+    }
+  }
   // Then `_nway<k>` (item 37), which sits between the short-circuit suffix
   // and the layout's; only the branch walk has the switch.
   size_t equality_switch_min_chain = 0;
@@ -265,6 +300,7 @@ StrategyConfig strategy_without_switches(const std::string& full_name) {
   tree.short_circuit = short_circuit;
   tree.equality_switch_min_chain = equality_switch_min_chain;
   tree.equality_switch_keys = equality_switch_keys;
+  tree.order_tag = order_tag;
   if (name == "minterm_tree") {
   } else if (name == "minterm_tree_ordered") {
     tree.atom_ordering = AOS::MostSharedAttributesFirst;
@@ -353,6 +389,145 @@ class PerfControl {
   std::ifstream ack_;
 };
 
+// JSON for a number that may be NaN or infinite (JSON has neither).
+std::string json_number(double value) {
+  if (!std::isfinite(value)) return "null";
+  std::ostringstream out;
+  out.precision(9);
+  out << value;
+  return out.str();
+}
+
+template <typename T>
+std::string json_array(const std::vector<T>& values) {
+  std::string out = "[";
+  for (size_t i = 0; i < values.size(); i++) {
+    if (i > 0) out += ",";
+    if constexpr (std::is_same_v<T, std::string>) {
+      out += "\"" + json_escape(values[i]) + "\"";
+    } else if constexpr (std::is_floating_point_v<T>) {
+      out += json_number(values[i]);
+    } else {
+      out += std::to_string(values[i]);
+    }
+  }
+  return out + "]";
+}
+
+// --order-search (backlog items 20/57; see order_search.hpp). Splits the
+// relevant events into a training prefix and the rest, searches each event
+// type with a tree in turn (types already searched keep their order in the
+// later builds), writes the order file and prints one JSON line with every
+// type's result.
+int run_order_search(argparse::ArgumentParser& program,
+                     const StrategyConfig& config,
+                     const std::string& query_text,
+                     const std::string& base,
+                     std::vector<std::shared_ptr<CORE::Types::Event>>& events,
+                     const CORE::Types::StreamInfo& stream_info,
+                     std::ostringstream& json,
+                     const std::string& out_json,
+                     const std::string& score_name) {
+  namespace OS = Bench::OrderSearch;
+  using CORE::Internal::Optimizations::AtomOrder;
+  const OS::Score score = score_name == "cost" ? OS::Score::Cost : OS::Score::Tests;
+  const double fraction = std::clamp(program.get<double>("--train-fraction"), 0.0, 1.0);
+  const double budget = program.get<double>("--search-seconds");
+  const std::string declaration = Bench::read_file(base + "/declaration.core");
+
+  // Rebuilds the whole query with a given order: exactly what a timed run
+  // with `_ord` builds.
+  const OS::BuildFn build = [&](std::shared_ptr<const AtomOrder> order) {
+    auto engine = std::make_shared<Bench::BenchEvaluator>();
+    engine->declare_stream(declaration);
+    engine->add_query(query_text,
+                      config.strategy,
+                      config.atom_ordering,
+                      config.string_equality,
+                      config.tree_layout,
+                      config.opaque_atom_merging,
+                      /*keep_predicate_copy=*/true,
+                      config.switches,
+                      config.short_circuit,
+                      config.equality_switch_min_chain,
+                      config.equality_switch_keys,
+                      std::move(order));
+    OS::Built built{engine, engine->optimized_evaluator()};
+    if (built.evaluator == nullptr) {
+      throw std::runtime_error("--order-search needs a tree strategy");
+    }
+    return built;
+  };
+
+  // The training prefix and the rest, per event type, in stream order.
+  const size_t train_count = static_cast<size_t>(
+    std::floor(fraction * static_cast<double>(events.size())));
+  std::map<CORE::Types::UniqueEventTypeId, std::vector<CORE::Types::EventWrapper>> train,
+    rest;
+  for (size_t i = 0; i < events.size(); i++) {
+    auto& part = i < train_count ? train : rest;
+    part[events[i]->get_event_type_id()].emplace_back(events[i]);
+  }
+  std::map<CORE::Types::UniqueEventTypeId, std::string> type_names;
+  for (const auto& info : stream_info.events_info) type_names[info.id] = info.name;
+
+  AtomOrder chosen;
+  std::vector<OS::TypeResult> results;
+  for (auto& [event_type, train_events] : train) {
+    OS::TypeResult result = OS::search_type(
+      build, event_type, train_events, rest[event_type], score, budget, chosen);
+    if (result.skipped.empty()) chosen.per_event_type[event_type] = result.best.order;
+    results.push_back(std::move(result));
+  }
+
+  if (const std::string path = program.get<std::string>("--order-out"); !path.empty()) {
+    std::ofstream out(path);
+    if (!out.is_open()) throw std::runtime_error("cannot write " + path);
+    out << "# atom order (backlog items 20/57), core_bench --order-search " << score_name
+        << " --train-fraction " << fraction << "\n# event type id <TAB> discovery "
+        << "indices in refine order <TAB> # the atoms in that order\n";
+    for (const OS::TypeResult& result : results) {
+      if (!result.skipped.empty()) continue;
+      out << result.event_type << "\t";
+      for (size_t k = 0; k < result.best.order.size(); k++) {
+        out << (k > 0 ? " " : "") << result.best.order[k];
+      }
+      out << "\t# " << type_names[result.event_type] << ":";
+      for (size_t index : result.best.order) out << " [" << result.names[index] << "]";
+      out << "\n";
+    }
+  }
+
+  auto scored = [](const OS::Scored& s) {
+    return "{\"label\":\"" + s.label + "\",\"order\":" + json_array(s.order)
+           + ",\"train\":" + json_number(s.train) + ",\"rest\":" + json_number(s.rest)
+           + ",\"all\":" + json_number(s.all)
+           + ",\"tests_all\":" + json_number(s.tests_all) + "}";
+  };
+  json << ",\"status\":\"ok\",\"order_search\":\"" << score_name
+       << "\",\"train_fraction\":" << fraction << ",\"event_count\":" << events.size()
+       << ",\"types\":[";
+  for (size_t i = 0; i < results.size(); i++) {
+    const OS::TypeResult& r = results[i];
+    json << (i > 0 ? "," : "") << "{\"event_type\":" << r.event_type << ",\"name\":\""
+         << json_escape(type_names[r.event_type]) << "\",\"atoms\":" << r.atoms
+         << ",\"train_events\":" << r.train_events << ",\"rest_events\":" << r.rest_events
+         << ",\"skipped\":\"" << json_escape(r.skipped)
+         << "\",\"names\":" << json_array(r.names)
+         << ",\"p_true\":" << json_array(r.p_true)
+         << ",\"cost_ns\":" << json_array(r.cost_ns) << ",\"builds\":" << r.builds
+         << ",\"passes\":" << r.passes
+         << ",\"budget_hit\":" << (r.budget_hit ? "true" : "false") << ",\"starts\":[";
+    for (size_t k = 0; k < r.starts.size(); k++) {
+      json << (k > 0 ? "," : "") << scored(r.starts[k]);
+    }
+    json << "],\"best\":" << (r.skipped.empty() ? scored(r.best) : "null") << "}";
+  }
+  json << "],\"profile_level\":\"" << profile_level() << "\"}";
+  emit(json.str(), out_json);
+  return 0;
+}
+
 int run(int argc, char** argv) {
   argparse::ArgumentParser program("core_bench");
   program.add_argument("--dataset").required().help("smart_homes, taxis or stocks");
@@ -408,6 +583,25 @@ int run(int argc, char** argv) {
   program.add_argument("--perf-ack-fifo")
     .default_value(std::string{})
     .help("perf's acknowledgement FIFO, read after each command (with --perf-ctl-fifo)");
+  program.add_argument("--order-search")
+    .default_value(std::string{})
+    .help(
+      "tests or cost: search the atom order per event type on the first "
+      "--train-fraction of the events (no engine timing; items 20/57)");
+  program.add_argument("--train-fraction")
+    .default_value(0.1)
+    .scan<'g', double>()
+    .help("with --order-search: share of the events (a prefix) the search scores on");
+  program.add_argument("--search-seconds")
+    .default_value(180.0)
+    .scan<'g', double>()
+    .help("with --order-search: time budget per event type");
+  program.add_argument("--order-out")
+    .default_value(std::string{})
+    .help("with --order-search: write the order found to this file");
+  program.add_argument("--atom-order-file")
+    .default_value(std::string{})
+    .help("with an _ord<TAG> strategy: the atom order to build the trees in");
   program.add_argument("--path-diff")
     .default_value(std::string{})
     .help(
@@ -425,6 +619,23 @@ int run(int argc, char** argv) {
   const std::string out_json = program.get<std::string>("--out-json");
 
   const StrategyConfig config = strategy_from_name(strategy_name);
+  // Items 20/57: an `_ord<TAG>` strategy needs its order file, and an order
+  // file is only accepted with one, so a manifest row always says which
+  // order was timed.
+  const std::string order_file = program.get<std::string>("--atom-order-file");
+  if (config.order_tag.empty() != order_file.empty()) {
+    throw std::runtime_error("--strategy " + strategy_name
+                             + ": _ord<TAG> and --atom-order-file go together");
+  }
+  const std::shared_ptr<const CORE::Internal::Optimizations::AtomOrder>
+    atom_order = order_file.empty() ? nullptr : Bench::read_atom_order(order_file);
+  const std::string order_search = program.get<std::string>("--order-search");
+  if (!order_search.empty() && order_search != "tests" && order_search != "cost") {
+    throw std::runtime_error("--order-search must be tests or cost");
+  }
+  if (!order_search.empty() && !config.order_tag.empty()) {
+    throw std::runtime_error("--order-search starts from discovery order: drop _ord");
+  }
   const bool is_replay = method == "replay" || method == "replay_no_out"
                          || method == "calib";
   // The walk benchmark (backlog item 26's double check): the tree walk alone.
@@ -474,7 +685,8 @@ int run(int argc, char** argv) {
                        config.switches,
                        config.short_circuit,
                        config.equality_switch_min_chain,
-                       config.equality_switch_keys);
+                       config.equality_switch_keys,
+                       atom_order);
     } catch (const Bench::UnsupportedQuery& error) {
       std::cerr << "core_bench: " << error.what() << std::endl;
       code = 3;
@@ -509,11 +721,13 @@ int run(int argc, char** argv) {
                      config.opaque_atom_merging,
                      // optimized_evaluator() (walk, --path-diff) needs the copy.
                      /*keep_predicate_copy=*/method != "plain"
-                       || !program.get<std::string>("--path-diff").empty(),
+                       || !program.get<std::string>("--path-diff").empty()
+                       || !order_search.empty(),
                      config.switches,
                      config.short_circuit,
                      config.equality_switch_min_chain,
-                     config.equality_switch_keys);
+                     config.equality_switch_keys,
+                     atom_order);
   } catch (const Bench::UnsupportedQuery& error) {
     json << ",\"status\":\"unsupported\",\"reason\":\"" << json_escape(error.what())
          << "\",\"profile_level\":\"" << profile_level() << "\"}";
@@ -527,6 +741,12 @@ int run(int argc, char** argv) {
   events.reserve(all_events.size());
   for (auto& event : all_events) {
     if (engine.is_relevant(event->get_event_type_id())) events.push_back(event);
+  }
+
+  // --order-search: the atom-order search (items 20/57), then exit.
+  if (!order_search.empty()) {
+    return run_order_search(
+      program, config, query_text, base, events, stream_info, json, out_json, order_search);
   }
 
   // --path-diff: per-event path lengths under two strategies, then exit.
