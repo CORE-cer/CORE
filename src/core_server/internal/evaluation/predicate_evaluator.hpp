@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <tracy/Tracy.hpp>
 #include <utility>
@@ -11,6 +12,7 @@
 
 #include "core_server/internal/evaluation/evaluation_context.hpp"
 #include "core_server/internal/evaluation/physical_predicate/physical_predicate.hpp"
+#include "core_server/internal/evaluation/physical_predicate/test_counter.hpp"
 #include "core_server/internal/optimizations/atom_order.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
 #include "core_server/internal/optimizations/equality_switch_keys.hpp"
@@ -206,6 +208,47 @@ struct PredicateEvaluator {
       if ((*predicates[i])(event)) scratch.set(i);
     }
     return scratch;
+  }
+
+  // What debug_tests() reports for one event.
+  struct TestCount {
+    size_t tests = 0;    // atoms evaluated, after And/Or stop early
+    size_t repeats = 0;  // of those, atoms already evaluated on this event
+  };
+
+  // Tests and benchmarks only (backlog item 39): how many atoms the baseline
+  // evaluates on `event`, walking exactly what evaluate() walks (this type's
+  // plan, or every predicate through operator()). The folded type checks in a
+  // plan's `base` cost nothing per event, so they count 0. Counting re-evaluates
+  // every predicate (see CEA::TestCounter); the answers are checked against
+  // operator(), and a difference throws std::logic_error. Only for the
+  // baseline: with an optimized evaluator it throws.
+  TestCount debug_tests(Types::EventWrapper& event, CEA::TestCounter& counter) {
+    if (optimized_evaluator) {
+      throw std::logic_error("debug_tests counts the baseline's tests only");
+    }
+    counter.start_event();
+    TestCount count;
+    Bitset values(predicates.size());
+    auto visit = [&](size_t index, CEA::PhysicalPredicate* predicate, bool gated) {
+      const CEA::TestCounter::Result result = counter.count(predicate, event, gated);
+      count.tests += result.tests;
+      if (result.value) values.set(index);
+    };
+    if (const TypePlan* plan = plan_for(event.get_unique_event_type_id());
+        plan != nullptr) {
+      values = plan->base;
+      for (const auto& [index, predicate] : plan->run)
+        visit(index, predicate, plan->gated);
+    } else {
+      for (size_t i = 0; i < predicates.size(); i++) visit(i, predicates[i].get(), true);
+    }
+    count.repeats = counter.repeats();
+    if (values != (*this)(event)) {
+      throw std::logic_error(
+        "debug_tests: the counted evaluation disagrees with the baseline");
+    }
+    return count;
   }
 
   const TypePlan* plan_for(Types::UniqueEventTypeId event_type) const {

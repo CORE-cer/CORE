@@ -807,12 +807,15 @@ TEST_CASE("A weakly typed OR is handled by the trees",
   }
 }
 
-TEST_CASE("Only an Or may admit every event type and still be handled by the trees",
-          "[MintermTreeEvaluator][Optimizations][Structure]") {
+TEST_CASE(
+  "A compound predicate that admits every event type, by where its types are checked",
+  "[MintermTreeEvaluator][Optimizations][Structure]") {
   // An Or evaluates its children through operator(), so one that admits every
   // event type is false for the types none of its atoms names. An And or a Not
-  // evaluates its children directly, so one that admits every event type depends
-  // on the event: it stays evaluated directly.
+  // evaluates its children directly (eval(), no type check), so one whose
+  // children are atoms of other types depends on the event: since backlog item
+  // 39 it is accepted as a predicate, but every event type whose formula would
+  // need such an atom falls back to direct evaluation (tree_can_reproduce).
   auto build = [](bool as_or) {
     std::vector<Atom> children;
     children.push_back(greater_at({0}, kInteger1, 5));
@@ -834,16 +837,41 @@ TEST_CASE("Only an Or may admit every event type and still be handled by the tre
     check_events(parity);
   }
 
-  SECTION("an And that admits every event type is evaluated directly") {
+  SECTION("an And over atoms of other types: every event type falls back") {
     ParityChecker parity(build(/*as_or=*/false));
     REQUIRE(parity.minterm.debug_leaf_count(0) == 0);
-    REQUIRE(parity.minterm.describe().find("(1 evaluated directly)") != std::string::npos);
+    REQUIRE(parity.minterm.debug_leaf_count(1) == 0);
+    REQUIRE(parity.minterm.trees_to_string().find("predicate shape the tree cannot "
+                                                  "reproduce")
+            != std::string::npos);
     // Its children are evaluated ungated, so only event types both atoms
     // understand can be tried: attribute 1 is an int in both fixture event types.
     auto type_1 = make_event_type_1("s", 4, 0, 0.0, 0.0);
     auto type_2 = make_event_type_2(4, 0);
     parity.check(type_1, "event1");
     parity.check(type_2, "event2");
+  }
+
+  SECTION("an And of weakly typed Ors gets a tree per event type") {
+    // `alias[(a OR b) AND (c OR d)]`: the visitor builds both Ors, and so the
+    // And, admitting every event type, but every type check happens at the Ors'
+    // children. Before item 39 this whole predicate was evaluated directly.
+    CeqlParityChecker parity(
+      "X[(Integer1 = 1 OR Integer1 = 2) AND (Integer2 = 11 OR Double1 > 1.0)]");
+    REQUIRE(parity.checker.minterm.describe().find("(3 evaluated directly)")
+            != std::string::npos);  // the stream and event-name checks only
+    REQUIRE(parity.checker.minterm.debug_leaf_count(0) > 0);
+    REQUIRE(parity.checker.minterm.debug_leaf_count(1) > 0);
+    for (int64_t integer1 : {0, 1, 2}) {
+      for (int64_t integer2 : {10, 11}) {
+        for (double double1 : {0.5, 1.5}) {
+          auto event = make_event_type_1("s", integer1, integer2, double1, 0.0);
+          parity.check(event);
+        }
+        auto event2 = make_event_type_2(integer1, integer2);
+        parity.check(event2);
+      }
+    }
   }
 }
 

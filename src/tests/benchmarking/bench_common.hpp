@@ -365,6 +365,14 @@ class BenchEvaluator {
     return predicate_copy().optimized_evaluator;
   }
 
+  // The baseline's tests on one event (core_bench --path-diff baseline...,
+  // backlog item 39; PredicateEvaluator::debug_tests). Needs
+  // keep_predicate_copy and a baseline strategy.
+  Evaluation::PredicateEvaluator::TestCount
+  baseline_tests(Types::EventWrapper& event, CEA::TestCounter& counter) {
+    return predicate_copy().debug_tests(event, counter);
+  }
+
  private:
   Evaluation::PredicateEvaluator& predicate_copy() {
     if (!predicate_copy_.has_value())
