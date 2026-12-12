@@ -212,7 +212,9 @@ ORDER_TAG = re.compile(r"_ord([A-Z]+)(?:\+|$)")
 def order_args(args, dataset, query, strategy) -> list[str]:
     """An `_ord<TAG>` strategy (backlog items 20/57) is timed with the atom
     order tests/benchmark/order_search.py found for this query:
-    <--atom-order-dir>/<dataset>__<query stem>__<TAG>.order."""
+    <--atom-order-dir>/<dataset>__<query stem>__<TAG>.order. None when that
+    file does not exist (the search could not run the query, e.g. PARTITION
+    BY): the run is then skipped, not the whole stage."""
     match = ORDER_TAG.search(strategy)
     if match is None:
         return []
@@ -220,7 +222,7 @@ def order_args(args, dataset, query, strategy) -> list[str]:
         sys.exit(f"{strategy}: an _ord<TAG> strategy needs --atom-order-dir")
     path = args.atom_order_dir / f"{dataset}__{Path(query).stem}__{match.group(1)}.order"
     if not path.exists():
-        sys.exit(f"no atom order file {path}")
+        return None
     return ["--atom-order-file", str(path)]
 
 
@@ -229,6 +231,9 @@ def attempt(args, out_dir, dataset, query, strategy, repeat, label):
     json_path = out_dir / f"{label}.json"
     trace_path = out_dir / f"{label}.tracy"
     json_path.unlink(missing_ok=True)
+    ordering = order_args(args, dataset, query, strategy)
+    if ordering is None:
+        return "no_order_file", None
     # --no-aslr: setarch -R turns address-space layout randomization off for
     # this one process, so every run gets the same memory layout (backlog
     # item 34: with ASLR, timings jump between two levels per process).
@@ -253,7 +258,7 @@ def attempt(args, out_dir, dataset, query, strategy, repeat, label):
         str(args.build_dir / "core_bench"), "--dataset", dataset, "--query", query,
         "--query-dir", args.query_dir, "--strategy", strategy, "--method", args.method,
         "--max-events", str(args.max_events), "--repeat", str(repeat),
-        "--out-json", str(json_path)] + perf_args + order_args(args, dataset, query, strategy)
+        "--out-json", str(json_path)] + perf_args + ordering
     with open(out_dir / f"{label}.log", "a") as log:
         capture = None
         if args.mode == "tracy":
@@ -439,7 +444,7 @@ def main() -> None:
         status, summary = "not_run", None
         for tries in range(1, args.retries + 2):
             status, summary = attempt(args, out_dir, dataset, query, strategy, repeat, label)
-            if summary is not None or status == "timeout":
+            if summary is not None or status in ("timeout", "no_order_file"):
                 break
             print(f"  {label}: {status}, retrying", flush=True)
         row = {"label": label, "dataset": dataset, "query": query,
