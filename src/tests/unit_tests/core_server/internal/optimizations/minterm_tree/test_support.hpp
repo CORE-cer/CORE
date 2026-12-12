@@ -24,6 +24,7 @@
 #include "core_server/internal/evaluation/physical_predicate/comparison_type.hpp"
 #include "core_server/internal/evaluation/physical_predicate/physical_predicate.hpp"
 #include "core_server/internal/evaluation/predicate_evaluator.hpp"
+#include "core_server/internal/optimizations/atom_order.hpp"
 #include "core_server/internal/optimizations/equality_switch_keys.hpp"
 #include "core_server/internal/optimizations/minterm_tree/minterm_tree_evaluator.hpp"
 #include "core_server/internal/optimizations/minterm_tree/tree_printing.hpp"
@@ -118,7 +119,8 @@ class ParityChecker {
     const Evaluation::EvaluationContext& context = {},
     ShortCircuitStrategy short_circuit = ShortCircuitStrategy::Off,
     size_t equality_switch_min_chain = 0,
-    EqualitySwitchKeys equality_switch_keys = EqualitySwitchKeys::All)
+    EqualitySwitchKeys equality_switch_keys = EqualitySwitchKeys::All,
+    std::shared_ptr<const AtomOrder> atom_order = nullptr)
       : baseline(std::move(predicates)),
         improved(baseline.predicates,
                  PredicateEvaluationStrategy::Default,
@@ -136,7 +138,8 @@ class ParityChecker {
                 context,
                 short_circuit,
                 equality_switch_min_chain,
-                equality_switch_keys) {
+                equality_switch_keys,
+                std::move(atom_order)) {
     // Debugging aid: CORE_PRINT_MINTERM_TREES=1 shows the trees every test builds.
     if (print_trees_requested()) {
       std::cout << "\n" << minterm.trees_to_string() << std::endl;
@@ -185,7 +188,8 @@ class CeqlParityChecker {
     Evaluation::EngineSwitches switches = {},
     ShortCircuitStrategy short_circuit = ShortCircuitStrategy::Off,
     size_t equality_switch_min_chain = 0,
-    EqualitySwitchKeys equality_switch_keys = EqualitySwitchKeys::All)
+    EqualitySwitchKeys equality_switch_keys = EqualitySwitchKeys::All,
+    std::shared_ptr<const AtomOrder> atom_order = nullptr)
       : compiled_(filter_clause, setup),
         checker(std::move(compiled_.predicates),
                 MintermTreeEvaluator::kMaxLeavesPerTree,
@@ -198,7 +202,8 @@ class CeqlParityChecker {
                                                 .relevant_event_types()},
                 short_circuit,
                 equality_switch_min_chain,
-                equality_switch_keys) {}
+                equality_switch_keys,
+                std::move(atom_order)) {}
 
   CeqlParityChecker(const CeqlParityChecker&) = delete;
   CeqlParityChecker& operator=(const CeqlParityChecker&) = delete;

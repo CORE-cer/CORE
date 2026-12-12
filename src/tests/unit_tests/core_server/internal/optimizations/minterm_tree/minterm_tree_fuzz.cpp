@@ -52,6 +52,7 @@
 #include "core_server/internal/evaluation/physical_predicate/not_predicate.hpp"
 #include "core_server/internal/evaluation/physical_predicate/or_predicate.hpp"
 #include "core_server/internal/evaluation/physical_predicate/physical_predicate.hpp"
+#include "core_server/internal/optimizations/atom_order.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
 #include "core_server/internal/optimizations/equality_switch_keys.hpp"
 #include "core_server/internal/optimizations/minterm_tree/minterm_tree_evaluator.hpp"
@@ -908,6 +909,91 @@ TEST_CASE(
   }
 }
 
+TEST_CASE("Random predicates give the baseline's bitsets in shuffled atom orders",
+          "[MintermTreeEvaluator][Optimizations][Fuzz][AtomOrder]") {
+  // Backlog items 20/57: an atom order (here a random one per event type,
+  // AtomOrder::shuffle_seed) only changes the shape of each tree, never a
+  // bitset. Cycles through the short-circuit options (whose passes depend on
+  // the order) and the layouts, on the And/Or/Not workloads.
+  const uint64_t kSeeds = seeds_to_run();
+  constexpr ShortCircuitStrategy kOptions[] = {ShortCircuitStrategy::Off,
+                                               ShortCircuitStrategy::SkipDecidedAtoms,
+                                               ShortCircuitStrategy::DontCareReduction,
+                                               ShortCircuitStrategy::Both};
+  constexpr TreeLayoutStrategy kLayouts[] = {TreeLayoutStrategy::PointerBranch,
+                                             TreeLayoutStrategy::PointerDirectEval,
+                                             TreeLayoutStrategy::ArrayCompact};
+  size_t seeds_with_another_order = 0;
+  for (uint64_t seed = 0; seed < kSeeds; seed++) {
+    bool wide = seed % 4 == 3;
+    RandomWorkload workload(seed, wide);
+    auto order = std::make_shared<AtomOrder>();
+    order->shuffle_seed = seed;
+    ParityChecker parity(workload.predicates(),
+                         kLeafCap,
+                         AtomOrderingStrategy::AsDiscovered,
+                         StringEqualityStrategy::Opaque,
+                         kLayouts[seed % 3],
+                         OpaqueAtomMergingStrategy::Off,
+                         Evaluation::EvaluationContext{},
+                         kOptions[(seed / 3) % 4],
+                         /*equality_switch_min_chain=*/0,
+                         EqualitySwitchKeys::All,
+                         order);
+    MintermTreeEvaluator written(parity.baseline.predicates, kLeafCap);
+    INFO("seed " << seed << (wide ? " (wide ints)" : " (narrow ints)"));
+    INFO("predicates:\n" << parity.baseline.to_string());
+    for (int i = 0; i < kEventsPerSeed; i++) {
+      auto event = workload.event();
+      parity.check(event, "random event #" + std::to_string(i));
+    }
+    for (Types::UniqueEventTypeId type :
+         {Types::UniqueEventTypeId{0}, Types::UniqueEventTypeId{1}}) {
+      if (parity.minterm.debug_atom_order(type) != written.debug_atom_order(type)) {
+        seeds_with_another_order++;
+        break;
+      }
+    }
+  }
+  INFO("seeds whose order differs from discovery: " << seeds_with_another_order);
+  if (kSeeds >= 50) REQUIRE(seeds_with_another_order >= kSeeds / 3);
+}
+
+TEST_CASE(
+  "Random weakly typed CEQL filters give the baseline's bitsets in shuffled atom orders",
+  "[MintermTreeEvaluator][Optimizations][Fuzz][Weak][AtomOrder]") {
+  // The same on real CEQL with every engine switch on and the integer-only
+  // equality switch (the configuration the order search is run with).
+  const uint64_t kSeeds = seeds_to_run();
+  for (uint64_t seed = 0; seed < kSeeds; seed++) {
+    RandomWeakFilter generator(seed);
+    std::string filter = generator.filter();
+    INFO("seed " << seed << ", filter: " << filter);
+    Evaluation::EngineSwitches switches;
+    switches.fold_type_checks = true;
+    switches.bitset_by_reference = true;
+    switches.specialize_weak_attributes = true;
+    switches.inline_literal_comparisons = true;
+    auto order = std::make_shared<AtomOrder>();
+    order->shuffle_seed = seed;
+    CeqlParityChecker parity(filter,
+                             process_catalog,
+                             StringEqualityStrategy::InternedEquality,
+                             OpaqueAtomMergingStrategy::StructurallyIdentical,
+                             TreeLayoutStrategy::PointerBranch,
+                             switches,
+                             seed % 2 == 0 ? ShortCircuitStrategy::Both
+                                           : ShortCircuitStrategy::SkipDecidedAtoms,
+                             /*equality_switch_min_chain=*/2,
+                             EqualitySwitchKeys::IntegersOnly,
+                             order);
+    for (int i = 0; i < 100; i++) {
+      auto event = generator.event();
+      parity.check(event, "random event #" + std::to_string(i));
+    }
+  }
+}
+
 namespace {
 
 // Filters shaped for the equality switch (backlog item 37): a few predicates
@@ -986,6 +1072,16 @@ class RandomLadderFilter {
 
 }  // namespace
 
+namespace {
+
+std::shared_ptr<const AtomOrder> shuffled_order(uint64_t seed) {
+  auto order = std::make_shared<AtomOrder>();
+  order->shuffle_seed = seed;
+  return order;
+}
+
+}  // namespace
+
 TEST_CASE("Random equality ladders give the baseline's bitsets with the equality switch",
           "[MintermTreeEvaluator][Optimizations][Fuzz][Switch]") {
   // Backlog item 37 with +weak+lit (the comparisons become CompareWithConstant,
@@ -1017,7 +1113,9 @@ TEST_CASE("Random equality ladders give the baseline's bitsets with the equality
                              kOptions[seed % 4],
                              /*equality_switch_min_chain=*/2 + (seed / 4) % 2,
                              (seed / 8) % 2 == 0 ? EqualitySwitchKeys::All
-                                                 : EqualitySwitchKeys::IntegersOnly);
+                                                 : EqualitySwitchKeys::IntegersOnly,
+                             // Items 20/57: a random atom order on half the seeds.
+                             (seed / 16) % 2 == 0 ? nullptr : shuffled_order(seed));
     for (int i = 0; i < 100; i++) {
       auto event = generator.event();
       parity.check(event, "random event #" + std::to_string(i));

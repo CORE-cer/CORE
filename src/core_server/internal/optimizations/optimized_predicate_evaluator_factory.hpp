@@ -6,6 +6,7 @@
 
 #include "core_server/internal/evaluation/evaluation_context.hpp"
 #include "core_server/internal/evaluation/physical_predicate/physical_predicate.hpp"
+#include "core_server/internal/optimizations/atom_order.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
 #include "core_server/internal/optimizations/equality_switch_keys.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
@@ -31,7 +32,8 @@ bool is_minterm_tree_available();
 // query's event types (see evaluation/evaluation_context.hpp). `short_circuit`
 // (backlog items 36, 38), `equality_switch_min_chain` (backlog item 37, 0 =
 // off) and `equality_switch_keys` (which chains it covers) are only meaningful
-// for MintermTree, too.
+// for MintermTree, too, as is `atom_order` (backlog items 20/57, nullptr =
+// none): an explicit refine order per event type, see atom_order.hpp.
 //
 // Lives in a .cpp so that only that one translation unit ever includes the
 // optimization's heavy dependencies.
@@ -45,6 +47,7 @@ std::shared_ptr<OptimizedPredicateEvaluator> make_optimized_predicate_evaluator(
   const Evaluation::EvaluationContext& context = {},
   ShortCircuitStrategy short_circuit = ShortCircuitStrategy::Off,
   size_t equality_switch_min_chain = 0,
-  EqualitySwitchKeys equality_switch_keys = EqualitySwitchKeys::All);
+  EqualitySwitchKeys equality_switch_keys = EqualitySwitchKeys::All,
+  std::shared_ptr<const AtomOrder> atom_order = nullptr);
 
 }  // namespace CORE::Internal::Optimizations

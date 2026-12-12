@@ -1,8 +1,10 @@
 #pragma once
 
 #include <cstddef>
+#include <memory>
 
 #include "core_server/internal/evaluation/evaluation_context.hpp"
+#include "core_server/internal/optimizations/atom_order.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
 #include "core_server/internal/optimizations/equality_switch_keys.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
@@ -68,6 +70,13 @@ struct EngineOptions {
   // loses to the chain (S15, 2026-12-06). Inert while the switch is off.
   Optimizations::EqualitySwitchKeys
     equality_switch_keys = Optimizations::EqualitySwitchKeys::All;
+
+  // Backlog items 20 and 57: an explicit order in which the minterm tree
+  // refines its atoms, per event type, found from event data outside the
+  // engine (core_bench --order-search). nullptr (the default) keeps
+  // atom_ordering's order. See optimizations/atom_order.hpp for what the
+  // order means; results are identical in any order.
+  std::shared_ptr<const Optimizations::AtomOrder> atom_order = nullptr;
 
   // Engine-level fixes of per-event predicate-evaluation costs (backlog items
   // 18, 35, 8), each off by default. Unlike the fields above they apply to

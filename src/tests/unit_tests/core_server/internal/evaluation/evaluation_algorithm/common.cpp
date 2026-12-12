@@ -7,11 +7,14 @@
 #include <cstdint>
 #include <cstdlib>
 #include <exception>
+#include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 #include "core_server/internal/interface/backend.hpp"
 #include "core_server/internal/interface/engine_options.hpp"
+#include "core_server/internal/optimizations/atom_order.hpp"
 #include "core_server/internal/optimizations/equality_switch_keys.hpp"
 #include "core_server/internal/optimizations/predicate_evaluation_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
@@ -151,6 +154,33 @@ Interface::EngineOptions test_engine_options() {
     if (integers_only) {
       options.equality_switch_keys = Optimizations::EqualitySwitchKeys::IntegersOnly;
     }
+  }
+
+  // CORE_TEST_ATOM_ORDER=random:<seed> (backlog items 20/57): every tree
+  // refines its atoms in a pseudo-random order drawn from the seed
+  // (AtomOrder::shuffle_seed), so the whole suite can be rerun under
+  // arbitrary orders; results must not change.
+  // NOLINTNEXTLINE(concurrency-mt-unsafe): read once, before any thread starts
+  const char* atom_order = std::getenv("CORE_TEST_ATOM_ORDER");
+  const std::string atom_order_value = atom_order == nullptr ? "" : atom_order;
+  if (!atom_order_value.empty()) {
+    const std::string prefix = "random:";
+    uint64_t seed = 0;
+    size_t parsed = 0;
+    if (atom_order_value.starts_with(prefix)) {
+      try {
+        seed = std::stoull(atom_order_value.substr(prefix.size()), &parsed);
+      } catch (const std::exception&) {
+        parsed = 0;
+      }
+    }
+    if (parsed == 0 || prefix.size() + parsed != atom_order_value.size()) {
+      throw std::runtime_error("CORE_TEST_ATOM_ORDER must be random:<seed>, got '"
+                               + atom_order_value + "'");
+    }
+    auto order = std::make_shared<Optimizations::AtomOrder>();
+    order->shuffle_seed = seed;
+    options.atom_order = std::move(order);
   }
   return options;
 }

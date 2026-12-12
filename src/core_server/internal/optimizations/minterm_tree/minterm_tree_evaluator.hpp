@@ -4,12 +4,15 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
 #include <ostream>
+#include <ratio>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -21,6 +24,7 @@
 #include "core_server/internal/evaluation/evaluation_context.hpp"
 #include "core_server/internal/evaluation/physical_predicate/or_predicate.hpp"
 #include "core_server/internal/evaluation/physical_predicate/physical_predicate.hpp"
+#include "core_server/internal/optimizations/atom_order.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
 #include "core_server/internal/optimizations/equality_switch_keys.hpp"
 #include "core_server/internal/optimizations/minterm_tree/atom_extractor.hpp"
@@ -137,6 +141,9 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   // one attribute is walked as one table lookup (see equality_switch.hpp);
   // the trees and their answers are unchanged, other layouts ignore it.
   // `equality_switch_keys` = IntegersOnly leaves string chains as tests.
+  // `atom_order` (backlog items 20/57; nullptr, the default, is none): an
+  // explicit refine order for the event types it lists, in place of
+  // `atom_ordering` (see atom_order.hpp); trees and answers stay exact.
   explicit MintermTreeEvaluator(
     const std::vector<std::shared_ptr<CEA::PhysicalPredicate>>& predicates,
     size_t max_leaves_per_tree = kMaxLeavesPerTree,
@@ -147,7 +154,8 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     const Evaluation::EvaluationContext& context = {},
     ShortCircuitStrategy short_circuit = ShortCircuitStrategy::Off,
     size_t equality_switch_min_chain = 0,
-    EqualitySwitchKeys equality_switch_keys = EqualitySwitchKeys::All)
+    EqualitySwitchKeys equality_switch_keys = EqualitySwitchKeys::All,
+    std::shared_ptr<const AtomOrder> atom_order = nullptr)
       : predicates_(predicates),
         context_(context),
         max_leaves_per_tree_(max_leaves_per_tree),
@@ -158,6 +166,7 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
         short_circuit_(short_circuit),
         equality_switch_min_chain_(equality_switch_min_chain),
         equality_switch_keys_(equality_switch_keys),
+        atom_order_(std::move(atom_order)),
         translator_(ctx_, string_equality, opaque_atom_merging),
         algebra_(ctx_) {
     build();
@@ -383,6 +392,83 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     return steps;
   }
 
+  // ---- Atom-order search hooks (core_bench --order-search) ----------------
+
+  size_t debug_atom_count(Types::UniqueEventTypeId event_type) const override {
+    auto it = atoms_per_type_.find(event_type);
+    return it == atoms_per_type_.end() || tree_for(event_type) == nullptr
+             ? 0
+             : it->second.size();
+  }
+
+  // The same walk as debug_path_length's pointer walk, recording each tested
+  // node's atom_id (its atom's position in atoms_per_type_, the refine order).
+  std::vector<size_t> debug_path_atom_ids(Types::EventWrapper& event) override {
+    std::vector<size_t> ids;
+    MintermTreeNode<z3::expr>* node = tree_for(event.get_unique_event_type_id());
+    if (node == nullptr) return ids;
+    while (!node->isLeaf()) {
+      ids.push_back(node->atom_id);
+      if (uses_equality_switches() && node->eq_switch != nullptr) {
+        node = node->eq_switch->child(event);
+        continue;
+      }
+      node = (*node->split_atom)(event) ? node->left.get() : node->right.get();
+    }
+    return ids;
+  }
+
+  // Each atom's cost as a walk pays it past the first test: the event is
+  // already in cache. Every loop first calls a reference atom (the first one)
+  // on each event, which pays the event's cache miss; an atom's cost is the
+  // loop with it minus the loop with the reference alone. Timing an atom on
+  // its own would add that miss to every atom and flatten their differences
+  // (S17's smoke run: a LIKE read as ~4 comparisons that way).
+  //
+  // The loops are interleaved: each of `repeats` rounds times the reference
+  // loop and then every atom's loop once, and each loop keeps its fastest
+  // round. Timing the reference once and then the atoms one after another
+  // (the first version) let the clock's drift during the measurement show up
+  // as cost: on smart_homes q2, six identical `household_id == c` atoms read
+  // 7.3, 7.2, 4.9, 0, 0 and 2.5 ns in the order they were timed.
+  std::vector<double> debug_time_atoms(Types::UniqueEventTypeId event_type,
+                                       std::vector<Types::EventWrapper>& events,
+                                       size_t repeats) override {
+    std::vector<double> costs;
+    auto it = atoms_per_type_.find(event_type);
+    if (it == atoms_per_type_.end() || it->second.empty() || events.empty()) return costs;
+    const std::vector<CEA::PhysicalPredicate*>& atoms = it->second;
+    CEA::PhysicalPredicate* reference = atoms.front();
+    // ns per event of one loop over `events`: the reference alone
+    // (atom == nullptr) or the reference followed by `atom`.
+    auto time_loop = [&](CEA::PhysicalPredicate* atom) {
+      size_t hits = 0;
+      const auto start = std::chrono::steady_clock::now();
+      if (atom == nullptr) {
+        for (Types::EventWrapper& event : events) hits += reference->eval(event) ? 1 : 0;
+      } else {
+        for (Types::EventWrapper& event : events) {
+          hits += reference->eval(event) ? 1 : 0;
+          hits += atom->eval(event) ? 1 : 0;
+        }
+      }
+      const auto end = std::chrono::steady_clock::now();
+      // Keep `hits` observable so the loop cannot be removed.
+      asm volatile("" : : "r"(hits));  // NOLINT(hicpp-no-assembler)
+      return std::chrono::duration<double, std::nano>(end - start).count()
+             / static_cast<double>(events.size());
+    };
+    double base = std::numeric_limits<double>::infinity();
+    std::vector<double> best(atoms.size(), std::numeric_limits<double>::infinity());
+    for (size_t r = 0; r < std::max<size_t>(repeats, 1); r++) {
+      base = std::min(base, time_loop(nullptr));
+      for (size_t i = 0; i < atoms.size(); i++)
+        best[i] = std::min(best[i], time_loop(atoms[i]));
+    }
+    for (double loop : best) costs.push_back(std::max(0.0, loop - base));
+    return costs;
+  }
+
   // The length of each chain of event_type's tree walked as one equality
   // switch (backlog item 37), in pre-order; empty if none, if the option is
   // off or the layout ignores it, or if the type has no tree.
@@ -433,7 +519,8 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   // The atoms admitting event_type, as to_string(), in the order they were
   // actually refined in (whatever AtomOrderingStrategy produced it). Empty if
   // the type has no tree.
-  std::vector<std::string> debug_atom_order(Types::UniqueEventTypeId event_type) const {
+  std::vector<std::string>
+  debug_atom_order(Types::UniqueEventTypeId event_type) const override {
     auto it = atom_order_per_type_.find(event_type);
     return it == atom_order_per_type_.end() ? std::vector<std::string>{} : it->second;
   }
@@ -603,7 +690,11 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     // Only mentioned when non-default, so the printed text for the default
     // strategy (AsDiscovered) stays byte-identical to before this option
     // existed - no existing exact-text test needs to change for it.
-    if (atom_ordering_ == AtomOrderingStrategy::MostSharedAttributesFirst) {
+    if (atom_order_ != nullptr) {
+      out += "; atom order: given (" + std::to_string(atom_order_->per_event_type.size())
+             + " event types"
+             + (atom_order_->shuffle_seed.has_value() ? ", others shuffled)" : ")");
+    } else if (atom_ordering_ == AtomOrderingStrategy::MostSharedAttributesFirst) {
       out += "; atom ordering: most-shared-attributes-first";
     }
     // Same convention: only mentioned when non-default.
@@ -772,6 +863,9 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   size_t equality_switch_min_chain_;
   // Which chains qualify: all, or integer ones only (strings stay tests).
   EqualitySwitchKeys equality_switch_keys_;
+  // Backlog items 20/57: an explicit refine order per event type, or nullptr.
+  // Read only while building.
+  std::shared_ptr<const AtomOrder> atom_order_;
   std::map<Types::UniqueEventTypeId, std::vector<size_t>> equality_switches_per_type_;
   z3::context ctx_;
   PhysicalPredicateZ3Translator translator_;
@@ -1465,7 +1559,24 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     // count never depends on this order (see atom_ordering.hpp), but which
     // leaves end up siblings does, and reduce() (step 5b below) only merges
     // siblings - so a better order can leave it with more to collapse.
-    if (atom_ordering_ == AtomOrderingStrategy::MostSharedAttributesFirst) {
+    // A given order (backlog items 20/57, atom_order.hpp) takes precedence:
+    // it was chosen for this type from data, outside the engine.
+    // (A test-only shuffle seed gives every unlisted type a random order.)
+    std::optional<std::vector<size_t>> given;
+    if (atom_order_ != nullptr) {
+      if (const std::vector<size_t>* listed = atom_order_->find(event_type)) {
+        given = *listed;
+      } else if (atom_order_->shuffle_seed.has_value()) {
+        given = shuffled_atom_order(*atom_order_->shuffle_seed,
+                                    event_type,
+                                    selected_atoms.size());
+      }
+    }
+    if (given.has_value()) {
+      check_atom_permutation(*given, selected_atoms.size(), event_type);
+      selected_atoms = apply_atom_order(selected_atoms, *given);
+      selected_formulas = apply_atom_order(selected_formulas, *given);
+    } else if (atom_ordering_ == AtomOrderingStrategy::MostSharedAttributesFirst) {
       std::vector<std::set<std::pair<Types::UniqueEventTypeId, size_t>>> keys;
       keys.reserve(selected_formulas.size());
       for (const z3::expr& formula : selected_formulas) {
