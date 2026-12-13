@@ -17,6 +17,7 @@
 #include "core_server/internal/optimizations/atom_order.hpp"
 #include "core_server/internal/optimizations/equality_switch_keys.hpp"
 #include "core_server/internal/optimizations/predicate_evaluation_strategy.hpp"
+#include "core_server/internal/optimizations/split_granularity_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
 #include "shared/datatypes/catalog/datatypes.hpp"
 #include "shared/datatypes/catalog/stream_info.hpp"
@@ -120,6 +121,21 @@ Interface::EngineOptions test_engine_options() {
     throw std::runtime_error(
       "CORE_TEST_SHORT_CIRCUIT must be 'off', 'skip', 'obdd' or 'both', got '"
       + short_circuit_value + "'");
+  }
+
+  // CORE_TEST_SPLIT (backlog item 6): pred or hybrid (atoms, or unset, is the
+  // default), so the whole suite can be rerun with compound predicates tested
+  // whole by the tree.
+  // NOLINTNEXTLINE(concurrency-mt-unsafe): read once, before any thread starts
+  const char* split = std::getenv("CORE_TEST_SPLIT");
+  const std::string split_value = split == nullptr ? "" : split;
+  if (split_value == "pred") {
+    options.split_granularity = Optimizations::SplitGranularity::Predicates;
+  } else if (split_value == "hybrid") {
+    options.split_granularity = Optimizations::SplitGranularity::Hybrid;
+  } else if (!split_value.empty() && split_value != "atoms") {
+    throw std::runtime_error("CORE_TEST_SPLIT must be 'atoms', 'pred' or 'hybrid', got '"
+                             + split_value + "'");
   }
 
   // CORE_TEST_EQUALITY_SWITCH (backlog item 37): the shortest chain of

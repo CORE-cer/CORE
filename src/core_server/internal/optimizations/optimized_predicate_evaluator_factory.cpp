@@ -15,6 +15,7 @@
 #include "core_server/internal/optimizations/optimized_predicate_evaluator.hpp"
 #include "core_server/internal/optimizations/predicate_evaluation_strategy.hpp"
 #include "core_server/internal/optimizations/short_circuit_strategy.hpp"
+#include "core_server/internal/optimizations/split_granularity_strategy.hpp"
 #include "core_server/internal/optimizations/string_equality_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
 
@@ -52,7 +53,8 @@ std::shared_ptr<OptimizedPredicateEvaluator> make_optimized_predicate_evaluator(
   ShortCircuitStrategy short_circuit,
   size_t equality_switch_min_chain,
   EqualitySwitchKeys equality_switch_keys,
-  std::shared_ptr<const AtomOrder> atom_order) {
+  std::shared_ptr<const AtomOrder> atom_order,
+  SplitGranularity split_granularity) {
   switch (strategy) {
     case PredicateEvaluationStrategy::Default:
       return nullptr;
@@ -70,7 +72,8 @@ std::shared_ptr<OptimizedPredicateEvaluator> make_optimized_predicate_evaluator(
         short_circuit,
         equality_switch_min_chain,
         equality_switch_keys,
-        std::move(atom_order));
+        std::move(atom_order),
+        split_granularity);
 
       // Make the run self-documenting so a benchmark can confirm the
       // optimization was really active. (There is no logger when no server

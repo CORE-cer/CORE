@@ -52,12 +52,14 @@
 #include "core_server/internal/evaluation/physical_predicate/not_predicate.hpp"
 #include "core_server/internal/evaluation/physical_predicate/or_predicate.hpp"
 #include "core_server/internal/evaluation/physical_predicate/physical_predicate.hpp"
+#include "core_server/internal/evaluation/physical_predicate/test_counter.hpp"
 #include "core_server/internal/optimizations/atom_order.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
 #include "core_server/internal/optimizations/equality_switch_keys.hpp"
 #include "core_server/internal/optimizations/minterm_tree/minterm_tree_evaluator.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
 #include "core_server/internal/optimizations/short_circuit_strategy.hpp"
+#include "core_server/internal/optimizations/split_granularity_strategy.hpp"
 #include "core_server/internal/optimizations/string_equality_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
 #include "shared/datatypes/bitset.hpp"
@@ -873,6 +875,76 @@ TEST_CASE("Random predicates give the baseline's bitsets with every short-circui
   // The options must actually do something on these workloads.
   INFO("seeds where some event took fewer decisions: " << seeds_where_a_test_went);
   if (kSeeds >= 50) REQUIRE(seeds_where_a_test_went >= kSeeds / 10);
+}
+
+TEST_CASE("Random predicates give the baseline's bitsets split on whole predicates",
+          "[MintermTreeEvaluator][Optimizations][Fuzz][Split]") {
+  // Backlog item 6 on the random workloads (nested And/Or/Not, Ors across event
+  // types, guarded divisions): Predicates and Hybrid, with a short-circuit
+  // option, a layout and an atom ordering drawn from the seed, must give the
+  // baseline's bitset for every event. With Predicates, no event may evaluate
+  // more atoms than the baseline (debug_path_tests against debug_tests): each
+  // test is one predicate evaluated as the baseline does, and an event meets
+  // only some of them. Some seeds must actually test a compound predicate
+  // whole.
+  const uint64_t kSeeds = seeds_to_run();
+  constexpr ShortCircuitStrategy kOptions[] = {ShortCircuitStrategy::Off,
+                                               ShortCircuitStrategy::SkipDecidedAtoms,
+                                               ShortCircuitStrategy::DontCareReduction,
+                                               ShortCircuitStrategy::Both};
+  constexpr TreeLayoutStrategy kLayouts[] = {TreeLayoutStrategy::PointerBranch,
+                                             TreeLayoutStrategy::PointerDirectEval,
+                                             TreeLayoutStrategy::Pointer,
+                                             TreeLayoutStrategy::ArrayCompact,
+                                             TreeLayoutStrategy::ArrayImplicit};
+  size_t seeds_with_compound_tests = 0;
+  for (uint64_t seed = 0; seed < kSeeds; seed++) {
+    bool wide = seed % 4 == 3;
+    RandomWorkload workload(seed, wide);
+    ParityChecker parity(workload.predicates(), kLeafCap);
+    const ShortCircuitStrategy option = kOptions[seed % 4];
+    const TreeLayoutStrategy layout = kLayouts[(seed / 4) % 5];
+    const AtomOrderingStrategy ordering = seed % 3 == 0
+                                            ? AtomOrderingStrategy::MostSharedAttributesFirst
+                                            : AtomOrderingStrategy::AsDiscovered;
+    auto make = [&](SplitGranularity granularity) {
+      return std::make_unique<MintermTreeEvaluator>(parity.baseline.predicates,
+                                                    kLeafCap,
+                                                    ordering,
+                                                    StringEqualityStrategy::Opaque,
+                                                    layout,
+                                                    OpaqueAtomMergingStrategy::Off,
+                                                    Evaluation::EvaluationContext{},
+                                                    option,
+                                                    0,
+                                                    EqualitySwitchKeys::All,
+                                                    nullptr,
+                                                    granularity);
+    };
+    auto whole = make(SplitGranularity::Predicates);
+    auto hybrid = make(SplitGranularity::Hybrid);
+
+    INFO("seed " << seed << (wide ? " (wide ints)" : " (narrow ints)"));
+    INFO("predicates:\n" << parity.baseline.to_string());
+    INFO("predicates: " << whole->describe());
+    INFO("hybrid: " << hybrid->describe());
+    if (whole->describe().find("(0 compound") == std::string::npos) {
+      seeds_with_compound_tests++;
+    }
+    CEA::TestCounter counter;
+    for (int i = 0; i < kEventsPerSeed; i++) {
+      auto event = workload.event();
+      INFO("random event #" << i);
+      Bitset expected = parity.baseline(event);
+      REQUIRE((*whole)(event) == expected);
+      REQUIRE((*hybrid)(event) == expected);
+      const size_t tree = whole->debug_path_tests(event, counter).tests;
+      const size_t baseline = parity.baseline.debug_tests(event, counter).tests;
+      REQUIRE(tree <= baseline);
+    }
+  }
+  INFO("seeds with a compound predicate tested whole: " << seeds_with_compound_tests);
+  if (kSeeds >= 50) REQUIRE(seeds_with_compound_tests >= kSeeds / 4);
 }
 
 TEST_CASE(

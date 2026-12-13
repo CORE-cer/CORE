@@ -39,6 +39,7 @@
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
 #include "core_server/internal/optimizations/optimized_predicate_evaluator.hpp"
 #include "core_server/internal/optimizations/short_circuit_strategy.hpp"
+#include "core_server/internal/optimizations/split_granularity_strategy.hpp"
 #include "core_server/internal/optimizations/string_equality_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
 #include "shared/datatypes/aliases/event_type_id.hpp"
@@ -144,6 +145,10 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   // `atom_order` (backlog items 20/57; nullptr, the default, is none): an
   // explicit refine order for the event types it lists, in place of
   // `atom_ordering` (see atom_order.hpp); trees and answers stay exact.
+  // `split_granularity` (backlog item 6): what one test is, an atom (the
+  // default) or a whole compound predicate (split_granularity_strategy.hpp);
+  // with anything but Atoms, a given `atom_order` throws
+  // std::invalid_argument, since its permutation is over atoms.
   explicit MintermTreeEvaluator(
     const std::vector<std::shared_ptr<CEA::PhysicalPredicate>>& predicates,
     size_t max_leaves_per_tree = kMaxLeavesPerTree,
@@ -155,7 +160,8 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     ShortCircuitStrategy short_circuit = ShortCircuitStrategy::Off,
     size_t equality_switch_min_chain = 0,
     EqualitySwitchKeys equality_switch_keys = EqualitySwitchKeys::All,
-    std::shared_ptr<const AtomOrder> atom_order = nullptr)
+    std::shared_ptr<const AtomOrder> atom_order = nullptr,
+    SplitGranularity split_granularity = SplitGranularity::Atoms)
       : predicates_(predicates),
         context_(context),
         max_leaves_per_tree_(max_leaves_per_tree),
@@ -167,8 +173,14 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
         equality_switch_min_chain_(equality_switch_min_chain),
         equality_switch_keys_(equality_switch_keys),
         atom_order_(std::move(atom_order)),
+        split_granularity_(split_granularity),
         translator_(ctx_, string_equality, opaque_atom_merging),
         algebra_(ctx_) {
+    if (split_granularity_ != SplitGranularity::Atoms && atom_order_ != nullptr) {
+      throw std::invalid_argument(
+        "a given atom order needs SplitGranularity::Atoms (its permutation is over "
+        "atoms, not over a tree's tests)");
+    }
     build();
   }
 
@@ -390,6 +402,59 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
       node = (*node->split_atom)(event) ? node->left.get() : node->right.get();
     }
     return steps;
+  }
+
+  // Every atom evaluated for `event` (backlog item 6), counted like the
+  // baseline's debug_tests: the predicates evaluated directly (catch-all,
+  // its runtime part when type checks are folded, or every tree predicate for
+  // a type without a tree), then each test on the walk, which costs the atoms
+  // its own And/Or reach (one for an atom; CEA::TestCounter mirrors eval()),
+  // or one for an equality switch. The walk is the pointer tree's, which takes
+  // the same path as every layout; the leaf reached is checked against the
+  // real walk's, and a difference throws std::logic_error.
+  PathTests
+  debug_path_tests(Types::EventWrapper& event, CEA::TestCounter& counter) override {
+    const Types::UniqueEventTypeId event_type = event.get_unique_event_type_id();
+    counter.start_event();
+    PathTests out;
+    const std::vector<CEA::PhysicalPredicate*>* specialized = specialized_for(event_type);
+    auto direct = [&](size_t index, CEA::PhysicalPredicate* predicate) {
+      CEA::PhysicalPredicate* called = specialized != nullptr ? (*specialized)[index]
+                                                              : predicate;
+      out.tests += counter.count(called, event, /*gated=*/true).tests;
+    };
+    for (const auto& [index, predicate] :
+         folded_base_for(event_type) != nullptr ? runtime_catch_all_ : catch_all_) {
+      direct(index, predicate);
+    }
+
+    const MintermTreeNode<z3::expr>* node = tree_for(event_type);
+    if (node == nullptr) {
+      if (direct_event_types_.contains(event_type)) {
+        for (size_t index : optimizable_indices_) direct(index, predicates_[index].get());
+      }
+      out.repeats = counter.repeats();
+      return out;
+    }
+    while (!node->isLeaf()) {
+      out.decisions++;
+      if (uses_equality_switches() && node->eq_switch != nullptr) {
+        out.tests++;
+        node = node->eq_switch->child(event);
+        continue;
+      }
+      const CEA::TestCounter::Result result = counter.count(node->split_atom,
+                                                            event,
+                                                            /*gated=*/false);
+      out.tests += result.tests;
+      node = result.value ? node->left.get() : node->right.get();
+    }
+    const Bitset* reached = walk_to_leaf(event, event_type);
+    if (reached == nullptr || *reached != node->satisfied_predicates) {
+      throw std::logic_error("debug_path_tests: the counted walk reached another leaf");
+    }
+    out.repeats = counter.repeats();
+    return out;
   }
 
   // ---- Atom-order search hooks (core_bench --order-search) ----------------
@@ -727,6 +792,14 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
              + std::to_string(dont_care_removed_) + " tests removed)";
     }
     // Same convention: only mentioned when non-default.
+    if (split_granularity_ != SplitGranularity::Atoms) {
+      out += std::string("; split: ")
+             + (split_granularity_ == SplitGranularity::Predicates ? "predicates"
+                                                                   : "hybrid")
+             + " (" + std::to_string(compound_units_)
+             + " compound predicates tested whole)";
+    }
+    // Same convention: only mentioned when non-default.
     if (equality_switch_min_chain_ > 0) {
       if (uses_equality_switches()) {
         size_t switches = 0;
@@ -866,6 +939,8 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   // Backlog items 20/57: an explicit refine order per event type, or nullptr.
   // Read only while building.
   std::shared_ptr<const AtomOrder> atom_order_;
+  // Backlog item 6: atoms or whole predicates as the trees' tests.
+  SplitGranularity split_granularity_;
   std::map<Types::UniqueEventTypeId, std::vector<size_t>> equality_switches_per_type_;
   z3::context ctx_;
   PhysicalPredicateZ3Translator translator_;
@@ -1264,6 +1339,8 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   }
 
   size_t atom_count_ = 0;
+  // Backlog item 6: compound predicates tested whole, over every type's tree.
+  size_t compound_units_ = 0;
   size_t total_leaves_ = 0;
   size_t max_leaves_ = 0;
   size_t reduced_nodes_ = 0;
@@ -1482,6 +1559,75 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     direct_event_types_[event_type] = reason;
   }
 
+  // Backlog item 6 (SplitGranularity Predicates / Hybrid): turns one type's
+  // atoms (`atoms`, `formulas`: step 2's lists) into the tests its tree is
+  // refined with. A compound predicate (And/Or/Not) becomes ONE test, called
+  // through its own eval() so the baseline's short-circuit runs inside it, with
+  // the predicate's formula (`predicate_formulas`); a one-atom predicate stays
+  // its atom. With Hybrid, a compound predicate stays split into its atoms
+  // when one of them is shared with another predicate of this type, i.e. has
+  // the same Z3 formula (the translator hash-conses, and merged opaque atoms
+  // share one boolean), so a shared atom is still tested once per event.
+  //
+  // Tests come in predicate order and, inside a split predicate, in its
+  // atoms' order: the discovery order the atoms had. An atom no tree
+  // predicate of this type contains (its And does not admit the type) is
+  // dropped: no bit depends on it.
+  void split_units(const std::vector<std::pair<size_t, z3::expr>>& predicate_formulas,
+                   std::vector<CEA::PhysicalPredicate*>& atoms,
+                   std::vector<z3::expr>& formulas) {
+    std::unordered_map<const CEA::PhysicalPredicate*, size_t> position;
+    for (size_t k = 0; k < atoms.size(); k++) position.emplace(atoms[k], k);
+
+    // Each predicate's atoms that apply to this type (positions in `atoms`),
+    // and how many predicates contain each atom formula.
+    std::vector<std::vector<size_t>> owned(predicate_formulas.size());
+    std::unordered_map<unsigned, size_t> predicates_with_formula;
+    for (size_t p = 0; p < predicate_formulas.size(); p++) {
+      std::vector<CEA::PhysicalPredicate*> found;
+      GetAllAtomicPhysicalPredicates(predicates_[predicate_formulas[p].first].get(),
+                                     found);
+      std::set<unsigned> ids;
+      for (CEA::PhysicalPredicate* atom : found) {
+        auto it = position.find(atom);
+        if (it == position.end()) continue;  // gated off for this type (inside an Or)
+        owned[p].push_back(it->second);
+        ids.insert(formulas[it->second].id());
+      }
+      for (unsigned id : ids) predicates_with_formula[id]++;
+    }
+
+    std::vector<CEA::PhysicalPredicate*> units;
+    std::vector<z3::expr> unit_formulas;
+    std::set<size_t> taken;  // atom positions already made tests
+    for (size_t p = 0; p < predicate_formulas.size(); p++) {
+      CEA::PhysicalPredicate* predicate = predicates_[predicate_formulas[p].first].get();
+      bool whole = predicate->is_compound();
+      if (whole && split_granularity_ == SplitGranularity::Hybrid) {
+        for (size_t k : owned[p]) {
+          if (predicates_with_formula[formulas[k].id()] > 1) {
+            whole = false;
+            break;
+          }
+        }
+      }
+      if (whole) {
+        units.push_back(predicate);
+        unit_formulas.push_back(predicate_formulas[p].second);
+        compound_units_++;
+        continue;
+      }
+      for (size_t k : owned[p]) {
+        if (taken.insert(k).second) {
+          units.push_back(atoms[k]);
+          unit_formulas.push_back(formulas[k]);
+        }
+      }
+    }
+    atoms = std::move(units);
+    formulas = std::move(unit_formulas);
+  }
+
   // For each atom (in `atoms`' order), the formulas of the tree predicates
   // containing it, for SkipDecidedAtoms (backlog item 36). Ownership is by atom
   // pointer, found by walking each predicate down to its atoms; a predicate
@@ -1555,6 +1701,15 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
         use_direct_evaluation(event_type, "no atoms to build a tree from");
       }
       return;
+    }
+
+    // Step 2a (backlog item 6, SplitGranularity Predicates or Hybrid): some
+    // compound predicates become tests themselves, in place of their atoms.
+    // From here on "atoms" means the tree's tests, whatever they are: every
+    // later step (ordering, refine, bitsets, reductions, specialization,
+    // switches, layouts) only needs a PhysicalPredicate* and its formula.
+    if (split_granularity_ != SplitGranularity::Atoms) {
+      split_units(predicate_formulas, selected_atoms, selected_formulas);
     }
 
     // Step 2b: optionally reorder the atoms before refining. The final leaf
