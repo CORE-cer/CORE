@@ -13,6 +13,7 @@
 #include "core_server/internal/optimizations/optimized_predicate_evaluator.hpp"
 #include "core_server/internal/optimizations/predicate_evaluation_strategy.hpp"
 #include "core_server/internal/optimizations/short_circuit_strategy.hpp"
+#include "core_server/internal/optimizations/split_granularity_strategy.hpp"
 #include "core_server/internal/optimizations/string_equality_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
 
@@ -33,7 +34,9 @@ bool is_minterm_tree_available();
 // (backlog items 36, 38), `equality_switch_min_chain` (backlog item 37, 0 =
 // off) and `equality_switch_keys` (which chains it covers) are only meaningful
 // for MintermTree, too, as is `atom_order` (backlog items 20/57, nullptr =
-// none): an explicit refine order per event type, see atom_order.hpp.
+// none): an explicit refine order per event type, see atom_order.hpp, and
+// `split_granularity` (backlog item 6): atoms or whole predicates as the
+// tree's tests, see split_granularity_strategy.hpp.
 //
 // Lives in a .cpp so that only that one translation unit ever includes the
 // optimization's heavy dependencies.
@@ -48,6 +51,7 @@ std::shared_ptr<OptimizedPredicateEvaluator> make_optimized_predicate_evaluator(
   ShortCircuitStrategy short_circuit = ShortCircuitStrategy::Off,
   size_t equality_switch_min_chain = 0,
   EqualitySwitchKeys equality_switch_keys = EqualitySwitchKeys::All,
-  std::shared_ptr<const AtomOrder> atom_order = nullptr);
+  std::shared_ptr<const AtomOrder> atom_order = nullptr,
+  SplitGranularity split_granularity = SplitGranularity::Atoms);
 
 }  // namespace CORE::Internal::Optimizations

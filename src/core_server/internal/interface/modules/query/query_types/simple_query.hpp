@@ -76,7 +76,8 @@ class SimpleQuery : public GenericQuery {
                               options.short_circuit,
                               options.equality_switch_min_chain,
                               options.equality_switch_keys,
-                              options.atom_order);
+                              options.atom_order,
+                              options.split_granularity);
     }
 
     std::optional<Internal::CEA::CEA> nondet_cea;

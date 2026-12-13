@@ -45,6 +45,7 @@
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
 #include "core_server/internal/optimizations/predicate_evaluation_strategy.hpp"
 #include "core_server/internal/optimizations/short_circuit_strategy.hpp"
+#include "core_server/internal/optimizations/split_granularity_strategy.hpp"
 #include "core_server/internal/optimizations/string_equality_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
 #include "core_server/internal/parsing/ceql_query/parser.hpp"
@@ -127,7 +128,9 @@ class BenchEvaluator {
                  size_t equality_switch_min_chain = 0,
                  Optimizations::EqualitySwitchKeys equality_switch_keys =
                    Optimizations::EqualitySwitchKeys::All,
-                 std::shared_ptr<const Optimizations::AtomOrder> atom_order = nullptr) {
+                 std::shared_ptr<const Optimizations::AtomOrder> atom_order = nullptr,
+                 Optimizations::SplitGranularity split_granularity =
+                   Optimizations::SplitGranularity::Atoms) {
     ZoneScopedN("Bench::add_query");
     std::optional<CEQL::Query> parsed_query;
     {
@@ -165,7 +168,8 @@ class BenchEvaluator {
         short_circuit,
         equality_switch_min_chain,
         equality_switch_keys,
-        std::move(atom_order));
+        std::move(atom_order),
+        split_granularity);
     }
     if (keep_predicate_copy) {
       // A cheap copy (shared_ptrs) that send_all_split evaluates on its own.

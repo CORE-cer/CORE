@@ -26,7 +26,7 @@
 //                 (optimized_predicate_evaluator_factory.cpp, CORE_PRINT_MINTERM_TREES),
 //                 for tests/benchmark/path_length_model.py.
 // --path-diff S   no timing: builds the query a second time with strategy S and
-//                 walks every event through both trees (debug_path_length),
+//                 walks every event through both trees (debug_path_tests),
 //                 reporting how many events test fewer / as many / more atoms
 //                 under --strategy than under S, and the largest change either
 //                 way (backlog items 36/38: the reductions shorten the typical
@@ -34,7 +34,12 @@
 //                 S may be a baseline (e.g. baseline+fold+ref+weak+lit,
 //                 backlog item 39): then its count is the atoms the baseline
 //                 evaluates after And/Or stop early, and `other_repeats` the
-//                 evaluations of an atom already evaluated on that event.
+//                 evaluations of an atom already evaluated on that event. A
+//                 tree's count (`tests`, backlog item 6) is every atom it
+//                 evaluates: a test of a whole predicate (`_pred`) costs the
+//                 atoms its And/Or reach, and predicates evaluated outside the
+//                 tree count too; `decisions` are the nodes walked, and
+//                 `my_repeats` its own repeats.
 // --order-search tests|cost
 //                 no timing of the engine: searches, per event type, the order
 //                 in which the tree should refine its atoms (backlog items
@@ -87,6 +92,7 @@
 #include "core_server/internal/optimizations/optimized_predicate_evaluator_factory.hpp"
 #include "core_server/internal/optimizations/predicate_evaluation_strategy.hpp"
 #include "core_server/internal/optimizations/short_circuit_strategy.hpp"
+#include "core_server/internal/optimizations/split_granularity_strategy.hpp"
 #include "core_server/internal/optimizations/string_equality_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
 #include "order_search.hpp"
@@ -103,6 +109,7 @@ using CORE::Internal::Optimizations::EqualitySwitchKeys;
 using CORE::Internal::Optimizations::OpaqueAtomMergingStrategy;
 using CORE::Internal::Optimizations::PredicateEvaluationStrategy;
 using CORE::Internal::Optimizations::ShortCircuitStrategy;
+using CORE::Internal::Optimizations::SplitGranularity;
 using CORE::Internal::Optimizations::StringEqualityStrategy;
 using CORE::Internal::Optimizations::TreeLayoutStrategy;
 namespace Bench = CORE::Internal::Benchmarking;
@@ -132,6 +139,9 @@ struct StrategyConfig {
   // found the order (tests/benchmark/order_search.py: T = tests per event on
   // a prefix, C = cost on a prefix, O = tests per event on the whole stream).
   std::string order_tag;
+  // Backlog item 6: `_pred` (Predicates) or `_hyb` (Hybrid), a compound
+  // predicate tested whole instead of atom by atom.
+  SplitGranularity split_granularity = SplitGranularity::Atoms;
 };
 
 // Strategy names, as used by tests/benchmark/tracy_runs.py --strategies.
@@ -156,6 +166,11 @@ struct StrategyConfig {
 // short-circuit suffix (backlog items 36, 38): `_skip` (SkipDecidedAtoms),
 // `_obdd` (DontCareReduction) or `_skip_obdd` (Both), e.g.
 // minterm_tree_interned_merge_skip_obdd or minterm_tree_obdd_array.
+//
+// Between `_merge` and the short-circuit suffix, `_pred` or `_hyb` (backlog
+// item 6, SplitGranularity): a predicate combining several atoms is one test,
+// called through its own eval() (`_hyb`: only when it shares no atom with
+// another predicate), e.g. minterm_tree_interned_merge_pred_obdd_nway2i.
 //
 // After the short-circuit suffix and before the layout's, `_nway<k>` (backlog
 // item 37, k >= 2): every chain of at least k equality tests on one attribute
@@ -292,7 +307,21 @@ StrategyConfig strategy_without_switches(const std::string& full_name) {
       break;
     }
   }
-  // Then the opaque-atom merging suffix, which sits before both.
+  // Then the split granularity (item 6), which sits before the short-circuit
+  // suffix.
+  auto split_granularity = SplitGranularity::Atoms;
+  const std::pair<std::string, SplitGranularity> split_suffixes[] = {
+    {"_pred", SplitGranularity::Predicates},
+    {"_hyb", SplitGranularity::Hybrid},
+  };
+  for (const auto& [suffix, value] : split_suffixes) {
+    if (name.size() > suffix.size() && name.ends_with(suffix)) {
+      name.resize(name.size() - suffix.size());
+      split_granularity = value;
+      break;
+    }
+  }
+  // Then the opaque-atom merging suffix, which sits before all of them.
   auto merging = OpaqueAtomMergingStrategy::Off;
   const std::string merge_suffix = "_merge";
   if (name.size() > merge_suffix.size() && name.ends_with(merge_suffix)) {
@@ -305,6 +334,7 @@ StrategyConfig strategy_without_switches(const std::string& full_name) {
   tree.equality_switch_min_chain = equality_switch_min_chain;
   tree.equality_switch_keys = equality_switch_keys;
   tree.order_tag = order_tag;
+  tree.split_granularity = split_granularity;
   if (name == "minterm_tree") {
   } else if (name == "minterm_tree_ordered") {
     tree.atom_ordering = AOS::MostSharedAttributesFirst;
@@ -455,7 +485,8 @@ int run_order_search(argparse::ArgumentParser& program,
                       config.short_circuit,
                       config.equality_switch_min_chain,
                       config.equality_switch_keys,
-                      std::move(order));
+                      std::move(order),
+                      config.split_granularity);
     OS::Built built{engine, engine->optimized_evaluator()};
     if (built.evaluator == nullptr) {
       throw std::runtime_error("--order-search needs a tree strategy");
@@ -640,6 +671,13 @@ int run(int argc, char** argv) {
   if (!order_search.empty() && !config.order_tag.empty()) {
     throw std::runtime_error("--order-search starts from discovery order: drop _ord");
   }
+  // An atom order is a permutation of atoms; with _pred/_hyb (item 6) the
+  // tree's tests are not all atoms.
+  if (config.split_granularity != SplitGranularity::Atoms
+      && (!order_search.empty() || !config.order_tag.empty())) {
+    throw std::runtime_error("--strategy " + strategy_name
+                             + ": atom orders need atoms as tests (no _pred/_hyb)");
+  }
   const bool is_replay = method == "replay" || method == "replay_no_out"
                          || method == "calib";
   // The walk benchmark (backlog item 26's double check): the tree walk alone.
@@ -690,7 +728,8 @@ int run(int argc, char** argv) {
                        config.short_circuit,
                        config.equality_switch_min_chain,
                        config.equality_switch_keys,
-                       atom_order);
+                       atom_order,
+                       config.split_granularity);
     } catch (const Bench::UnsupportedQuery& error) {
       std::cerr << "core_bench: " << error.what() << std::endl;
       code = 3;
@@ -731,7 +770,8 @@ int run(int argc, char** argv) {
                      config.short_circuit,
                      config.equality_switch_min_chain,
                      config.equality_switch_keys,
-                     atom_order);
+                     atom_order,
+                     config.split_granularity);
   } catch (const Bench::UnsupportedQuery& error) {
     json << ",\"status\":\"unsupported\",\"reason\":\"" << json_escape(error.what())
          << "\",\"profile_level\":\"" << profile_level() << "\"}";
@@ -769,7 +809,9 @@ int run(int argc, char** argv) {
                     other_config.switches,
                     other_config.short_circuit,
                     other_config.equality_switch_min_chain,
-                    other_config.equality_switch_keys);
+                    other_config.equality_switch_keys,
+                    /*atom_order=*/nullptr,
+                    other_config.split_granularity);
     auto mine = engine.optimized_evaluator();
     auto theirs = other.optimized_evaluator();
     if (mine == nullptr) {
@@ -777,26 +819,41 @@ int run(int argc, char** argv) {
     }
     // A baseline on the other side (backlog item 39): its count is the atoms
     // it evaluates after And/Or stop early (PredicateEvaluator::debug_tests),
-    // checked against its own bitsets. A tree's equality switch counts as one
-    // test (debug_path_length); the baseline has no switch.
+    // checked against its own bitsets. A tree's count is every atom it
+    // evaluates (debug_path_tests, backlog item 6): a test of a whole
+    // predicate costs the atoms its And/Or reach, an equality switch one,
+    // and predicates evaluated outside the tree count too. Events are
+    // compared on those counts (`tests`, `other_tests`); `decisions` and
+    // `other_decisions` keep their old meaning (nodes walked; the baseline's
+    // tests), which equals the tests for an atom tree with nothing evaluated
+    // outside it.
     const bool against_baseline = theirs == nullptr;
     CORE::Internal::CEA::TestCounter counter;
     size_t decisions = 0, other_decisions = 0, shorter = 0, equal = 0, longer = 0;
+    size_t tests = 0, other_tests = 0, my_repeats = 0;
     size_t max_increase = 0, max_decrease = 0, other_repeats = 0;
     for (auto& event : events) {
       CORE::Types::EventWrapper wrapper(event);
-      const size_t here = mine->debug_path_length(wrapper);
+      const auto mine_count = mine->debug_path_tests(wrapper, counter);
+      const size_t here = mine_count.tests;
+      my_repeats += mine_count.repeats;
+      decisions += mine_count.decisions;
       size_t there = 0;
       if (against_baseline) {
         CORE::Types::EventWrapper baseline_wrapper(event);
         const auto count = other.baseline_tests(baseline_wrapper, counter);
         there = count.tests;
         other_repeats += count.repeats;
+        other_decisions += count.tests;
       } else {
-        there = theirs->debug_path_length(wrapper);
+        CORE::Types::EventWrapper other_wrapper(event);
+        const auto theirs_count = theirs->debug_path_tests(other_wrapper, counter);
+        there = theirs_count.tests;
+        other_repeats += theirs_count.repeats;
+        other_decisions += theirs_count.decisions;
       }
-      decisions += here;
-      other_decisions += there;
+      tests += here;
+      other_tests += there;
       if (here < there) {
         shorter++;
         max_decrease = std::max(max_decrease, there - here);
@@ -813,8 +870,11 @@ int run(int argc, char** argv) {
          << ",\"equal\":" << equal << ",\"longer\":" << longer
          << ",\"max_increase\":" << max_increase << ",\"max_decrease\":" << max_decrease
          << ",\"against_baseline\":" << (against_baseline ? "true" : "false")
-         << ",\"other_repeats\":" << other_repeats << ",\"profile_level\":\""
-         << profile_level() << "\"}";
+         << ",\"other_repeats\":" << other_repeats << ",\"tests\":" << tests
+         << ",\"other_tests\":" << other_tests << ",\"my_repeats\":" << my_repeats
+         << ",\"compile_s\":"
+         << std::chrono::duration<double>(compile_end - compile_start).count()
+         << ",\"profile_level\":\"" << profile_level() << "\"}";
     emit(json.str(), out_json);
     return 0;
   }

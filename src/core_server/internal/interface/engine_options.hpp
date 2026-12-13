@@ -10,6 +10,7 @@
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
 #include "core_server/internal/optimizations/predicate_evaluation_strategy.hpp"
 #include "core_server/internal/optimizations/short_circuit_strategy.hpp"
+#include "core_server/internal/optimizations/split_granularity_strategy.hpp"
 #include "core_server/internal/optimizations/string_equality_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
 
@@ -77,6 +78,14 @@ struct EngineOptions {
   // atom_ordering's order. See optimizations/atom_order.hpp for what the
   // order means; results are identical in any order.
   std::shared_ptr<const Optimizations::AtomOrder> atom_order = nullptr;
+
+  // Backlog item 6: what one test of the minterm tree is, an atom (the
+  // default) or a whole predicate combining several atoms, evaluated by its
+  // own eval(). See optimizations/split_granularity_strategy.hpp. Only
+  // meaningful when predicate_evaluation == MintermTree; inert otherwise.
+  // Never changes a result. A given atom_order needs Atoms (its permutation is
+  // over atoms).
+  Optimizations::SplitGranularity split_granularity = Optimizations::SplitGranularity::Atoms;
 
   // Engine-level fixes of per-event predicate-evaluation costs (backlog items
   // 18, 35, 8), each off by default. Unlike the fields above they apply to

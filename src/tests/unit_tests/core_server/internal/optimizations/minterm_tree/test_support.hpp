@@ -31,6 +31,7 @@
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
 #include "core_server/internal/optimizations/predicate_evaluation_strategy.hpp"
 #include "core_server/internal/optimizations/short_circuit_strategy.hpp"
+#include "core_server/internal/optimizations/split_granularity_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
 #include "shared/datatypes/event.hpp"
 #include "shared/datatypes/eventWrapper.hpp"
@@ -120,7 +121,8 @@ class ParityChecker {
     ShortCircuitStrategy short_circuit = ShortCircuitStrategy::Off,
     size_t equality_switch_min_chain = 0,
     EqualitySwitchKeys equality_switch_keys = EqualitySwitchKeys::All,
-    std::shared_ptr<const AtomOrder> atom_order = nullptr)
+    std::shared_ptr<const AtomOrder> atom_order = nullptr,
+    SplitGranularity split_granularity = SplitGranularity::Atoms)
       : baseline(std::move(predicates)),
         improved(baseline.predicates,
                  PredicateEvaluationStrategy::Default,
@@ -139,7 +141,8 @@ class ParityChecker {
                 short_circuit,
                 equality_switch_min_chain,
                 equality_switch_keys,
-                std::move(atom_order)) {
+                std::move(atom_order),
+                split_granularity) {
     // Debugging aid: CORE_PRINT_MINTERM_TREES=1 shows the trees every test builds.
     if (print_trees_requested()) {
       std::cout << "\n" << minterm.trees_to_string() << std::endl;
@@ -189,7 +192,8 @@ class CeqlParityChecker {
     ShortCircuitStrategy short_circuit = ShortCircuitStrategy::Off,
     size_t equality_switch_min_chain = 0,
     EqualitySwitchKeys equality_switch_keys = EqualitySwitchKeys::All,
-    std::shared_ptr<const AtomOrder> atom_order = nullptr)
+    std::shared_ptr<const AtomOrder> atom_order = nullptr,
+    SplitGranularity split_granularity = SplitGranularity::Atoms)
       : compiled_(filter_clause, setup),
         checker(std::move(compiled_.predicates),
                 MintermTreeEvaluator::kMaxLeavesPerTree,
@@ -203,7 +207,8 @@ class CeqlParityChecker {
                 short_circuit,
                 equality_switch_min_chain,
                 equality_switch_keys,
-                std::move(atom_order)) {}
+                std::move(atom_order),
+                split_granularity) {}
 
   CeqlParityChecker(const CeqlParityChecker&) = delete;
   CeqlParityChecker& operator=(const CeqlParityChecker&) = delete;

@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "core_server/internal/evaluation/physical_predicate/test_counter.hpp"
 #include "shared/datatypes/aliases/event_type_id.hpp"
 #include "shared/datatypes/bitset.hpp"
 #include "shared/datatypes/eventWrapper.hpp"
@@ -46,6 +47,26 @@ class OptimizedPredicateEvaluator {
 
   // How many tree decisions `event` takes (0 if not applicable).
   virtual size_t debug_path_length(Types::EventWrapper& /*event*/) { return 0; }
+
+  // What debug_path_tests() reports for one event.
+  struct PathTests {
+    size_t decisions = 0;  // nodes passed on the walk (= debug_path_length)
+    size_t tests = 0;      // atoms evaluated, everything included (see below)
+    size_t repeats = 0;    // of those, atoms already evaluated on this event
+  };
+
+  // Every atom this evaluator evaluates for `event` (backlog item 6), counted
+  // like the baseline's PredicateEvaluator::debug_tests counts its own: a node
+  // testing a whole predicate costs the atoms its And/Or reach before
+  // stopping, an equality switch (item 37) costs one, and predicates
+  // evaluated outside the tree (catch-all, or a type without a tree) count
+  // too. `counter` keeps the repeats (CEA::TestCounter). The default says a
+  // decision is one test and nothing else is evaluated.
+  virtual PathTests
+  debug_path_tests(Types::EventWrapper& event, CEA::TestCounter& /*counter*/) {
+    const size_t decisions = debug_path_length(event);
+    return {decisions, decisions, 0};
+  }
 
   // The outcomes of the event type's tree atoms as one bit each, or nullopt.
   virtual std::optional<uint64_t> debug_atom_mask(Types::EventWrapper& /*event*/) {
