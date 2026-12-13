@@ -204,6 +204,23 @@
 #       without timing (tests/benchmark/bool_families.py). Analysis:
 #       tests/benchmark/tree_vs_baseline.py <OUT_DIR>. Not in the default
 #       stage list.
+#   S19 split on whole predicates (backlog item 6): a compound predicate
+#       tested whole through its own eval() (_pred), or only when it shares no
+#       atom with another predicate (_hyb), against today's atom tree.
+#       S19a S18's queries (item 39's families of both datasets plus the four
+#           controls). Configs, all in the improved engine (every switch and
+#           +lit, _merge, _nway2i): the baseline, the atom tree with
+#           _skip_obdd, _pred and _hyb_skip_obdd (_pred_obdd builds the same
+#           trees as _pred: a test that decides its own predicate is never a
+#           don't-care). About 1 h.
+#       S19b the real queries: the baseline in both engines, the atom tree with
+#           _skip_obdd and the split chosen after the structural pass,
+#           S19_SPLIT (default _pred; e.g. S19_SPLIT=_hyb_skip_obdd),
+#           improved engine. About 2 h.
+#       Methods plain, predicate, calib, 3 repeats. The tests per event come
+#       from tests/benchmark/bool_families.py (no timing). Analysis:
+#       tests/benchmark/tree_vs_baseline.py <OUT_DIR>. Not in the default
+#       stage list.
 #
 # Every timing build must be Release (-O3 -DNDEBUG); the script refuses to start
 # otherwise. Runs under systemd-inhibit so the machine cannot suspend mid-run.
@@ -1031,6 +1048,42 @@ if want S18b; then
   $PY $RUNS --mode chrono --build-dir $PLAIN --queries $S18B \
     --methods $S18_METHODS --strategies $S18_CONFIGS --repeats $R_DEC --max-events $EV \
     --out-dir "$OUT/s18b_homes" >> "$OUT/s18.log" 2>&1
+fi
+
+if want S19a || want S19b; then
+  M19="minterm_tree_interned_merge"
+  LIT19="$ALL+lit"
+  S19_SPLIT="${S19_SPLIT:-_pred}"
+  S19A_CONFIGS="baseline$LIT19 ${M19}_skip_obdd_nway2i$LIT19 ${M19}_pred_nway2i$LIT19
+                ${M19}_hyb_skip_obdd_nway2i$LIT19"
+  S19B_CONFIGS="baseline$LIT19 ${M19}_skip_obdd_nway2i$LIT19 ${M19}${S19_SPLIT}_nway2i$LIT19
+                baseline"
+  S19_METHODS="plain predicate calib"
+  if [ "$SMOKE" = 1 ]; then
+    S19A="taxis/nest_04_d3.txt taxis/share_08x3_p06.txt smart_homes/dnf_rare_04x2x2.txt"
+  else
+    S19A="taxis/or_* taxis/dnf_* taxis/cnf_* taxis/nest_* taxis/share_* taxis/indep_*
+          taxis/and_rare_04x4.txt taxis/and_common_04x4.txt taxis/floor_01.txt
+          taxis/str_eq_ladder_08.txt
+          smart_homes/dnf_* smart_homes/cnf_* smart_homes/share_*"
+  fi
+  echo "S19_SPLIT=$S19_SPLIT" >> "$OUT/run_info.txt"
+fi
+
+if want S19a; then
+  stage "S19a split on whole predicates, item 39's families"
+  # shellcheck disable=SC2086
+  $PY $RUNS --mode chrono --build-dir $PLAIN --queries $S19A \
+    --methods $S19_METHODS --strategies $S19A_CONFIGS --repeats $R_DEC --max-events $EV \
+    --out-dir "$OUT/s19a_families" >> "$OUT/s19.log" 2>&1
+fi
+
+if want S19b; then
+  stage "S19b split on whole predicates, real queries"
+  # shellcheck disable=SC2086
+  $PY $RUNS --mode chrono --build-dir $PLAIN --query-dir queries --queries $REAL \
+    --exclude $REAL_EXCLUDE $REAL_HEAVY --methods $S19_METHODS --strategies $S19B_CONFIGS \
+    --repeats $R_DEC --max-events $EV --out-dir "$OUT/s19b_real" >> "$OUT/s19.log" 2>&1
 fi
 
 probe end

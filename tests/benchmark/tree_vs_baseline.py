@@ -63,6 +63,13 @@ in the improved engine the baseline and minterm_tree_interned_merge_nway2i
 without short-circuit, with _skip, _obdd and _skip_obdd; in today's engine the
 baseline and the _skip_obdd tree.
 
+S19 (backlog item 6, the tree split on whole predicates) has s19a_families
+(S18's queries of both datasets) and s19b_real (the real queries). Configs, in
+the improved engine: the baseline, the atom tree with _skip_obdd, and the
+split trees _pred, _hyb_skip_obdd (s19b_real: the one chosen,
+S19_SPLIT); in today's engine the baseline (s19b_real). Besides each tree
+against the baseline, each split tree against the atom tree.
+
   .venv/bin/python tests/benchmark/tree_vs_baseline.py <run dir> [--then DIR]
 
 Analyses every stage found in the run dir; writes <stage>_ANALYSIS.md for each
@@ -152,6 +159,25 @@ for _name, _tree in SC18.items():
     S18_REGIMES.append((f"the short-circuit's own gain, _{_name} (speedup = without / with)",
                         M18 + LIT, _tree + LIT, None))
 S18_REGIMES.append(("today's engine, tree with _skip_obdd", "baseline", SC18["skip_obdd"], None))
+# S19 (item 6): the tree split on whole predicates (_pred, _hyb) against the
+# baseline and against the atom tree with _skip_obdd (S18's best). `then` is
+# the S18 night, for the probe ratio only. A config a stage did not run shows
+# as "-".
+S18_NIGHT = "tests/benchmark/results/overnight/20261212_s18"
+ATOMS19 = MERGE18 + "_skip_obdd_nway2i" + LIT
+SPLIT19 = {name: MERGE18 + suffix + "_nway2i" + LIT for name, suffix in
+           (("pred", "_pred"), ("hyb_skip_obdd", "_hyb_skip_obdd"))}
+S19_REGIMES = [("improved engine with +lit, atom tree with _skip_obdd", "baseline" + LIT,
+                ATOMS19, None)]
+for _name, _tree in SPLIT19.items():
+    S19_REGIMES.append((f"improved engine with +lit, split tree _{_name}", "baseline" + LIT,
+                        _tree, None))
+for _name, _tree in SPLIT19.items():
+    S19_REGIMES.append((f"split _{_name} against the atom tree _skip_obdd "
+                        "(speedup = atoms / split)", ATOMS19, _tree, None))
+for _name, _tree in SPLIT19.items():
+    S19_REGIMES.append((f"today's baseline against split _{_name} (improved engine)",
+                        "baseline", _tree, None))
 # Per stage: its subdirectories ("real", "syn"; either may be missing), the
 # select-walk night it is compared with and that night's subdirectories, and
 # its regimes, each (name, baseline, tree now, tree on that night).
@@ -222,6 +248,10 @@ STAGES = {
              "then_real": None, "then_syn": None, "regimes": S18_REGIMES},
     "S18b": {"real": None, "syn": "s18b_homes", "then": S17A_NIGHT,
              "then_real": None, "then_syn": None, "regimes": S18_REGIMES},
+    # Item 6 (split on whole predicates): S19a item 39's families, S19b the
+    # real queries; one entry, whichever parts exist.
+    "S19": {"real": "s19b_real", "syn": "s19a_families", "then": S18_NIGHT,
+            "then_real": None, "then_syn": None, "regimes": S19_REGIMES},
 }
 TIE = 0.02  # |speedup - 1| below this counts as a tie
 # P - H ratios are unstable when the predicate phase is tiny; such queries are
@@ -341,7 +371,7 @@ def main():
               if any(c[x] and (args.run_dir / c[x]).exists() for x in ("real", "syn"))]
     s14a = any((args.run_dir / d).exists() for d in S14A_DIRS)
     if not stages and not s14a:
-        raise SystemExit(f"no S7, S8a, S9, S12, S13, S14, S15, S16, S17 or S18 run under {args.run_dir}")
+        raise SystemExit(f"no S7, S8a, S9, S12, S13, S14, S15, S16, S17, S18 or S19 run under {args.run_dir}")
     if s14a:
         analyse_s14a(args.run_dir)
     for stage in stages:
