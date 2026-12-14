@@ -60,7 +60,9 @@ QUERY_SETS = [
 # <spaces> root" followed by exactly 9 spaces, then the printer's own text
 # (whose leading spaces carry the tree's indentation, so they must be kept).
 LOG_LINE = re.compile(r"LOG_\w+\s+root {9}(.*)$")
-EVENT_TYPE = re.compile(r"^Event type (\d+): (\d+) leaves, (\d+) atoms$")
+# A type rebuilt with whole predicates over the leaf cap (item 65) adds
+# " (split on whole predicates: <reason>)".
+EVENT_TYPE = re.compile(r"^Event type (\d+): (\d+) leaves, (\d+) atoms(?: \(.*\))?$")
 EVENT_TYPE_DIRECT = re.compile(r"^Event type (\d+): evaluated directly \((.*)\)$")
 SUMMARY = re.compile(r"(\d+) trees with (\d+) leaves in total")
 PREDICATE = re.compile(r"^\s*\[(\d+)\] (.*?)\s+\((tree|direct.*)\)$")
