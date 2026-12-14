@@ -56,6 +56,9 @@ CONFIGS = {
     "pred": "minterm_tree_interned_merge_pred_nway2i" + SWITCHES,
     "pred_obdd": "minterm_tree_interned_merge_pred_obdd_nway2i" + SWITCHES,
     "hyb_skip_obdd": "minterm_tree_interned_merge_hyb_skip_obdd_nway2i" + SWITCHES,
+    # Backlog item 65: the atom tree, a type over the leaf cap rebuilt with
+    # whole-predicate tests instead of evaluated directly.
+    "skip_obdd_capP": "minterm_tree_interned_merge_skip_obdd_capP_nway2i" + SWITCHES,
 }
 ITEM39_CONFIGS = ["tree", "skip", "obdd", "skip_obdd"]
 # The item 39 families (gen_bool_families.py) and S9/S17's controls.
