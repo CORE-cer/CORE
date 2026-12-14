@@ -7,6 +7,7 @@
 #include "core_server/internal/optimizations/atom_order.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
 #include "core_server/internal/optimizations/equality_switch_keys.hpp"
+#include "core_server/internal/optimizations/leaf_cap_fallback_strategy.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
 #include "core_server/internal/optimizations/predicate_evaluation_strategy.hpp"
 #include "core_server/internal/optimizations/short_circuit_strategy.hpp"
@@ -86,6 +87,14 @@ struct EngineOptions {
   // Never changes a result. A given atom_order needs Atoms (its permutation is
   // over atoms).
   Optimizations::SplitGranularity split_granularity = Optimizations::SplitGranularity::Atoms;
+
+  // Backlog item 65: what the minterm tree does with an event type whose tree
+  // would exceed the leaf cap: evaluate it directly (the default, today's
+  // behaviour), or first retry it with whole-predicate tests (item 6). See
+  // optimizations/leaf_cap_fallback_strategy.hpp. Only meaningful when
+  // predicate_evaluation == MintermTree; inert otherwise. Never changes a
+  // result.
+  Optimizations::LeafCapFallback leaf_cap_fallback = Optimizations::LeafCapFallback::Direct;
 
   // Engine-level fixes of per-event predicate-evaluation costs (backlog items
   // 18, 35, 8), each off by default. Unlike the fields above they apply to

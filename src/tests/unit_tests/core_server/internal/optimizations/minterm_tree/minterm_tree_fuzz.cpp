@@ -56,6 +56,7 @@
 #include "core_server/internal/optimizations/atom_order.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
 #include "core_server/internal/optimizations/equality_switch_keys.hpp"
+#include "core_server/internal/optimizations/leaf_cap_fallback_strategy.hpp"
 #include "core_server/internal/optimizations/minterm_tree/minterm_tree_evaluator.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
 #include "core_server/internal/optimizations/short_circuit_strategy.hpp"
@@ -945,6 +946,81 @@ TEST_CASE("Random predicates give the baseline's bitsets split on whole predicat
   }
   INFO("seeds with a compound predicate tested whole: " << seeds_with_compound_tests);
   if (kSeeds >= 50) REQUIRE(seeds_with_compound_tests >= kSeeds / 4);
+}
+
+TEST_CASE("Random predicates give the baseline's bitsets when a capped type is retried",
+          "[MintermTreeEvaluator][Optimizations][Fuzz][CapFallback]") {
+  // Backlog item 65 on the random workloads: with a small leaf cap drawn from
+  // the seed, LeafCapFallback::Predicates rebuilds a type over the cap with
+  // whole-predicate tests. Both fallbacks (Direct, Predicates), with a
+  // short-circuit option, a layout and a split granularity (Atoms or Hybrid)
+  // drawn from the seed, must give the baseline's bitset for every event, and
+  // a retried type must keep item 6's guarantee (no event evaluates more atoms
+  // than the baseline). Some seeds must actually retry a type.
+  const uint64_t kSeeds = seeds_to_run();
+  constexpr size_t kCaps[] = {2, 4, 8, 16};
+  constexpr ShortCircuitStrategy kOptions[] = {ShortCircuitStrategy::Off,
+                                               ShortCircuitStrategy::SkipDecidedAtoms,
+                                               ShortCircuitStrategy::DontCareReduction,
+                                               ShortCircuitStrategy::Both};
+  constexpr TreeLayoutStrategy kLayouts[] = {TreeLayoutStrategy::PointerBranch,
+                                             TreeLayoutStrategy::PointerDirectEval,
+                                             TreeLayoutStrategy::Pointer,
+                                             TreeLayoutStrategy::ArrayCompact,
+                                             TreeLayoutStrategy::ArrayImplicit};
+  size_t seeds_retried = 0;
+  for (uint64_t seed = 0; seed < kSeeds; seed++) {
+    bool wide = seed % 4 == 3;
+    RandomWorkload workload(seed, wide);
+    ParityChecker parity(workload.predicates(), kLeafCap);
+    const size_t cap = kCaps[seed % 4];
+    const ShortCircuitStrategy option = kOptions[(seed / 4) % 4];
+    const TreeLayoutStrategy layout = kLayouts[seed % 5];
+    const SplitGranularity granularity = seed % 3 == 0 ? SplitGranularity::Hybrid
+                                                       : SplitGranularity::Atoms;
+    auto make = [&](LeafCapFallback fallback) {
+      return std::make_unique<MintermTreeEvaluator>(parity.baseline.predicates,
+                                                    cap,
+                                                    AtomOrderingStrategy::AsDiscovered,
+                                                    StringEqualityStrategy::Opaque,
+                                                    layout,
+                                                    OpaqueAtomMergingStrategy::Off,
+                                                    Evaluation::EvaluationContext{},
+                                                    option,
+                                                    0,
+                                                    EqualitySwitchKeys::All,
+                                                    nullptr,
+                                                    granularity,
+                                                    fallback);
+    };
+    auto direct = make(LeafCapFallback::Direct);
+    auto retry = make(LeafCapFallback::Predicates);
+
+    INFO("seed " << seed << (wide ? " (wide ints)" : " (narrow ints)") << ", cap " << cap);
+    INFO("predicates:\n" << parity.baseline.to_string());
+    INFO("direct: " << direct->describe());
+    INFO("retry:  " << retry->describe());
+    if (retry->describe().find("split on whole predicates") != std::string::npos) {
+      seeds_retried++;
+    }
+    CEA::TestCounter counter;
+    for (int i = 0; i < kEventsPerSeed; i++) {
+      auto event = workload.event();
+      INFO("random event #" << i);
+      Bitset expected = parity.baseline(event);
+      REQUIRE((*direct)(event) == expected);
+      REQUIRE((*retry)(event) == expected);
+      if (retry->debug_cap_fallback(event.get_unique_event_type_id())) {
+        const size_t tree = retry->debug_path_tests(event, counter).tests;
+        const size_t baseline = parity.baseline.debug_tests(event, counter).tests;
+        REQUIRE(tree <= baseline);
+      }
+    }
+  }
+  INFO("seeds with a type retried with whole predicates: " << seeds_retried);
+  // About a quarter of the seeds retry (249 of 1,000): many random workloads
+  // fit under the larger caps, or have only one-atom predicates.
+  if (kSeeds >= 50) REQUIRE(seeds_retried >= kSeeds / 5);
 }
 
 TEST_CASE(

@@ -16,6 +16,7 @@
 #include "core_server/internal/optimizations/atom_order.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
 #include "core_server/internal/optimizations/equality_switch_keys.hpp"
+#include "core_server/internal/optimizations/leaf_cap_fallback_strategy.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
 #include "core_server/internal/optimizations/optimized_predicate_evaluator.hpp"
 #include "core_server/internal/optimizations/optimized_predicate_evaluator_factory.hpp"
@@ -118,7 +119,9 @@ struct PredicateEvaluator {
       Optimizations::EqualitySwitchKeys::All,
     std::shared_ptr<const Optimizations::AtomOrder> atom_order = nullptr,
     Optimizations::SplitGranularity split_granularity =
-      Optimizations::SplitGranularity::Atoms)
+      Optimizations::SplitGranularity::Atoms,
+    Optimizations::LeafCapFallback leaf_cap_fallback =
+      Optimizations::LeafCapFallback::Direct)
       : PredicateEvaluator(to_shared(std::move(unique_predicates)),
                            strategy,
                            atom_ordering,
@@ -130,7 +133,8 @@ struct PredicateEvaluator {
                            equality_switch_min_chain,
                            equality_switch_keys,
                            std::move(atom_order),
-                           split_granularity) {}
+                           split_granularity,
+                           leaf_cap_fallback) {}
 
   // The same, from predicates that are already shared (e.g. a test comparing
   // two evaluators built over the very same predicate objects).
@@ -148,7 +152,9 @@ struct PredicateEvaluator {
                        Optimizations::EqualitySwitchKeys::All,
                      std::shared_ptr<const Optimizations::AtomOrder> atom_order = nullptr,
                      Optimizations::SplitGranularity split_granularity =
-                       Optimizations::SplitGranularity::Atoms)
+                       Optimizations::SplitGranularity::Atoms,
+                     Optimizations::LeafCapFallback leaf_cap_fallback =
+                       Optimizations::LeafCapFallback::Direct)
       : predicates(std::move(shared_predicates)), switches(context.switches) {
     optimized_evaluator = Optimizations::make_optimized_predicate_evaluator(
       strategy,
@@ -162,7 +168,8 @@ struct PredicateEvaluator {
       equality_switch_min_chain,
       equality_switch_keys,
       std::move(atom_order),
-      split_granularity);
+      split_granularity,
+      leaf_cap_fallback);
     if (optimized_evaluator == nullptr) build_type_plans(context);
   }
 

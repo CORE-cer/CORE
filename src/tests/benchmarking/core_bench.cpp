@@ -87,6 +87,7 @@
 #include "core_server/internal/optimizations/atom_order.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
 #include "core_server/internal/optimizations/equality_switch_keys.hpp"
+#include "core_server/internal/optimizations/leaf_cap_fallback_strategy.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
 #include "core_server/internal/optimizations/optimized_predicate_evaluator.hpp"
 #include "core_server/internal/optimizations/optimized_predicate_evaluator_factory.hpp"
@@ -106,6 +107,7 @@ namespace {
 using CORE::Internal::Evaluation::EngineSwitches;
 using CORE::Internal::Optimizations::AtomOrderingStrategy;
 using CORE::Internal::Optimizations::EqualitySwitchKeys;
+using CORE::Internal::Optimizations::LeafCapFallback;
 using CORE::Internal::Optimizations::OpaqueAtomMergingStrategy;
 using CORE::Internal::Optimizations::PredicateEvaluationStrategy;
 using CORE::Internal::Optimizations::ShortCircuitStrategy;
@@ -142,6 +144,9 @@ struct StrategyConfig {
   // Backlog item 6: `_pred` (Predicates) or `_hyb` (Hybrid), a compound
   // predicate tested whole instead of atom by atom.
   SplitGranularity split_granularity = SplitGranularity::Atoms;
+  // Backlog item 65: `_capP` retries a type whose tree exceeds the leaf cap
+  // with whole-predicate tests before evaluating it directly.
+  LeafCapFallback leaf_cap_fallback = LeafCapFallback::Direct;
 };
 
 // Strategy names, as used by tests/benchmark/tracy_runs.py --strategies.
@@ -172,7 +177,13 @@ struct StrategyConfig {
 // called through its own eval() (`_hyb`: only when it shares no atom with
 // another predicate), e.g. minterm_tree_interned_merge_pred_obdd_nway2i.
 //
-// After the short-circuit suffix and before the layout's, `_nway<k>` (backlog
+// After the short-circuit suffix, `_capP` (backlog item 65,
+// LeafCapFallback::Predicates): a type whose tree exceeds the leaf cap is
+// rebuilt with whole-predicate tests before it is evaluated directly, e.g.
+// minterm_tree_interned_merge_skip_obdd_capP_nway2i. Refused with `_pred`
+// (nothing to retry).
+//
+// After the short-circuit suffix (and `_capP`) and before the layout's, `_nway<k>` (backlog
 // item 37, k >= 2): every chain of at least k equality tests on one attribute
 // is walked as one table lookup, e.g.
 // minterm_tree_interned_merge_skip_obdd_nway2+fold+ref+weak+lit. Only the
@@ -292,6 +303,13 @@ StrategyConfig strategy_without_switches(const std::string& full_name) {
       name.resize(at);
     }
   }
+  // Then `_capP` (item 65), between the short-circuit suffix and `_nway<k>`.
+  auto leaf_cap_fallback = LeafCapFallback::Direct;
+  const std::string cap_suffix = "_capP";
+  if (name.size() > cap_suffix.size() && name.ends_with(cap_suffix)) {
+    name.resize(name.size() - cap_suffix.size());
+    leaf_cap_fallback = LeafCapFallback::Predicates;
+  }
   // Then the short-circuit suffix, which sits before the layout's (the
   // longest first, since "_skip_obdd" also ends in "_obdd").
   auto short_circuit = ShortCircuitStrategy::Off;
@@ -335,6 +353,13 @@ StrategyConfig strategy_without_switches(const std::string& full_name) {
   tree.equality_switch_keys = equality_switch_keys;
   tree.order_tag = order_tag;
   tree.split_granularity = split_granularity;
+  tree.leaf_cap_fallback = leaf_cap_fallback;
+  if (leaf_cap_fallback == LeafCapFallback::Predicates
+      && split_granularity == SplitGranularity::Predicates) {
+    throw std::runtime_error("--strategy " + full_name
+                             + ": _capP with _pred has nothing to retry (the tree "
+                               "already tests whole predicates)");
+  }
   if (name == "minterm_tree") {
   } else if (name == "minterm_tree_ordered") {
     tree.atom_ordering = AOS::MostSharedAttributesFirst;
@@ -486,7 +511,8 @@ int run_order_search(argparse::ArgumentParser& program,
                       config.equality_switch_min_chain,
                       config.equality_switch_keys,
                       std::move(order),
-                      config.split_granularity);
+                      config.split_granularity,
+                      config.leaf_cap_fallback);
     OS::Built built{engine, engine->optimized_evaluator()};
     if (built.evaluator == nullptr) {
       throw std::runtime_error("--order-search needs a tree strategy");
@@ -729,7 +755,8 @@ int run(int argc, char** argv) {
                        config.equality_switch_min_chain,
                        config.equality_switch_keys,
                        atom_order,
-                       config.split_granularity);
+                       config.split_granularity,
+                       config.leaf_cap_fallback);
     } catch (const Bench::UnsupportedQuery& error) {
       std::cerr << "core_bench: " << error.what() << std::endl;
       code = 3;
@@ -771,7 +798,8 @@ int run(int argc, char** argv) {
                      config.equality_switch_min_chain,
                      config.equality_switch_keys,
                      atom_order,
-                     config.split_granularity);
+                     config.split_granularity,
+                     config.leaf_cap_fallback);
   } catch (const Bench::UnsupportedQuery& error) {
     json << ",\"status\":\"unsupported\",\"reason\":\"" << json_escape(error.what())
          << "\",\"profile_level\":\"" << profile_level() << "\"}";
@@ -811,7 +839,8 @@ int run(int argc, char** argv) {
                     other_config.equality_switch_min_chain,
                     other_config.equality_switch_keys,
                     /*atom_order=*/nullptr,
-                    other_config.split_granularity);
+                    other_config.split_granularity,
+                    other_config.leaf_cap_fallback);
     auto mine = engine.optimized_evaluator();
     auto theirs = other.optimized_evaluator();
     if (mine == nullptr) {

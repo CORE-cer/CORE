@@ -42,6 +42,7 @@
 #include "core_server/internal/optimizations/atom_order.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
 #include "core_server/internal/optimizations/equality_switch_keys.hpp"
+#include "core_server/internal/optimizations/leaf_cap_fallback_strategy.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
 #include "core_server/internal/optimizations/predicate_evaluation_strategy.hpp"
 #include "core_server/internal/optimizations/short_circuit_strategy.hpp"
@@ -130,7 +131,9 @@ class BenchEvaluator {
                    Optimizations::EqualitySwitchKeys::All,
                  std::shared_ptr<const Optimizations::AtomOrder> atom_order = nullptr,
                  Optimizations::SplitGranularity split_granularity =
-                   Optimizations::SplitGranularity::Atoms) {
+                   Optimizations::SplitGranularity::Atoms,
+                 Optimizations::LeafCapFallback leaf_cap_fallback =
+                   Optimizations::LeafCapFallback::Direct) {
     ZoneScopedN("Bench::add_query");
     std::optional<CEQL::Query> parsed_query;
     {
@@ -169,7 +172,8 @@ class BenchEvaluator {
         equality_switch_min_chain,
         equality_switch_keys,
         std::move(atom_order),
-        split_granularity);
+        split_granularity,
+        leaf_cap_fallback);
     }
     if (keep_predicate_copy) {
       // A cheap copy (shared_ptrs) that send_all_split evaluates on its own.
