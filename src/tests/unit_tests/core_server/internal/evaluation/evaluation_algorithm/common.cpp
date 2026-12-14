@@ -16,6 +16,7 @@
 #include "core_server/internal/interface/engine_options.hpp"
 #include "core_server/internal/optimizations/atom_order.hpp"
 #include "core_server/internal/optimizations/equality_switch_keys.hpp"
+#include "core_server/internal/optimizations/leaf_cap_fallback_strategy.hpp"
 #include "core_server/internal/optimizations/predicate_evaluation_strategy.hpp"
 #include "core_server/internal/optimizations/split_granularity_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
@@ -136,6 +137,19 @@ Interface::EngineOptions test_engine_options() {
   } else if (!split_value.empty() && split_value != "atoms") {
     throw std::runtime_error("CORE_TEST_SPLIT must be 'atoms', 'pred' or 'hybrid', got '"
                              + split_value + "'");
+  }
+
+  // CORE_TEST_CAP_FALLBACK (backlog item 65): pred retries a type whose tree
+  // exceeds the leaf cap with whole-predicate tests (direct, or unset, is the
+  // default).
+  // NOLINTNEXTLINE(concurrency-mt-unsafe): read once, before any thread starts
+  const char* cap = std::getenv("CORE_TEST_CAP_FALLBACK");
+  const std::string cap_value = cap == nullptr ? "" : cap;
+  if (cap_value == "pred") {
+    options.leaf_cap_fallback = Optimizations::LeafCapFallback::Predicates;
+  } else if (!cap_value.empty() && cap_value != "direct") {
+    throw std::runtime_error("CORE_TEST_CAP_FALLBACK must be 'direct' or 'pred', got '"
+                             + cap_value + "'");
   }
 
   // CORE_TEST_EQUALITY_SWITCH (backlog item 37): the shortest chain of

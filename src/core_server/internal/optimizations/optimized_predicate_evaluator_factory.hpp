@@ -9,6 +9,7 @@
 #include "core_server/internal/optimizations/atom_order.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
 #include "core_server/internal/optimizations/equality_switch_keys.hpp"
+#include "core_server/internal/optimizations/leaf_cap_fallback_strategy.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
 #include "core_server/internal/optimizations/optimized_predicate_evaluator.hpp"
 #include "core_server/internal/optimizations/predicate_evaluation_strategy.hpp"
@@ -36,7 +37,9 @@ bool is_minterm_tree_available();
 // for MintermTree, too, as is `atom_order` (backlog items 20/57, nullptr =
 // none): an explicit refine order per event type, see atom_order.hpp, and
 // `split_granularity` (backlog item 6): atoms or whole predicates as the
-// tree's tests, see split_granularity_strategy.hpp.
+// tree's tests, see split_granularity_strategy.hpp, and `leaf_cap_fallback`
+// (backlog item 65): what a type whose tree is too large falls back to, see
+// leaf_cap_fallback_strategy.hpp.
 //
 // Lives in a .cpp so that only that one translation unit ever includes the
 // optimization's heavy dependencies.
@@ -52,6 +55,7 @@ std::shared_ptr<OptimizedPredicateEvaluator> make_optimized_predicate_evaluator(
   size_t equality_switch_min_chain = 0,
   EqualitySwitchKeys equality_switch_keys = EqualitySwitchKeys::All,
   std::shared_ptr<const AtomOrder> atom_order = nullptr,
-  SplitGranularity split_granularity = SplitGranularity::Atoms);
+  SplitGranularity split_granularity = SplitGranularity::Atoms,
+  LeafCapFallback leaf_cap_fallback = LeafCapFallback::Direct);
 
 }  // namespace CORE::Internal::Optimizations

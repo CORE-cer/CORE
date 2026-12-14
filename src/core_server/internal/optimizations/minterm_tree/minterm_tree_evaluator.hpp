@@ -27,6 +27,7 @@
 #include "core_server/internal/optimizations/atom_order.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
 #include "core_server/internal/optimizations/equality_switch_keys.hpp"
+#include "core_server/internal/optimizations/leaf_cap_fallback_strategy.hpp"
 #include "core_server/internal/optimizations/minterm_tree/atom_extractor.hpp"
 #include "core_server/internal/optimizations/minterm_tree/atom_ordering.hpp"
 #include "core_server/internal/optimizations/minterm_tree/equality_switch.hpp"
@@ -110,6 +111,10 @@ namespace CORE::Internal::Optimizations::MintermTree {
 // to fewer shared decisions) but must never be *stricter*: it must not claim a
 // relation between atoms that native evaluation can contradict.
 class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
+  // What a type without a tree evaluates per event (backlog item 65; defined
+  // with the other members below).
+  struct DirectPlan;
+
  public:
   // Trees with more leaves than this are abandoned (n independent atoms give
   // up to 2^n leaves), and their event type is evaluated directly instead.
@@ -149,6 +154,10 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   // default) or a whole compound predicate (split_granularity_strategy.hpp);
   // with anything but Atoms, a given `atom_order` throws
   // std::invalid_argument, since its permutation is over atoms.
+  // `leaf_cap_fallback` (backlog item 65): with Predicates, a type whose tree
+  // exceeds `max_leaves_per_tree` is first rebuilt with whole-predicate tests
+  // before it is evaluated directly (leaf_cap_fallback_strategy.hpp); a given
+  // `atom_order` does not apply to that type's second tree.
   explicit MintermTreeEvaluator(
     const std::vector<std::shared_ptr<CEA::PhysicalPredicate>>& predicates,
     size_t max_leaves_per_tree = kMaxLeavesPerTree,
@@ -161,7 +170,8 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     size_t equality_switch_min_chain = 0,
     EqualitySwitchKeys equality_switch_keys = EqualitySwitchKeys::All,
     std::shared_ptr<const AtomOrder> atom_order = nullptr,
-    SplitGranularity split_granularity = SplitGranularity::Atoms)
+    SplitGranularity split_granularity = SplitGranularity::Atoms,
+    LeafCapFallback leaf_cap_fallback = LeafCapFallback::Direct)
       : predicates_(predicates),
         context_(context),
         max_leaves_per_tree_(max_leaves_per_tree),
@@ -174,6 +184,7 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
         equality_switch_keys_(equality_switch_keys),
         atom_order_(std::move(atom_order)),
         split_granularity_(split_granularity),
+        leaf_cap_fallback_(leaf_cap_fallback),
         translator_(ctx_, string_equality, opaque_atom_merging),
         algebra_(ctx_) {
     if (split_granularity_ != SplitGranularity::Atoms && atom_order_ != nullptr) {
@@ -212,9 +223,9 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
       return result;
     }
 
-    if (direct_event_types_.contains(event_type)) {
+    if (const DirectPlan* plan = direct_plan_for(event_type); plan != nullptr) {
       // No tree for this event type (see SAFETY NET): evaluate as the baseline.
-      evaluate_directly(event, result);
+      evaluate_directly(*plan, event, result);
     }
     // Otherwise no optimizable predicate admits this event type: all bits 0.
     return result;
@@ -229,11 +240,13 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   const Bitset& evaluate(Types::EventWrapper& event, Bitset& scratch) override {
     ZoneScopedN("MintermTree::eval");
     const Types::UniqueEventTypeId event_type = event.get_unique_event_type_id();
-    const bool direct = direct_event_types_.contains(event_type);
+    // A type without a tree has a direct plan (backlog item 65: a per-type
+    // vector, not a lookup in the std::map of reasons on every event).
+    const DirectPlan* direct = direct_plan_for(event_type);
 
     if (const Bitset* base = folded_base_for(event_type); base != nullptr) {
       const Bitset* leaf = walk_to_leaf(event, event_type);
-      if (runtime_catch_all_.empty() && !direct) {
+      if (runtime_catch_all_.empty() && direct == nullptr) {
         // A leaf already holds this type's folded checks; a type without a
         // tree is answered by its base alone.
         return leaf != nullptr ? *leaf : *base;
@@ -243,7 +256,8 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
         CORE_ZONE_FINE("MintermTree::catch_all");
         evaluate_listed(runtime_catch_all_, event, scratch);
       }
-      if (leaf == nullptr && direct) evaluate_directly(event, scratch);
+      if (leaf == nullptr && direct != nullptr)
+        evaluate_directly(*direct, event, scratch);
       return scratch;
     }
 
@@ -259,26 +273,25 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     }
     if (const Bitset* leaf = walk_to_leaf(event, event_type); leaf != nullptr) {
       scratch |= *leaf;
-    } else if (direct) {
-      evaluate_directly(event, scratch);
+    } else if (direct != nullptr) {
+      evaluate_directly(*direct, event, scratch);
     }
     return scratch;
   }
 
   // The SAFETY NET path for a type without a tree: evaluates the optimizable
-  // predicates as the baseline does.
-  void evaluate_directly(Types::EventWrapper& event, Bitset& result) const {
+  // predicates as the baseline does, through the type's plan (see DirectPlan).
+  static void
+  evaluate_directly(const DirectPlan& plan, Types::EventWrapper& event, Bitset& result) {
     CORE_ZONE_FINE("MintermTree::direct_fallback");
-    const std::vector<CEA::PhysicalPredicate*>* specialized = specialized_for(
-      event.get_unique_event_type_id());
-    if (specialized == nullptr) {
-      for (size_t index : optimizable_indices_) {
-        if ((*predicates_[index])(event)) result.set(index);
+    if (plan.gated) {
+      for (const auto& [index, predicate] : plan.run) {
+        if ((*predicate)(event)) result.set(index);
       }
       return;
     }
-    for (size_t index : optimizable_indices_) {
-      if ((*(*specialized)[index])(event)) result.set(index);
+    for (const auto& [index, predicate] : plan.run) {
+      if (predicate->eval(event)) result.set(index);
     }
   }
 
@@ -430,8 +443,11 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
 
     const MintermTreeNode<z3::expr>* node = tree_for(event_type);
     if (node == nullptr) {
-      if (direct_event_types_.contains(event_type)) {
-        for (size_t index : optimizable_indices_) direct(index, predicates_[index].get());
+      // The direct plan, counted as it runs (as the baseline's TypePlan is).
+      if (const DirectPlan* plan = direct_plan_for(event_type); plan != nullptr) {
+        for (const auto& [index, predicate] : plan->run) {
+          out.tests += counter.count(predicate, event, plan->gated).tests;
+        }
       }
       out.repeats = counter.repeats();
       return out;
@@ -742,6 +758,12 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     return direct_event_types_.contains(event_type);
   }
 
+  // True if `event_type`'s tree exceeded the leaf cap and was rebuilt with
+  // whole-predicate tests (LeafCapFallback::Predicates, backlog item 65).
+  bool debug_cap_fallback(Types::UniqueEventTypeId event_type) const {
+    return cap_fallbacks_.contains(event_type);
+  }
+
   // One-line summary, useful to confirm the optimization is active in a run.
   std::string describe() const {
     std::string out = "MintermTreeEvaluator: " + std::to_string(predicates_.size())
@@ -844,6 +866,11 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
       out += "; event type " + std::to_string(event_type) + " too deep for the implicit "
              "array (depth " + std::to_string(depth) + "), compact array used";
     }
+    for (const auto& [event_type, fallback] : cap_fallbacks_) {
+      out += "; event type " + std::to_string(event_type) + " split on whole predicates ("
+             + std::to_string(fallback.compound_units)
+             + " compound predicates tested whole; " + fallback.reason + ")";
+    }
     for (const auto& [event_type, reason] : direct_event_types_) {
       out += "; event type " + std::to_string(event_type) + " evaluated directly ("
              + reason + ")";
@@ -913,7 +940,12 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
       tree->collectLeaves(leaves);
       std::set<const CEA::PhysicalPredicate*> atoms;
       collect_split_atoms(*tree, atoms);
-      out << ": " << leaves.size() << " leaves, " << atoms.size() << " atoms\n";
+      out << ": " << leaves.size() << " leaves, " << atoms.size() << " atoms";
+      if (cap_fallbacks_.contains(event_type)) {
+        out << " (split on whole predicates: " << cap_fallbacks_.at(event_type).reason
+            << ")";
+      }
+      out << "\n";
       tree->print(out, printer, "  ");
     }
   }
@@ -941,6 +973,7 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   std::shared_ptr<const AtomOrder> atom_order_;
   // Backlog item 6: atoms or whole predicates as the trees' tests.
   SplitGranularity split_granularity_;
+  LeafCapFallback leaf_cap_fallback_;
   std::map<Types::UniqueEventTypeId, std::vector<size_t>> equality_switches_per_type_;
   z3::context ctx_;
   PhysicalPredicateZ3Translator translator_;
@@ -970,6 +1003,42 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   std::vector<std::unique_ptr<MintermTreeNode<z3::expr>>> trees_;
   // Event types without a tree, with the reason (for describe()).
   std::map<Types::UniqueEventTypeId, std::string> direct_event_types_;
+
+  // What a type without a tree evaluates on each event (backlog item 65),
+  // built once at the end of build() and mirroring the baseline's
+  // PredicateEvaluator::TypePlan, so that a type evaluated directly costs what
+  // the baseline costs:
+  //   - with EngineSwitches::fold_type_checks, `run` holds only the optimizable
+  //     predicates that can hold for the type (admitted, or admitting every
+  //     type), called through eval(): the admitted-type check operator() does
+  //     could only pass, and the others' bits stay 0, as operator() leaves
+  //     them;
+  //   - without it (`gated`), every optimizable predicate, through operator(),
+  //     exactly as before the switch existed.
+  // Either way the type's specialized copy is called when there is one (item
+  // 8). Indexed by type id; empty for a type with a tree.
+  struct DirectPlan {
+    std::vector<std::pair<size_t, CEA::PhysicalPredicate*>> run;
+    bool gated = true;
+  };
+
+  std::vector<std::optional<DirectPlan>> direct_plans_;
+
+  const DirectPlan* direct_plan_for(Types::UniqueEventTypeId event_type) const {
+    if (event_type >= direct_plans_.size()) return nullptr;
+    const std::optional<DirectPlan>& plan = direct_plans_[event_type];
+    return plan.has_value() ? &*plan : nullptr;
+  }
+
+  // Types whose atom tree exceeded the leaf cap and that were rebuilt with
+  // whole-predicate tests (LeafCapFallback::Predicates, backlog item 65): why
+  // (the cap's message) and how many compound predicates the new tree tests.
+  struct CapFallback {
+    std::string reason;
+    size_t compound_units = 0;
+  };
+
+  std::map<Types::UniqueEventTypeId, CapFallback> cap_fallbacks_;
 
   // ---- Weak attributes specialized (EngineSwitches, backlog item 8) --------
   //
@@ -1393,11 +1462,11 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
 
     for (Types::UniqueEventTypeId event_type : event_types) {
       try {
-        build_tree_for_event_type(event_type, atoms);
+        compound_units_ += build_tree_for_event_type(event_type, atoms, split_granularity_);
       } catch (const SatUnknownError& error) {
         use_direct_evaluation(event_type, error.what());
       } catch (const MintermTreeTooLargeError& error) {
-        use_direct_evaluation(event_type, error.what());
+        retry_with_whole_predicates(event_type, atoms, error.what());
       } catch (const z3::exception& error) {
         use_direct_evaluation(event_type, error.msg());
       }
@@ -1410,6 +1479,77 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
         specialize_outside_tree(event_type);
       }
     }
+
+    // Item 65: the plans of the types without a tree, after specialization so
+    // they call the copies.
+    for (const auto& [event_type, reason] : direct_event_types_) {
+      build_direct_plan(event_type);
+    }
+  }
+
+  // A type whose tree exceeded the leaf cap (backlog item 65). With
+  // LeafCapFallback::Predicates, its tree is built again with every compound
+  // predicate as one test (SplitGranularity::Predicates): at most one leaf per
+  // combination of predicate values, usually far fewer than the atom tree's.
+  // Not retried (evaluated directly, as before) when the option is off, when
+  // the first tree already tested whole predicates, or when no predicate of
+  // the type is compound (the second tree would be the same tree). If the
+  // second tree fails too, the type is evaluated directly, and the reason
+  // names both attempts.
+  void retry_with_whole_predicates(Types::UniqueEventTypeId event_type,
+                                   const std::vector<CEA::PhysicalPredicate*>& atoms,
+                                   const std::string& reason) {
+    if (leaf_cap_fallback_ != LeafCapFallback::Predicates
+        || split_granularity_ == SplitGranularity::Predicates
+        || !has_compound_predicate(event_type)) {
+      use_direct_evaluation(event_type, reason);
+      return;
+    }
+    const std::string second = "; with whole predicates: ";
+    try {
+      const size_t compound = build_tree_for_event_type(event_type,
+                                                        atoms,
+                                                        SplitGranularity::Predicates);
+      // A type with nothing to build a tree from is evaluated directly
+      // without throwing (see build_tree_for_event_type).
+      if (tree_for(event_type) != nullptr) {
+        cap_fallbacks_[event_type] = CapFallback{reason, compound};
+      }
+    } catch (const SatUnknownError& error) {
+      use_direct_evaluation(event_type, reason + second + error.what());
+    } catch (const MintermTreeTooLargeError& error) {
+      use_direct_evaluation(event_type, reason + second + error.what());
+    } catch (const z3::exception& error) {
+      use_direct_evaluation(event_type, reason + second + error.msg());
+    }
+  }
+
+  // True if some tree predicate that can hold for `event_type` combines
+  // several atoms (And/Or/Not).
+  bool has_compound_predicate(Types::UniqueEventTypeId event_type) const {
+    return std::any_of(
+      optimizable_indices_.begin(), optimizable_indices_.end(), [&](size_t index) {
+        const CEA::PhysicalPredicate* predicate = predicates_[index].get();
+        return predicate->is_compound()
+               && (predicate->admits_any_event_type
+                   || predicate->admissible_event_types.contains(event_type));
+      });
+  }
+
+  // Fills direct_plans_ for a type without a tree (see DirectPlan).
+  void build_direct_plan(Types::UniqueEventTypeId event_type) {
+    DirectPlan plan;
+    plan.gated = !context_.switches.fold_type_checks;
+    const std::vector<CEA::PhysicalPredicate*>* specialized = specialized_for(event_type);
+    for (size_t index : optimizable_indices_) {
+      CEA::PhysicalPredicate* predicate = predicates_[index].get();
+      const bool can_hold = predicate->admits_any_event_type
+                            || predicate->admissible_event_types.contains(event_type);
+      if (!plan.gated && !can_hold) continue;  // operator() would say false
+      if (specialized != nullptr) predicate = (*specialized)[index];
+      plan.run.emplace_back(index, predicate);
+    }
+    put(direct_plans_, event_type, std::optional<DirectPlan>(std::move(plan)));
   }
 
   // Why a predicate must be evaluated directly, or nullopt if the trees can
@@ -1573,9 +1713,10 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   // atoms' order: the discovery order the atoms had. An atom no tree
   // predicate of this type contains (its And does not admit the type) is
   // dropped: no bit depends on it.
-  void split_units(const std::vector<std::pair<size_t, z3::expr>>& predicate_formulas,
-                   std::vector<CEA::PhysicalPredicate*>& atoms,
-                   std::vector<z3::expr>& formulas) {
+  size_t split_units(SplitGranularity granularity,
+                     const std::vector<std::pair<size_t, z3::expr>>& predicate_formulas,
+                     std::vector<CEA::PhysicalPredicate*>& atoms,
+                     std::vector<z3::expr>& formulas) {
     std::unordered_map<const CEA::PhysicalPredicate*, size_t> position;
     for (size_t k = 0; k < atoms.size(); k++) position.emplace(atoms[k], k);
 
@@ -1600,10 +1741,11 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     std::vector<CEA::PhysicalPredicate*> units;
     std::vector<z3::expr> unit_formulas;
     std::set<size_t> taken;  // atom positions already made tests
+    size_t compound = 0;
     for (size_t p = 0; p < predicate_formulas.size(); p++) {
       CEA::PhysicalPredicate* predicate = predicates_[predicate_formulas[p].first].get();
       bool whole = predicate->is_compound();
-      if (whole && split_granularity_ == SplitGranularity::Hybrid) {
+      if (whole && granularity == SplitGranularity::Hybrid) {
         for (size_t k : owned[p]) {
           if (predicates_with_formula[formulas[k].id()] > 1) {
             whole = false;
@@ -1614,7 +1756,7 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
       if (whole) {
         units.push_back(predicate);
         unit_formulas.push_back(predicate_formulas[p].second);
-        compound_units_++;
+        compound++;
         continue;
       }
       for (size_t k : owned[p]) {
@@ -1626,6 +1768,7 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     }
     atoms = std::move(units);
     formulas = std::move(unit_formulas);
+    return compound;
   }
 
   // For each atom (in `atoms`' order), the formulas of the tree predicates
@@ -1654,14 +1797,19 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     return owners;
   }
 
-  // Steps 2-6 of the build phase for one event type.
-  void build_tree_for_event_type(Types::UniqueEventTypeId event_type,
-                                 const std::vector<CEA::PhysicalPredicate*>& atoms) {
+  // Steps 2-6 of the build phase for one event type, with `granularity`'s
+  // tests (split_granularity_, or Predicates when retrying a type over the
+  // leaf cap, backlog item 65). Returns how many compound predicates the tree
+  // tests whole (0 with Atoms); the caller adds it up only once the tree is
+  // built, so a tree that throws counts nothing.
+  size_t build_tree_for_event_type(Types::UniqueEventTypeId event_type,
+                                   const std::vector<CEA::PhysicalPredicate*>& atoms,
+                                   SplitGranularity granularity) {
     ZoneScopedN("MintermTree::build_type");
     for (size_t index : optimizable_indices_) {
       if (!tree_can_reproduce(predicates_[index].get(), event_type, /*gated=*/true)) {
         use_direct_evaluation(event_type, "predicate shape the tree cannot reproduce");
-        return;
+        return 0;
       }
     }
 
@@ -1700,7 +1848,7 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
       if (!predicate_formulas.empty()) {
         use_direct_evaluation(event_type, "no atoms to build a tree from");
       }
-      return;
+      return 0;
     }
 
     // Step 2a (backlog item 6, SplitGranularity Predicates or Hybrid): some
@@ -1708,8 +1856,12 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     // From here on "atoms" means the tree's tests, whatever they are: every
     // later step (ordering, refine, bitsets, reductions, specialization,
     // switches, layouts) only needs a PhysicalPredicate* and its formula.
-    if (split_granularity_ != SplitGranularity::Atoms) {
-      split_units(predicate_formulas, selected_atoms, selected_formulas);
+    size_t compound = 0;
+    if (granularity != SplitGranularity::Atoms) {
+      compound = split_units(granularity,
+                             predicate_formulas,
+                             selected_atoms,
+                             selected_formulas);
     }
 
     // Step 2b: optionally reorder the atoms before refining. The final leaf
@@ -1720,7 +1872,10 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     // it was chosen for this type from data, outside the engine.
     // (A test-only shuffle seed gives every unlisted type a random order.)
     std::optional<std::vector<size_t>> given;
-    if (atom_order_ != nullptr) {
+    // A given order is a permutation of atoms: it applies only to an atom tree
+    // (the constructor refuses it with another granularity; a type retried
+    // with whole predicates over the leaf cap, item 65, goes without it).
+    if (atom_order_ != nullptr && granularity == SplitGranularity::Atoms) {
       if (const std::vector<size_t>* listed = atom_order_->find(event_type)) {
         given = *listed;
       } else if (atom_order_->shuffle_seed.has_value()) {
@@ -1886,6 +2041,7 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
       tagged_flat_trees_.emplace(event_type, tag_atoms(*flat, selected_atoms));
     }
     put(trees_, event_type, std::move(tree));
+    return compound;
   }
 };
 

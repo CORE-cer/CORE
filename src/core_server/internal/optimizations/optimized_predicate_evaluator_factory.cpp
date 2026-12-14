@@ -11,6 +11,7 @@
 #include "core_server/internal/optimizations/atom_order.hpp"
 #include "core_server/internal/optimizations/atom_ordering_strategy.hpp"
 #include "core_server/internal/optimizations/equality_switch_keys.hpp"
+#include "core_server/internal/optimizations/leaf_cap_fallback_strategy.hpp"
 #include "core_server/internal/optimizations/opaque_atom_merging_strategy.hpp"
 #include "core_server/internal/optimizations/optimized_predicate_evaluator.hpp"
 #include "core_server/internal/optimizations/predicate_evaluation_strategy.hpp"
@@ -54,7 +55,8 @@ std::shared_ptr<OptimizedPredicateEvaluator> make_optimized_predicate_evaluator(
   size_t equality_switch_min_chain,
   EqualitySwitchKeys equality_switch_keys,
   std::shared_ptr<const AtomOrder> atom_order,
-  SplitGranularity split_granularity) {
+  SplitGranularity split_granularity,
+  LeafCapFallback leaf_cap_fallback) {
   switch (strategy) {
     case PredicateEvaluationStrategy::Default:
       return nullptr;
@@ -73,7 +75,8 @@ std::shared_ptr<OptimizedPredicateEvaluator> make_optimized_predicate_evaluator(
         equality_switch_min_chain,
         equality_switch_keys,
         std::move(atom_order),
-        split_granularity);
+        split_granularity,
+        leaf_cap_fallback);
 
       // Make the run self-documenting so a benchmark can confirm the
       // optimization was really active. (There is no logger when no server
