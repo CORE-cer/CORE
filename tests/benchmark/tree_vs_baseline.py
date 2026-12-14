@@ -70,6 +70,14 @@ split trees _pred, _hyb_skip_obdd (s19b_real: the one chosen,
 S19_SPLIT); in today's engine the baseline (s19b_real). Besides each tree
 against the baseline, each split tree against the atom tree.
 
+S20 (backlog item 65, the leaf-cap fallback) has s20a_capped (the 7 families
+whose atom tree hits the cap, plus four controls) and s20b_real (the real
+queries). Configs, improved engine: the baseline, the atom tree with
+_skip_obdd (capped types evaluated directly, now through the baseline-like
+direct plan), the same with _capP (capped types rebuilt with whole
+predicates) and _pred (s20a_capped). `then` columns are S19, whose direct
+path predates the plan.
+
   .venv/bin/python tests/benchmark/tree_vs_baseline.py <run dir> [--then DIR]
 
 Analyses every stage found in the run dir; writes <stage>_ANALYSIS.md for each
@@ -178,6 +186,19 @@ for _name, _tree in SPLIT19.items():
 for _name, _tree in SPLIT19.items():
     S19_REGIMES.append((f"today's baseline against split _{_name} (improved engine)",
                         "baseline", _tree, None))
+# S20 (item 65): the leaf-cap fallback. `then` is the S19 night (the direct
+# path before item 65's plan; s19a_families holds S20a's queries too).
+S19_NIGHT = "tests/benchmark/results/overnight/20261213_s19"
+CAP20 = MERGE18 + "_skip_obdd_capP_nway2i" + LIT
+S20_REGIMES = [
+    ("improved engine with +lit, atom tree _skip_obdd (capped types direct)",
+     "baseline" + LIT, ATOMS19, ATOMS19),
+    ("improved engine with +lit, atom tree _skip_obdd_capP (capped types whole predicates)",
+     "baseline" + LIT, CAP20, None),
+    ("_capP against the direct fallback (speedup = direct / capP)", ATOMS19, CAP20, None),
+    ("improved engine with +lit, split tree _pred", "baseline" + LIT, SPLIT19["pred"],
+     SPLIT19["pred"]),
+]
 # Per stage: its subdirectories ("real", "syn"; either may be missing), the
 # select-walk night it is compared with and that night's subdirectories, and
 # its regimes, each (name, baseline, tree now, tree on that night).
@@ -252,6 +273,10 @@ STAGES = {
     # real queries; one entry, whichever parts exist.
     "S19": {"real": "s19b_real", "syn": "s19a_families", "then": S18_NIGHT,
             "then_real": None, "then_syn": None, "regimes": S19_REGIMES},
+    # Item 65 (leaf-cap fallback): S20a the capped families, S20b the real
+    # queries; `then` is S19 on the same queries.
+    "S20": {"real": "s20b_real", "syn": "s20a_capped", "then": S19_NIGHT,
+            "then_real": "s19b_real", "then_syn": "s19a_families", "regimes": S20_REGIMES},
 }
 TIE = 0.02  # |speedup - 1| below this counts as a tie
 # P - H ratios are unstable when the predicate phase is tiny; such queries are
@@ -371,7 +396,7 @@ def main():
               if any(c[x] and (args.run_dir / c[x]).exists() for x in ("real", "syn"))]
     s14a = any((args.run_dir / d).exists() for d in S14A_DIRS)
     if not stages and not s14a:
-        raise SystemExit(f"no S7, S8a, S9, S12, S13, S14, S15, S16, S17, S18 or S19 run under {args.run_dir}")
+        raise SystemExit(f"no S7, S8a, S9, S12, S13, S14, S15, S16, S17, S18, S19 or S20 run under {args.run_dir}")
     if s14a:
         analyse_s14a(args.run_dir)
     for stage in stages:

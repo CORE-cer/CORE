@@ -221,6 +221,20 @@
 #       from tests/benchmark/bool_families.py (no timing). Analysis:
 #       tests/benchmark/tree_vs_baseline.py <OUT_DIR>. Not in the default
 #       stage list.
+#   S20 the leaf-cap fallback (backlog item 65): a type whose atom tree
+#       exceeds the leaf cap rebuilt with whole-predicate tests (_capP), and
+#       the direct path built like the baseline's per-type plan (every tree
+#       config has it). Improved engine (every switch and +lit, _merge,
+#       _nway2i).
+#       S20a the 7 item 39 families whose atom tree hits the cap, plus S18's
+#           four controls: the baseline, the atom tree with _skip_obdd (capped
+#           types direct), the same with _capP, and _pred. About 25 min.
+#       S20b the real queries (none hits the cap): the baseline and the atom
+#           tree with _skip_obdd, to check the direct path's change on every
+#           event against S19. About 1 h.
+#       Methods plain, predicate, calib, 3 repeats. Analysis:
+#       tests/benchmark/tree_vs_baseline.py <OUT_DIR>. Not in the default
+#       stage list.
 #
 # Every timing build must be Release (-O3 -DNDEBUG); the script refuses to start
 # otherwise. Runs under systemd-inhibit so the machine cannot suspend mid-run.
@@ -1084,6 +1098,42 @@ if want S19b; then
   $PY $RUNS --mode chrono --build-dir $PLAIN --query-dir queries --queries $REAL \
     --exclude $REAL_EXCLUDE $REAL_HEAVY --methods $S19_METHODS --strategies $S19B_CONFIGS \
     --repeats $R_DEC --max-events $EV --out-dir "$OUT/s19b_real" >> "$OUT/s19.log" 2>&1
+fi
+
+if want S20a || want S20b; then
+  M20="minterm_tree_interned_merge"
+  LIT20="$ALL+lit"
+  S20A_CONFIGS="baseline$LIT20 ${M20}_skip_obdd_nway2i$LIT20 ${M20}_skip_obdd_capP_nway2i$LIT20
+                ${M20}_pred_nway2i$LIT20"
+  S20B_CONFIGS="baseline$LIT20 ${M20}_skip_obdd_nway2i$LIT20"
+  S20_METHODS="plain predicate calib"
+  if [ "$SMOKE" = 1 ]; then
+    S20A="taxis/nest_04_d5.txt taxis/floor_01.txt"
+  else
+    # The 7 families whose atom tree exceeds 4,096 leaves (S18/S19) and the
+    # four controls.
+    S20A="taxis/cnf_common_04x2x4.txt taxis/cnf_common_08x2x4.txt
+          taxis/dnf_common_08x2x4.txt taxis/nest_04_d5.txt taxis/nest_08_d3.txt
+          taxis/nest_08_d5.txt taxis/or_common_08x4.txt
+          taxis/and_rare_04x4.txt taxis/and_common_04x4.txt taxis/floor_01.txt
+          taxis/str_eq_ladder_08.txt"
+  fi
+fi
+
+if want S20a; then
+  stage "S20a leaf-cap fallback, capped families"
+  # shellcheck disable=SC2086
+  $PY $RUNS --mode chrono --build-dir $PLAIN --queries $S20A \
+    --methods $S20_METHODS --strategies $S20A_CONFIGS --repeats $R_DEC --max-events $EV \
+    --out-dir "$OUT/s20a_capped" >> "$OUT/s20.log" 2>&1
+fi
+
+if want S20b; then
+  stage "S20b leaf-cap fallback, real queries"
+  # shellcheck disable=SC2086
+  $PY $RUNS --mode chrono --build-dir $PLAIN --query-dir queries --queries $REAL \
+    --exclude $REAL_EXCLUDE $REAL_HEAVY --methods $S20_METHODS --strategies $S20B_CONFIGS \
+    --repeats $R_DEC --max-events $EV --out-dir "$OUT/s20b_real" >> "$OUT/s20.log" 2>&1
 fi
 
 probe end
