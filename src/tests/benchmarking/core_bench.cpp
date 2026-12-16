@@ -96,6 +96,7 @@
 #include "core_server/internal/optimizations/split_granularity_strategy.hpp"
 #include "core_server/internal/optimizations/string_equality_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
+#include "core_server/internal/optimizations/tree_reduction_strategy.hpp"
 #include "order_search.hpp"
 #include "shared/datatypes/bitset.hpp"
 #include "shared/datatypes/catalog/stream_info.hpp"
@@ -114,6 +115,7 @@ using CORE::Internal::Optimizations::ShortCircuitStrategy;
 using CORE::Internal::Optimizations::SplitGranularity;
 using CORE::Internal::Optimizations::StringEqualityStrategy;
 using CORE::Internal::Optimizations::TreeLayoutStrategy;
+using CORE::Internal::Optimizations::TreeReduction;
 namespace Bench = CORE::Internal::Benchmarking;
 
 // Data file per dataset (same files as tests/e2e/conftest.py). unordered_stocks
@@ -147,6 +149,8 @@ struct StrategyConfig {
   // Backlog item 65: `_capP` retries a type whose tree exceeds the leaf cap
   // with whole-predicate tests before evaluating it directly.
   LeafCapFallback leaf_cap_fallback = LeafCapFallback::Direct;
+  // Backlog item 68: `_full` (EqualSubtrees) or `_dag` (Shared).
+  TreeReduction tree_reduction = TreeReduction::Leaves;
 };
 
 // Strategy names, as used by tests/benchmark/tracy_runs.py --strategies.
@@ -171,6 +175,13 @@ struct StrategyConfig {
 // short-circuit suffix (backlog items 36, 38): `_skip` (SkipDecidedAtoms),
 // `_obdd` (DontCareReduction) or `_skip_obdd` (Both), e.g.
 // minterm_tree_interned_merge_skip_obdd or minterm_tree_obdd_array.
+//
+// Right after `_merge` (before `_pred`/`_hyb`), `_full` or `_dag` (backlog
+// item 68, TreeReduction): `_full` also removes every test whose two children
+// are equal subtrees (OBDD rule R2 at every level, exact, no solver); `_dag`
+// does that and walks a shared diagram that stores equal subtrees once (R1),
+// e.g. minterm_tree_interned_merge_full_skip_obdd_nway2i. `_dag` needs the
+// branch walk (no layout suffix).
 //
 // Between `_merge` and the short-circuit suffix, `_pred` or `_hyb` (backlog
 // item 6, SplitGranularity): a predicate combining several atoms is one test,
@@ -339,6 +350,24 @@ StrategyConfig strategy_without_switches(const std::string& full_name) {
       break;
     }
   }
+  // Then the tree reduction (item 68), right after `_merge`.
+  auto tree_reduction = TreeReduction::Leaves;
+  const std::pair<std::string, TreeReduction> reduction_suffixes[] = {
+    {"_full", TreeReduction::EqualSubtrees},
+    {"_dag", TreeReduction::Shared},
+  };
+  for (const auto& [suffix, value] : reduction_suffixes) {
+    if (name.size() > suffix.size() && name.ends_with(suffix)) {
+      name.resize(name.size() - suffix.size());
+      tree_reduction = value;
+      break;
+    }
+  }
+  if (tree_reduction == TreeReduction::Shared && layout != TLS::PointerBranch) {
+    throw std::runtime_error("--strategy " + full_name
+                             + ": _dag only works with the branch walk (no layout "
+                               "suffix)");
+  }
   // Then the opaque-atom merging suffix, which sits before all of them.
   auto merging = OpaqueAtomMergingStrategy::Off;
   const std::string merge_suffix = "_merge";
@@ -354,6 +383,7 @@ StrategyConfig strategy_without_switches(const std::string& full_name) {
   tree.order_tag = order_tag;
   tree.split_granularity = split_granularity;
   tree.leaf_cap_fallback = leaf_cap_fallback;
+  tree.tree_reduction = tree_reduction;
   if (leaf_cap_fallback == LeafCapFallback::Predicates
       && split_granularity == SplitGranularity::Predicates) {
     throw std::runtime_error("--strategy " + full_name
@@ -512,7 +542,8 @@ int run_order_search(argparse::ArgumentParser& program,
                       config.equality_switch_keys,
                       std::move(order),
                       config.split_granularity,
-                      config.leaf_cap_fallback);
+                      config.leaf_cap_fallback,
+                      config.tree_reduction);
     OS::Built built{engine, engine->optimized_evaluator()};
     if (built.evaluator == nullptr) {
       throw std::runtime_error("--order-search needs a tree strategy");
@@ -756,7 +787,8 @@ int run(int argc, char** argv) {
                        config.equality_switch_keys,
                        atom_order,
                        config.split_granularity,
-                       config.leaf_cap_fallback);
+                       config.leaf_cap_fallback,
+                       config.tree_reduction);
     } catch (const Bench::UnsupportedQuery& error) {
       std::cerr << "core_bench: " << error.what() << std::endl;
       code = 3;
@@ -799,7 +831,8 @@ int run(int argc, char** argv) {
                      config.equality_switch_keys,
                      atom_order,
                      config.split_granularity,
-                     config.leaf_cap_fallback);
+                     config.leaf_cap_fallback,
+                     config.tree_reduction);
   } catch (const Bench::UnsupportedQuery& error) {
     json << ",\"status\":\"unsupported\",\"reason\":\"" << json_escape(error.what())
          << "\",\"profile_level\":\"" << profile_level() << "\"}";
@@ -840,7 +873,8 @@ int run(int argc, char** argv) {
                     other_config.equality_switch_keys,
                     /*atom_order=*/nullptr,
                     other_config.split_granularity,
-                    other_config.leaf_cap_fallback);
+                    other_config.leaf_cap_fallback,
+                    other_config.tree_reduction);
     auto mine = engine.optimized_evaluator();
     auto theirs = other.optimized_evaluator();
     if (mine == nullptr) {

@@ -34,6 +34,7 @@
 #include "core_server/internal/optimizations/short_circuit_strategy.hpp"
 #include "core_server/internal/optimizations/split_granularity_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
+#include "core_server/internal/optimizations/tree_reduction_strategy.hpp"
 #include "shared/datatypes/event.hpp"
 #include "shared/datatypes/eventWrapper.hpp"
 #include "shared/datatypes/value.hpp"
@@ -124,7 +125,8 @@ class ParityChecker {
     EqualitySwitchKeys equality_switch_keys = EqualitySwitchKeys::All,
     std::shared_ptr<const AtomOrder> atom_order = nullptr,
     SplitGranularity split_granularity = SplitGranularity::Atoms,
-    LeafCapFallback leaf_cap_fallback = LeafCapFallback::Direct)
+    LeafCapFallback leaf_cap_fallback = LeafCapFallback::Direct,
+    TreeReduction tree_reduction = TreeReduction::Leaves)
       : baseline(std::move(predicates)),
         improved(baseline.predicates,
                  PredicateEvaluationStrategy::Default,
@@ -145,7 +147,8 @@ class ParityChecker {
                 equality_switch_keys,
                 std::move(atom_order),
                 split_granularity,
-                leaf_cap_fallback) {
+                leaf_cap_fallback,
+                tree_reduction) {
     // Debugging aid: CORE_PRINT_MINTERM_TREES=1 shows the trees every test builds.
     if (print_trees_requested()) {
       std::cout << "\n" << minterm.trees_to_string() << std::endl;
@@ -197,7 +200,8 @@ class CeqlParityChecker {
     EqualitySwitchKeys equality_switch_keys = EqualitySwitchKeys::All,
     std::shared_ptr<const AtomOrder> atom_order = nullptr,
     SplitGranularity split_granularity = SplitGranularity::Atoms,
-    LeafCapFallback leaf_cap_fallback = LeafCapFallback::Direct)
+    LeafCapFallback leaf_cap_fallback = LeafCapFallback::Direct,
+    TreeReduction tree_reduction = TreeReduction::Leaves)
       : compiled_(filter_clause, setup),
         checker(std::move(compiled_.predicates),
                 MintermTreeEvaluator::kMaxLeavesPerTree,
@@ -213,7 +217,8 @@ class CeqlParityChecker {
                 equality_switch_keys,
                 std::move(atom_order),
                 split_granularity,
-                leaf_cap_fallback) {}
+                leaf_cap_fallback,
+                tree_reduction) {}
 
   CeqlParityChecker(const CeqlParityChecker&) = delete;
   CeqlParityChecker& operator=(const CeqlParityChecker&) = delete;

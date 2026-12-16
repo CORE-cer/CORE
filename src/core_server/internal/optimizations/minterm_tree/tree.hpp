@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <ostream>
@@ -10,6 +11,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -19,6 +21,49 @@
 #include "shared/datatypes/bitset.hpp"
 
 namespace CORE::Internal::Optimizations::MintermTree {
+
+// Unique table of the equal-subtree reduction and the shared walk (backlog
+// item 68, TreeReduction). Numbers every distinct subtree: a leaf by its
+// bitset, an internal node by its atom, its two children's numbers and
+// whether it carries an equality switch. Two subtrees get the same number
+// exactly when they test the same atoms in the same shape and end in the same
+// answers, so they send every event to the same answer. This is the "unique
+// table" of a reduced OBDD (Bryant 1986), for a diagram whose terminals are
+// bitsets. Atoms are compared by pointer: within one event type's tree an
+// atom is one object (specialized copies too), so this is exact.
+class SubtreeTable {
+ public:
+  uint32_t leaf(const Bitset& bits) { return intern(leaves_, bits); }
+
+  uint32_t node(const CEA::PhysicalPredicate* atom,
+                uint32_t on_true,
+                uint32_t on_false,
+                bool has_switch = false) {
+    return intern(nodes_, std::make_tuple(atom, on_true, on_false, has_switch));
+  }
+
+  // Distinct subtrees seen: all of them, internal ones, leaves.
+  size_t size() const { return next_; }
+
+  size_t internal_count() const { return nodes_.size(); }
+
+  size_t leaf_count() const { return leaves_.size(); }
+
+ private:
+  // The key's number, a new one (numbers are handed out 0, 1, 2, ... in the
+  // order subtrees are first seen) if the key is new.
+  template <typename Map, typename Key>
+  uint32_t intern(Map& map, Key&& key) {
+    auto [entry, inserted] = map.try_emplace(std::forward<Key>(key), next_);
+    if (inserted) next_++;
+    return entry->second;
+  }
+
+  std::map<Bitset, uint32_t> leaves_;
+  std::map<std::tuple<const CEA::PhysicalPredicate*, uint32_t, uint32_t, bool>, uint32_t>
+    nodes_;
+  uint32_t next_ = 0;
+};
 
 // One node of a minterm tree.
 //
@@ -212,21 +257,75 @@ class MintermTreeNode {
                            && (!keep_left
                                || right->internal_node_count()
                                     <= left->internal_node_count());
-    std::unique_ptr<MintermTreeNode<Predicate>> kept = use_right ? std::move(right)
-                                                                 : std::move(left);
-    left.reset();
-    right.reset();
-    // Take the kept child's place, keeping this node's own (exact) region.
-    split_atom = kept->split_atom;
-    split_formula = std::move(kept->split_formula);
-    satisfied_predicates = std::move(kept->satisfied_predicates);
-    atom_id = kept->atom_id;
-    // A switch on the kept child points into its own subtree, which moves
-    // here unchanged (switches are attached after this pass anyway).
-    eq_switch = std::move(kept->eq_switch);
-    left = std::move(kept->left);
-    right = std::move(kept->right);
+    take_place_of(use_right ? std::move(right) : std::move(left));
     return removed + 1;
+  }
+
+  // ---- Equal-subtree reduction (TreeReduction::EqualSubtrees, item 68) ----
+  //
+  // reduce() collapses a node whose two children are the same LEAF. This
+  // collapses a node whose two children are the same SUBTREE (same atoms in
+  // the same shape, same leaves, see SubtreeTable): whichever way the atom
+  // sends an event, the walk below makes the same tests and reaches the same
+  // answer, so the test can go. This is OBDD rule R2 at every level, and with
+  // the unique table it is applied bottom-up to a fixpoint in one pass: a
+  // node's children are reduced, and numbered, before the node is compared.
+  //
+  // Example: predicates p0 = c AND a, p1 = b, refined in the order c, a, b.
+  // Under c = false, `a` still splits (refine() does not know p0 is decided
+  // there), and both of its sides then test `b` with the same leaves; reduce()
+  // sees two internal children and stops, this pass removes the `a` test.
+  //
+  // Exact and solver-free: no bitset changes and no path gets longer (an
+  // event skips the removed test and walks the same tests below it). Needs the
+  // final leaf bitsets (after reduce()). Must run before equality switches are
+  // attached (a switch on an ancestor can point into a subtree removed here);
+  // throws std::logic_error if one is found. Leaves the phi of nodes below a
+  // removal stale: call recompute_regions afterwards. Returns how many
+  // internal nodes the tree lost.
+  size_t reduce_equal_subtrees() {
+    const size_t before = internal_node_count();
+    SubtreeTable table;
+    collapse_equal_subtrees(table);
+    return before - internal_node_count();
+  }
+
+  // Internal nodes left if equal subtrees were also shared (OBDD rule R1):
+  // the number of distinct internal subtrees of this tree, switches counted
+  // as part of a node's identity. With reduce_equal_subtrees() run first, this
+  // is the size of the reduced diagram for this tree's function and atom
+  // order, the unique smallest one (Bryant 1986). The tree is not changed.
+  size_t shared_internal_count() const {
+    SubtreeTable table;
+    number_subtrees(table);
+    return table.internal_count();
+  }
+
+  // This subtree's number in `table` (registering it and everything below
+  // it), without changing anything.
+  uint32_t number_subtrees(SubtreeTable& table) const {
+    if (isLeaf()) return table.leaf(satisfied_predicates);
+    const uint32_t on_true = left->number_subtrees(table);
+    const uint32_t on_false = right->number_subtrees(table);
+    return table.node(split_atom, on_true, on_false, eq_switch != nullptr);
+  }
+
+  // Post-order step of reduce_equal_subtrees: reduces both children, then
+  // takes the true child's place if both got the same number. Returns this
+  // subtree's number after the reduction.
+  uint32_t collapse_equal_subtrees(SubtreeTable& table) {
+    if (isLeaf()) return table.leaf(satisfied_predicates);
+    if (eq_switch != nullptr) {
+      throw std::logic_error(
+        "reduce_equal_subtrees runs before equality switches are attached");
+    }
+    const uint32_t on_true = left->collapse_equal_subtrees(table);
+    const uint32_t on_false = right->collapse_equal_subtrees(table);
+    if (on_true == on_false) {
+      take_place_of(std::move(left));
+      return on_true;
+    }
+    return table.node(split_atom, on_true, on_false);
   }
 
   // Sets every node's phi to the region that actually reaches it, from the
@@ -243,6 +342,25 @@ class MintermTreeNode {
   size_t internal_node_count() const {
     if (isLeaf()) return 0;
     return 1 + left->internal_node_count() + right->internal_node_count();
+  }
+
+  // Makes this node a copy of `kept` (one of its own children, already moved
+  // out), dropping the other child: the node takes its child's place in the
+  // tree while keeping its own region (phi), which is exact for it. Used by
+  // the reductions that remove a test (reduce_dont_cares and
+  // reduce_equal_subtrees).
+  void take_place_of(std::unique_ptr<MintermTreeNode<Predicate>> kept) {
+    left.reset();
+    right.reset();
+    split_atom = kept->split_atom;
+    split_formula = std::move(kept->split_formula);
+    satisfied_predicates = std::move(kept->satisfied_predicates);
+    atom_id = kept->atom_id;
+    // A switch on the kept child points into its own subtree, which moves
+    // here unchanged (switches are attached after these passes anyway).
+    eq_switch = std::move(kept->eq_switch);
+    left = std::move(kept->left);
+    right = std::move(kept->right);
   }
 
   void collectLeaves(std::vector<MintermTreeNode<Predicate>*>& leaves) {

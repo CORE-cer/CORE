@@ -17,6 +17,7 @@
 #include "core_server/internal/optimizations/split_granularity_strategy.hpp"
 #include "core_server/internal/optimizations/string_equality_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
+#include "core_server/internal/optimizations/tree_reduction_strategy.hpp"
 
 namespace CORE::Internal::Optimizations {
 
@@ -39,7 +40,8 @@ bool is_minterm_tree_available();
 // `split_granularity` (backlog item 6): atoms or whole predicates as the
 // tree's tests, see split_granularity_strategy.hpp, and `leaf_cap_fallback`
 // (backlog item 65): what a type whose tree is too large falls back to, see
-// leaf_cap_fallback_strategy.hpp.
+// leaf_cap_fallback_strategy.hpp, and `tree_reduction` (backlog item 68): how
+// far a built tree is reduced, see tree_reduction_strategy.hpp.
 //
 // Lives in a .cpp so that only that one translation unit ever includes the
 // optimization's heavy dependencies.
@@ -56,6 +58,7 @@ std::shared_ptr<OptimizedPredicateEvaluator> make_optimized_predicate_evaluator(
   EqualitySwitchKeys equality_switch_keys = EqualitySwitchKeys::All,
   std::shared_ptr<const AtomOrder> atom_order = nullptr,
   SplitGranularity split_granularity = SplitGranularity::Atoms,
-  LeafCapFallback leaf_cap_fallback = LeafCapFallback::Direct);
+  LeafCapFallback leaf_cap_fallback = LeafCapFallback::Direct,
+  TreeReduction tree_reduction = TreeReduction::Leaves);
 
 }  // namespace CORE::Internal::Optimizations
