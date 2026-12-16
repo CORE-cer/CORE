@@ -78,6 +78,15 @@ direct plan), the same with _capP (capped types rebuilt with whole
 predicates) and _pred (s20a_capped). `then` columns are S19, whose direct
 path predates the plan.
 
+S22 (backlog item 68, the equal-subtree reduction) has s22a_families (the
+synthetic families where the census saw R2 remove a test, plus controls) and
+s22b_real (the real taxis queries). Configs, improved engine: the baseline,
+the tree _skip_obdd with and without _full, with _dag (s22a), _skip with and
+without _full (s22a), and _full alone with interned strings and without
+(minterm_tree_full); today's baseline too. Besides each tree against the
+baseline, _full's own gain on each tree, _dag against _full, and solver-free
+_full_skip against _skip_obdd. `then` is S20, for the probe ratio only.
+
   .venv/bin/python tests/benchmark/tree_vs_baseline.py <run dir> [--then DIR]
 
 Analyses every stage found in the run dir; writes <stage>_ANALYSIS.md for each
@@ -199,6 +208,38 @@ S20_REGIMES = [
     ("improved engine with +lit, split tree _pred", "baseline" + LIT, SPLIT19["pred"],
      SPLIT19["pred"]),
 ]
+# S22 (item 68): equal subtrees removed (_full) or also shared (_dag). `then`
+# is the S20 night, for the probe ratio only.
+S20_NIGHT = "tests/benchmark/results/overnight/20261214_s20"
+SKIP22 = MERGE18 + "_skip_nway2i" + LIT
+FULL22 = {"full_skip_obdd": MERGE18 + "_full_skip_obdd_nway2i" + LIT,
+          "dag_skip_obdd": MERGE18 + "_dag_skip_obdd_nway2i" + LIT,
+          "full_skip": MERGE18 + "_full_skip_nway2i" + LIT,
+          "full": MERGE18 + "_full_nway2i" + LIT,
+          "plain_full": "minterm_tree_full_nway2i" + LIT}
+S22_REGIMES = [
+    ("improved engine with +lit, tree _skip_obdd (today's full tree)", "baseline" + LIT,
+     ATOMS19, None),
+    ("improved engine with +lit, tree _full_skip_obdd", "baseline" + LIT,
+     FULL22["full_skip_obdd"], None),
+    ("improved engine with +lit, tree _dag_skip_obdd (shared walk)", "baseline" + LIT,
+     FULL22["dag_skip_obdd"], None),
+    ("improved engine with +lit, tree _skip", "baseline" + LIT, SKIP22, None),
+    ("improved engine with +lit, tree _full_skip", "baseline" + LIT, FULL22["full_skip"], None),
+    ("improved engine with +lit, tree _full alone (interned strings)", "baseline" + LIT,
+     FULL22["full"], None),
+    ("improved engine with +lit, tree _full alone, strings not interned (minterm_tree_full)",
+     "baseline" + LIT, FULL22["plain_full"], None),
+    ("_full's own gain on _skip_obdd (speedup = without / with)", ATOMS19,
+     FULL22["full_skip_obdd"], None),
+    ("_full's own gain on _skip (speedup = without / with)", SKIP22, FULL22["full_skip"], None),
+    ("_dag against _full, both _skip_obdd (speedup = full / dag)", FULL22["full_skip_obdd"],
+     FULL22["dag_skip_obdd"], None),
+    ("solver-free _full_skip against _skip_obdd (speedup = skip_obdd / full_skip)", ATOMS19,
+     FULL22["full_skip"], None),
+    ("today's baseline against the tree _full_skip_obdd (improved engine)", "baseline",
+     FULL22["full_skip_obdd"], None),
+]
 # Per stage: its subdirectories ("real", "syn"; either may be missing), the
 # select-walk night it is compared with and that night's subdirectories, and
 # its regimes, each (name, baseline, tree now, tree on that night).
@@ -277,6 +318,10 @@ STAGES = {
     # queries; `then` is S19 on the same queries.
     "S20": {"real": "s20b_real", "syn": "s20a_capped", "then": S19_NIGHT,
             "then_real": "s19b_real", "then_syn": "s19a_families", "regimes": S20_REGIMES},
+    # Item 68 (equal-subtree reduction): S22a the families where R2 fires,
+    # S22b the real taxis queries; `then` is S20, for the probe ratio only.
+    "S22": {"real": "s22b_real", "syn": "s22a_families", "then": S20_NIGHT,
+            "then_real": None, "then_syn": None, "regimes": S22_REGIMES},
 }
 TIE = 0.02  # |speedup - 1| below this counts as a tie
 # P - H ratios are unstable when the predicate phase is tiny; such queries are
@@ -396,7 +441,7 @@ def main():
               if any(c[x] and (args.run_dir / c[x]).exists() for x in ("real", "syn"))]
     s14a = any((args.run_dir / d).exists() for d in S14A_DIRS)
     if not stages and not s14a:
-        raise SystemExit(f"no S7, S8a, S9, S12, S13, S14, S15, S16, S17, S18, S19 or S20 run under {args.run_dir}")
+        raise SystemExit(f"no S7, S8a, S9, S12, S13, S14, S15, S16, S17, S18, S19, S20 or S22 run under {args.run_dir}")
     if s14a:
         analyse_s14a(args.run_dir)
     for stage in stages:
