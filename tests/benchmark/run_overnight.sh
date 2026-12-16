@@ -235,6 +235,23 @@
 #       Methods plain, predicate, calib, 3 repeats. Analysis:
 #       tests/benchmark/tree_vs_baseline.py <OUT_DIR>. Not in the default
 #       stage list.
+#   S21 ablation of every switch, against both baselines (backlog item 67):
+#       from the full configuration, each switch turned off in turn (leave-one-
+#       out), plus the endpoints (today's baseline, the improved baseline =
+#       the baseline with every engine-only switch, the tree in today's
+#       engine, the full tree) and each engine switch alone. The
+#       configurations are NOT listed here: tests/benchmark/ablation.py's spec
+#       generates them (26 today: 10 baseline, 16 tree), the stage reads them
+#       from `ablation.py configs` (S21_CONFIGS=... overrides) and runs
+#       `ablation.py check` before any timing. After the timed runs, a pass
+#       without timing records each tree configuration's trees and fallbacks
+#       (structure.csv). One night per part:
+#       S21a the real queries. About 9 h.
+#       S21b the smart_homes synthetic corpus. About 7 h.
+#       S21c the taxis synthetic corpus (without S7's own queries). About 7.5 h.
+#       Each part logs its run count and ETA in run_info.txt. Methods plain,
+#       predicate, calib, 3 repeats. Analysis: tests/benchmark/ablation.py
+#       analyse <OUT_DIR>. Not in the default stage list.
 #
 # Every timing build must be Release (-O3 -DNDEBUG); the script refuses to start
 # otherwise. Runs under systemd-inhibit so the machine cannot suspend mid-run.
@@ -1134,6 +1151,65 @@ if want S20b; then
   $PY $RUNS --mode chrono --build-dir $PLAIN --query-dir queries --queries $REAL \
     --exclude $REAL_EXCLUDE $REAL_HEAVY --methods $S20_METHODS --strategies $S20B_CONFIGS \
     --repeats $R_DEC --max-events $EV --out-dir "$OUT/s20b_real" >> "$OUT/s20.log" 2>&1
+fi
+
+if want S21a || want S21b || want S21c; then
+  ABLATION=tests/benchmark/ablation.py
+  # The study is defined in ablation.py's spec, not here, so it can change in
+  # one place; S21_CONFIGS (space-separated strategy names) overrides it.
+  S21_CONFIGS="${S21_CONFIGS:-$($PY $ABLATION configs | tr '\n' ' ')}"
+  S21_METHODS="plain predicate calib"
+  echo "S21_CONFIGS=$S21_CONFIGS" >> "$OUT/run_info.txt"
+  # Every configuration must parse and build before a night is spent on it.
+  if ! $PY $ABLATION check --build-dir $PLAIN >> "$OUT/s21.log" 2>&1; then
+    echo "S21: a configuration does not build, see s21.log" | tee -a "$OUT/run_info.txt" >&2
+    exit 1
+  fi
+  if [ "$SMOKE" = 1 ]; then
+    S21A="taxis/q1_any.txt smart_homes/q1_any.txt"
+    S21B="smart_homes/eq_ladder_04.txt smart_homes/floor_01.txt"
+    S21C="taxis/and_rare_04x2.txt taxis/str_rep_eq_04.txt"
+  else
+    S21A="$REAL"
+    S21B="smart_homes/*"
+    S21C="taxis/*"
+  fi
+  # run_s21 <out subdir> <query dir> "<excluded queries>" <queries...>
+  run_s21() {
+    local sub="$1" qdir="$2" excl="$3"; shift 3
+    local n_configs
+    n_configs=$(echo "$S21_CONFIGS" | wc -w)
+    # shellcheck disable=SC2086  # $excl, $S21_METHODS and $S21_CONFIGS are lists
+    echo "  $sub: $($PY $ABLATION eta --query-dir "$qdir" --queries "$@" --exclude $excl \
+      --configs "$n_configs" --repeats "$R_DEC")" >> "$OUT/run_info.txt"
+    # shellcheck disable=SC2086
+    $PY $RUNS --mode chrono --build-dir $PLAIN --query-dir "$qdir" --queries "$@" \
+      --exclude $excl --methods $S21_METHODS --strategies $S21_CONFIGS --repeats $R_DEC \
+      --max-events $EV --out-dir "$OUT/$sub" >> "$OUT/s21.log" 2>&1
+    # No timing: trees, leaves and event types without a tree, per tree
+    # configuration (ablation.py analyse, table 4).
+    # shellcheck disable=SC2086
+    $PY $ABLATION structure --build-dir $PLAIN --query-dir "$qdir" --queries "$@" \
+      --exclude $excl --out "$OUT/$sub/structure.csv" >> "$OUT/s21.log" 2>&1
+  }
+fi
+
+if want S21a; then
+  stage "S21a ablation, real queries"
+  # shellcheck disable=SC2086
+  run_s21 s21a_real queries "$REAL_EXCLUDE $REAL_HEAVY" $S21A
+fi
+
+if want S21b; then
+  stage "S21b ablation, synthetic smart_homes"
+  # shellcheck disable=SC2086
+  run_s21 s21b_syn_smart_homes queries_optimization "" $S21B
+fi
+
+if want S21c; then
+  stage "S21c ablation, synthetic taxis"
+  # shellcheck disable=SC2086
+  run_s21 s21c_syn_taxis queries_optimization "$S7_ONLY" $S21C
 fi
 
 probe end
