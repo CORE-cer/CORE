@@ -252,6 +252,32 @@
 #       Each part logs its run count and ETA in run_info.txt. Methods plain,
 #       predicate, calib, 3 repeats. Analysis: tests/benchmark/ablation.py
 #       analyse <OUT_DIR>. Not in the default stage list.
+#   S22 reserved for the equal-subtree reduction (backlog item 68, `_full`).
+#   S23 S10/S11's cost questions again, with today's engine (backlog items 45,
+#       56, 58, 59): S10 (2026-12-04) found that a shorter path is not always
+#       faster (45), that a test's cost depends on its kind on top of a fixed
+#       cost per event (56), ~2 ns per decision spent outside the walk (58)
+#       and a ~41-65 ns fixed cost per taxis event (59). S11 re-measured them
+#       once with the branch walk; since then +lit (item 55), the direct path
+#       built like TypePlan (item 65) and _nway2i (item 37) changed the
+#       engine. Everything here is in the improved engine with +lit.
+#       S10's queries (smart_homes integer families, taxis string and
+#       arithmetic families, the real taxis q1/q5/q9, both floor_01s: their
+#       P - H is the fixed cost alone) and every and_rare/and_common x4 family
+#       plus and_rare x2 (item 45). Configs: the baseline; the tree
+#       minterm_tree_interned_merge_skip_obdd in the branch walk and, on the
+#       same night, the select walk (_select), so the branch walk's share is
+#       measured against this engine; on the AND families also _skip and
+#       _obdd in both walks (item 45's pair); and the full tree _nway2i
+#       (predicate and calib only: core_bench refuses _nway with the walk
+#       methods). Methods predicate, calib, and walk, walk_eval for the
+#       trees; 3 repeats; ~50 min. Then hardware counters on S10b's queries
+#       if kernel.perf_event_paranoid <= 2 (skipped with a warning
+#       otherwise), the baseline included, so its L1d misses per event say
+#       whether it pays taxis' fixed cost too (item 59); ~15 min. Analysis:
+#       tests/benchmark/decision_cost.py <OUT_DIR> [--then <S11 dir>] (section
+#       9 lists each item's numbers, next to the older run's with --then).
+#       Not in the default stage list.
 #
 # Every timing build must be Release (-O3 -DNDEBUG); the script refuses to start
 # otherwise. Runs under systemd-inhibit so the machine cannot suspend mid-run.
@@ -1210,6 +1236,84 @@ if want S21c; then
   stage "S21c ablation, synthetic taxis"
   # shellcheck disable=SC2086
   run_s21 s21c_syn_taxis queries_optimization "$S7_ONLY" $S21C
+fi
+
+if want S23; then
+  LIT23="$ALL+lit"  # the improved engine, every switch
+  T23="minterm_tree_interned_merge"
+  B23="${T23}_skip_obdd"  # the full tree without _nway2i (refused by the walk methods)
+  if [ "$SMOKE" = 1 ]; then
+    S23_AND="taxis/and_rare_04x4.txt"
+  else
+    # Item 45's families: x4 (S9/S10/S11's), the x2 controls, and_common_08x4.
+    S23_AND="taxis/and_rare_04x2.txt taxis/and_rare_04x4.txt taxis/and_rare_08x2.txt
+             taxis/and_rare_08x4.txt taxis/and_common_08x4.txt"
+  fi
+  # The trees with walk methods: the branch walk (default) and the select walk.
+  TREES23="$B23$LIT23 ${B23}_select$LIT23"
+  AND_TREES23="$TREES23 ${T23}_skip$LIT23 ${T23}_skip_select$LIT23 ${T23}_obdd$LIT23
+               ${T23}_obdd_select$LIT23"
+  FULL23="${B23}_nway2i$LIT23"
+  # run_s23 <out subdir> <query-dir> <methods> <extra args> <queries...> -- <strategies...>
+  run_s23() {
+    local sub="$1" qdir="$2" methods="$3" extra="$4"; shift 4
+    local queries=() strategies=()
+    while [ "$1" != "--" ]; do queries+=("$1"); shift; done; shift
+    strategies=("$@")
+    # shellcheck disable=SC2086  # $methods and $extra are lists (or empty)
+    $PY $RUNS --mode chrono --build-dir $PLAIN --query-dir "$qdir" --queries "${queries[@]}" \
+      --methods $methods --strategies "${strategies[@]}" --repeats $R_DEC \
+      --max-events $EV $extra --out-dir "$OUT/$sub" >> "$OUT/s23.log" 2>&1
+  }
+  stage "S23 decision cost again, smart_homes"
+  # shellcheck disable=SC2086
+  run_s23 s23_sh queries_optimization "predicate calib" "" $S10_SH -- \
+    baseline$LIT23 $TREES23 $FULL23
+  # shellcheck disable=SC2086
+  run_s23 s23_sh_walk queries_optimization "walk walk_eval" "" $S10_SH -- $TREES23
+  stage "S23 decision cost again, taxis"
+  # shellcheck disable=SC2086
+  run_s23 s23_tx queries_optimization "predicate calib" "" $S10_TX_OTHER -- \
+    baseline$LIT23 $TREES23 $FULL23
+  # shellcheck disable=SC2086
+  run_s23 s23_tx queries_optimization "predicate calib" "" $S23_AND -- \
+    baseline$LIT23 $AND_TREES23 $FULL23
+  # shellcheck disable=SC2086
+  run_s23 s23_tx_walk queries_optimization "walk walk_eval" "" $S10_TX_OTHER -- $TREES23
+  # shellcheck disable=SC2086
+  run_s23 s23_tx_walk queries_optimization "walk walk_eval" "" $S23_AND -- $AND_TREES23
+  # shellcheck disable=SC2086
+  run_s23 s23_txreal queries "predicate calib" "" $S10_TX_REAL -- \
+    baseline$LIT23 $AND_TREES23 $FULL23
+  # shellcheck disable=SC2086
+  run_s23 s23_txreal_walk queries "walk walk_eval" "" $S10_TX_REAL -- $AND_TREES23
+  PARANOID=$(cat /proc/sys/kernel/perf_event_paranoid 2>/dev/null || echo 99)
+  if [ "$PARANOID" -gt 2 ] || ! command -v perf > /dev/null; then
+    echo "WARNING: S23's counters skipped: kernel.perf_event_paranoid is $PARANOID" \
+      "(needs <= 2: sudo sysctl kernel.perf_event_paranoid=2) or perf is missing" \
+      | tee -a "$OUT/run_info.txt"
+  else
+    stage "S23 hardware counters"
+    # S10b's queries plus both floor_01s (the fixed cost alone, item 59).
+    S23P_SH="$S10P_SH smart_homes/floor_01.txt"
+    S23P_TX="$S10P_TX taxis/floor_01.txt"
+    # shellcheck disable=SC2086
+    run_s23 s23_perf queries_optimization "predicate calib" "--perf" $S23P_SH -- \
+      baseline$LIT23 $TREES23
+    # shellcheck disable=SC2086
+    run_s23 s23_perf queries_optimization "walk_eval" "--perf" $S23P_SH -- $TREES23
+    # shellcheck disable=SC2086
+    run_s23 s23_perf queries_optimization "predicate calib" "--perf" $S23P_TX -- \
+      baseline$LIT23 $AND_TREES23
+    # shellcheck disable=SC2086
+    run_s23 s23_perf queries_optimization "walk_eval" "--perf" $S23P_TX -- $AND_TREES23
+    # shellcheck disable=SC2086
+    run_s23 s23_perf_real queries "predicate calib" "--perf" $S10P_TX_REAL -- \
+      baseline$LIT23 $AND_TREES23
+    # shellcheck disable=SC2086
+    run_s23 s23_perf_real queries "walk_eval" "--perf" $S10P_TX_REAL -- $AND_TREES23
+  fi
+  $PY tests/benchmark/decision_cost.py "$OUT" > "$OUT/s23_decision_cost.log" 2>&1 || true
 fi
 
 probe end
