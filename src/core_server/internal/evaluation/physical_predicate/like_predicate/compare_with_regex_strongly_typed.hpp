@@ -4,12 +4,15 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
+#include "core_server/internal/evaluation/physical_predicate/accessor.hpp"
 #include "core_server/internal/evaluation/physical_predicate/physical_predicate.hpp"
+#include "core_server/internal/evaluation/physical_predicate/truth_value.hpp"
 #include "shared/datatypes/eventWrapper.hpp"
-#include "shared/datatypes/value.hpp"
 
 namespace CORE::Internal::CEA {
 class CompareWithRegexStronglyTyped : public PhysicalPredicate {
@@ -17,22 +20,29 @@ class CompareWithRegexStronglyTyped : public PhysicalPredicate {
   size_t pos_to_compare;
   std::string regex_string;
   re2::RE2 regex_compiled;
+  Accessor<std::string_view> accessor;
 
  public:
   CompareWithRegexStronglyTyped(uint64_t event_type_id,
                                 size_t pos_to_compare,
-                                std::string&& regex)
+                                std::string&& regex,
+                                Accessor<std::string_view> accessor)
       : PhysicalPredicate(event_type_id),
         pos_to_compare(pos_to_compare),
         regex_string(std::move(regex)),
-        regex_compiled(regex_string) {}
+        regex_compiled(regex_string),
+        accessor(accessor) {}
 
   ~CompareWithRegexStronglyTyped() override = default;
 
-  bool eval(Types::EventWrapper& event) override {
-    const Types::StringValue
-      attribute_val = event.get_attribute_at_index<Types::StringValue>(pos_to_compare);
-    return re2::RE2::PartialMatch(attribute_val.val, regex_compiled);
+  TruthValue eval(Types::EventWrapper& event) override {
+    auto attribute_val = accessor(event, pos_to_compare);
+    if (!attribute_val.has_value()) {
+      return TruthValue::UNKNOWN;
+    }
+    return re2::RE2::PartialMatch(attribute_val.value(), regex_compiled)
+             ? TruthValue::TRUE
+             : TruthValue::FALSE;
   }
 
   std::string to_string() const override {

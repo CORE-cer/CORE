@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <ctime>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -109,15 +110,14 @@ class EventWrapper {
     return event->get_event_type_id();
   }
 
-  template <DerivedFromValue T>
-  const T& get_attribute_at_index(std::size_t attribute_index) {
+  const Value* get_attribute_at_index(std::size_t attribute_index) {
     LOG_TRACE_L3(logger,
                  "Getting attribute at index {} from EventWrapper with id {}",
                  attribute_index,
                  id);
     assert(!moved);
     assert(attribute_index < event->attributes.size());
-    return static_cast<const T&>(*(event->attributes)[attribute_index]);
+    return event->attributes[attribute_index].get();
   }
 
   std::unique_ptr<Types::Value> get_attribute_clone_at_index(std::size_t attribute_index) {

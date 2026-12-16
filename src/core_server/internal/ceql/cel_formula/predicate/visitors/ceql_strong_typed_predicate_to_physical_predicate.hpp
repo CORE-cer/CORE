@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "core_server/internal/ceql/cel_formula/predicate/and_predicate.hpp"
+#include "core_server/internal/ceql/cel_formula/predicate/has_predicate.hpp"
 #include "core_server/internal/ceql/cel_formula/predicate/in_range_predicate.hpp"
 #include "core_server/internal/ceql/cel_formula/predicate/inequality_predicate.hpp"
 #include "core_server/internal/ceql/cel_formula/predicate/like_predicate.hpp"
@@ -25,11 +26,13 @@
 #include "core_server/internal/ceql/value/visitors/determine_final_value_data_type.hpp"
 #include "core_server/internal/ceql/value/visitors/determine_value_type.hpp"
 #include "core_server/internal/ceql/value/visitors/value_to_math_expr.hpp"
+#include "core_server/internal/evaluation/physical_predicate/accessor.hpp"
 #include "core_server/internal/evaluation/physical_predicate/and_predicate.hpp"
 #include "core_server/internal/evaluation/physical_predicate/compare_math_exprs.hpp"
 #include "core_server/internal/evaluation/physical_predicate/compare_with_attribute.hpp"
 #include "core_server/internal/evaluation/physical_predicate/compare_with_constant.hpp"
 #include "core_server/internal/evaluation/physical_predicate/comparison_type.hpp"
+#include "core_server/internal/evaluation/physical_predicate/has_predicate.hpp"
 #include "core_server/internal/evaluation/physical_predicate/in_range_predicate.hpp"
 #include "core_server/internal/evaluation/physical_predicate/like_predicate/compare_with_regex_strongly_typed.hpp"
 #include "core_server/internal/evaluation/physical_predicate/math_expr/math_expr.hpp"
@@ -180,9 +183,29 @@ class CEQLStrongTypedPredicateToPhysicalPredicate final : public PredicateVisito
     }
   }
 
-  // std::make_unique<CEA::InRangePredicate<ValueType>> create_in_range_predicate<ValueType>(std::unique_ptr<CEQL::Value>&){
-
-  // }
+  void visit(HasPredicate& has_predicate) override {
+    has_predicate.math_expr->accept_visitor(final_data_type_visitor);
+    auto final_type = final_data_type_visitor.get_final_data_type();
+    switch (final_type) {
+      case FinalType::Integer:
+        predicate = std::make_unique<CEA::HasPredicate<int64_t>>(
+          event_info.id, get_expr<int64_t>(has_predicate.math_expr));
+        break;
+      case FinalType::Double:
+        predicate = create_has_predicate<double>(has_predicate.math_expr);
+        break;
+      case FinalType::String:
+        predicate = create_has_predicate<std::string_view>(has_predicate.math_expr);
+        break;
+      case FinalType::Date:
+        predicate = create_has_predicate<std::time_t>(has_predicate.math_expr);
+        break;
+      case FinalType::Invalid:
+        throw std::runtime_error("Invalid mix of types in value");
+      case FinalType::Undetermined:
+        throw std::runtime_error("No type was deduced from Value");
+    }
+  }
 
   void visit(NotPredicate& not_predicate) override {
     not_predicate.predicate->accept_visitor(*this);
@@ -278,35 +301,38 @@ class CEQLStrongTypedPredicateToPhysicalPredicate final : public PredicateVisito
   template <typename LeftValueType, typename RightValueType>
   std::unique_ptr<CEA::PhysicalPredicate>
   compare_attributes(size_t left, CEAComparison op, size_t right) {
+    CEA::Accessor<LeftValueType> left_accessor = get_accessor_func<LeftValueType>(left);
+    CEA::Accessor<RightValueType> right_accessor = get_accessor_func<RightValueType>(
+      right);
     switch (op) {
       case CEAComparison::EQUALS:
         return std::make_unique<
           CEA::CompareWithAttribute<CEAComparison::EQUALS, LeftValueType, RightValueType>>(
-          event_info.id, left, right);
+          event_info.id, left, right, left_accessor, right_accessor);
       case CEAComparison::GREATER:
         return std::make_unique<
           CEA::CompareWithAttribute<CEAComparison::GREATER, LeftValueType, RightValueType>>(
-          event_info.id, left, right);
+          event_info.id, left, right, left_accessor, right_accessor);
       case CEAComparison::GREATER_EQUALS:
         return std::make_unique<CEA::CompareWithAttribute<CEAComparison::GREATER_EQUALS,
                                                           LeftValueType,
                                                           RightValueType>>(event_info.id,
                                                                            left,
-                                                                           right);
+                                                                           right,
+                                                                           left_accessor,
+                                                                           right_accessor);
       case CEAComparison::LESS_EQUALS:
-        return std::make_unique<CEA::CompareWithAttribute<CEAComparison::LESS_EQUALS,
-                                                          LeftValueType,
-                                                          RightValueType>>(event_info.id,
-                                                                           left,
-                                                                           right);
+        return std::make_unique<
+          CEA::CompareWithAttribute<CEAComparison::LESS_EQUALS, LeftValueType, RightValueType>>(
+          event_info.id, left, right, left_accessor, right_accessor);
       case CEAComparison::LESS:
         return std::make_unique<
           CEA::CompareWithAttribute<CEAComparison::LESS, LeftValueType, RightValueType>>(
-          event_info.id, left, right);
+          event_info.id, left, right, left_accessor, right_accessor);
       case CEAComparison::NOT_EQUALS:
         return std::make_unique<
           CEA::CompareWithAttribute<CEAComparison::NOT_EQUALS, LeftValueType, RightValueType>>(
-          event_info.id, left, right);
+          event_info.id, left, right, left_accessor, right_accessor);
       default:
         throw std::logic_error(
           "Non implemented op in ceql_predicate_to_cea_predicate.hpp");
@@ -434,6 +460,13 @@ class CEQLStrongTypedPredicateToPhysicalPredicate final : public PredicateVisito
     return attribute_id->second;
   }
 
+  template <typename T>
+  CEA::Accessor<T> get_accessor_func(size_t attribute_index) {
+    return event_info.attributes_info[attribute_index].optional
+             ? &CEA::OptionalAttributeAccessor<T>::get
+             : &CEA::AttributeAccessor<T>::get;
+  }
+
   std::unique_ptr<CEA::PhysicalPredicate>
   create_constant(std::unique_ptr<CEQL::Value>& left,
                   CEAComparison op,
@@ -549,12 +582,16 @@ class CEQLStrongTypedPredicateToPhysicalPredicate final : public PredicateVisito
 
     std::string_view right_str_view = get_val_from_literal<std::string_view>(right);
 
+    CEA::Accessor<std::string_view> accessor = get_accessor_func<std::string_view>(
+      left_pos);
+
     // Pass in string as it is one time cost and CompareWithRegex should have the direct object
     std::string right_str(right_str_view);
 
     return std::make_unique<CEA::CompareWithRegexStronglyTyped>(event_info.id,
                                                                 left_pos,
-                                                                std::move(right_str));
+                                                                std::move(right_str),
+                                                                accessor);
   }
 
   template <typename ValueType>
@@ -567,6 +604,13 @@ class CEQLStrongTypedPredicateToPhysicalPredicate final : public PredicateVisito
       std::move(get_expr<ValueType>(left)),
       std::move(get_expr<ValueType>(lower_bound)),
       std::move(get_expr<ValueType>(upper_bound)));
+  }
+
+  template <typename ValueType>
+  std::unique_ptr<CEA::HasPredicate<ValueType>>
+  create_has_predicate(std::unique_ptr<CEQL::Value>& math_expr) {
+    return std::make_unique<CEA::HasPredicate<ValueType>>(event_info.id,
+                                                          get_expr<ValueType>(math_expr));
   }
 };
 
