@@ -252,7 +252,30 @@
 #       Each part logs its run count and ETA in run_info.txt. Methods plain,
 #       predicate, calib, 3 repeats. Analysis: tests/benchmark/ablation.py
 #       analyse <OUT_DIR>. Not in the default stage list.
-#   S22 reserved for the equal-subtree reduction (backlog item 68, `_full`).
+#   S22 the equal-subtree reduction (backlog item 68): `_full` removes every
+#       test whose two subtrees are identical (OBDD rule R2 at every level,
+#       exact, no solver; it runs after the build and before the don't-care
+#       reduction), `_dag` also walks identical subtrees stored once (R1,
+#       memory only, same tests). The census (tree_census.py, 2026-12-16)
+#       found R2 changes no tree of the real queries under _skip/_skip_obdd,
+#       so the question is time where it fires: the plain tree, _skip on
+#       nested/DNF/CNF shapes, and whether solver-free _full_skip comes close
+#       to _skip_obdd. Improved engine (every switch and +lit, _nway2i), plus
+#       today's baseline (no switch) for the second baseline.
+#       S22a the 43 synthetic families where the census saw R2 remove a test
+#           (item 39's families, and_*, or_*, share_*, cost_vs_count_*), plus
+#           both floor_01s and taxis str_eq_ladder_08 as controls. Configs: the baseline
+#           (both engines); the tree _skip_obdd with and without _full, and
+#           with _dag; _skip with and without _full; _full alone, with
+#           interned strings (_interned_merge_full) and without
+#           (minterm_tree_full: atoms independent to the solver, where R2
+#           alone reaches the baseline's own short-circuit count). About 1 h 50.
+#       S22b the 24 real taxis queries (the only real ones where R2 fires):
+#           the baseline (both engines), _skip_obdd with and without _full,
+#           and both _full-alone trees. About 55 min.
+#       Methods plain, predicate, calib, 3 repeats. Analysis:
+#       tests/benchmark/tree_vs_baseline.py <OUT_DIR>. Not in the default
+#       stage list.
 #   S23 S10/S11's cost questions again, with today's engine (backlog items 45,
 #       56, 58, 59): S10 (2026-12-04) found that a shorter path is not always
 #       faster (45), that a test's cost depends on its kind on top of a fixed
@@ -1236,6 +1259,62 @@ if want S21c; then
   stage "S21c ablation, synthetic taxis"
   # shellcheck disable=SC2086
   run_s21 s21c_syn_taxis queries_optimization "$S7_ONLY" $S21C
+fi
+
+if want S22a || want S22b; then
+  LIT22="$ALL+lit"
+  M22="minterm_tree_interned_merge"
+  S22_METHODS="plain predicate calib"
+  # Today's full tree, and the same with item 68's passes.
+  S22_TREES="${M22}_skip_obdd_nway2i$LIT22 ${M22}_full_skip_obdd_nway2i$LIT22"
+  # _full alone: with interned strings, and with every atom independent to
+  # the solver (no _interned, no _merge).
+  S22_FULL_ALONE="${M22}_full_nway2i$LIT22 minterm_tree_full_nway2i$LIT22"
+  S22A_CONFIGS="baseline baseline$LIT22 $S22_TREES ${M22}_dag_skip_obdd_nway2i$LIT22
+                ${M22}_skip_nway2i$LIT22 ${M22}_full_skip_nway2i$LIT22 $S22_FULL_ALONE"
+  S22B_CONFIGS="baseline baseline$LIT22 $S22_TREES $S22_FULL_ALONE"
+  if [ "$SMOKE" = 1 ]; then
+    S22A="taxis/and_rare_04x4.txt smart_homes/dnf_rare_04x2x2.txt"
+    S22B="taxis/q2_any.txt"
+  else
+    # Every synthetic query where the 2026-12-16 census saw R2 remove a test
+    # (plain, _interned_merge, _skip or _skip_obdd trees), and three controls.
+    S22A="smart_homes/cnf_rare_04x2x2.txt smart_homes/cnf_rare_08x2x2.txt
+          smart_homes/dnf_rare_04x2x2.txt smart_homes/dnf_rare_08x2x2.txt
+          smart_homes/share_08x3_p06.txt smart_homes/share_08x3_p12.txt
+          smart_homes/share_08x3_p24.txt taxis/and_common_04x2.txt
+          taxis/and_common_04x4.txt taxis/and_common_08x2.txt taxis/and_common_08x4.txt
+          taxis/and_rare_04x2.txt taxis/and_rare_04x4.txt taxis/and_rare_08x2.txt
+          taxis/and_rare_08x4.txt taxis/cnf_common_04x2x2.txt taxis/cnf_common_08x2x2.txt
+          taxis/cnf_rare_04x2x2.txt taxis/cnf_rare_04x2x4.txt taxis/cnf_rare_08x2x2.txt
+          taxis/cnf_rare_08x2x4.txt taxis/cost_vs_count_02.txt taxis/cost_vs_count_04.txt
+          taxis/cost_vs_count_06.txt taxis/dnf_common_04x2x2.txt
+          taxis/dnf_common_04x2x4.txt taxis/dnf_common_08x2x2.txt
+          taxis/dnf_rare_04x2x2.txt taxis/dnf_rare_04x2x4.txt taxis/dnf_rare_08x2x2.txt
+          taxis/dnf_rare_08x2x4.txt taxis/indep_dnf_04x2x2.txt taxis/indep_dnf_08x2x2.txt
+          taxis/nest_04_d3.txt taxis/or_common_04x2.txt taxis/or_common_04x4.txt
+          taxis/or_rare_04x2.txt taxis/or_rare_04x4.txt taxis/or_rare_08x2.txt
+          taxis/or_rare_08x4.txt taxis/share_08x3_p06.txt taxis/share_08x3_p12.txt
+          taxis/share_08x3_p24.txt
+          taxis/floor_01.txt smart_homes/floor_01.txt taxis/str_eq_ladder_08.txt"
+    S22B="taxis/*"
+  fi
+fi
+
+if want S22a; then
+  stage "S22a equal-subtree reduction, synthetic families"
+  # shellcheck disable=SC2086
+  $PY $RUNS --mode chrono --build-dir $PLAIN --queries $S22A \
+    --methods $S22_METHODS --strategies $S22A_CONFIGS --repeats $R_DEC --max-events $EV \
+    --out-dir "$OUT/s22a_families" >> "$OUT/s22.log" 2>&1
+fi
+
+if want S22b; then
+  stage "S22b equal-subtree reduction, real taxis queries"
+  # shellcheck disable=SC2086
+  $PY $RUNS --mode chrono --build-dir $PLAIN --query-dir queries --queries $S22B \
+    --exclude $REAL_EXCLUDE $REAL_HEAVY --methods $S22_METHODS --strategies $S22B_CONFIGS \
+    --repeats $R_DEC --max-events $EV --out-dir "$OUT/s22b_real" >> "$OUT/s22.log" 2>&1
 fi
 
 if want S23; then
