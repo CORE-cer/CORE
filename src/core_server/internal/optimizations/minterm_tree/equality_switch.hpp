@@ -105,7 +105,36 @@ class EqualitySwitch {
   // For tests and describe(): whether integer keys use the dense table.
   bool is_dense() const { return !dense_.empty(); }
 
+  // The same switch over another copy of the nodes: every target `t` becomes
+  // `map(t)` (TreeReduction::Shared, backlog item 68, copies a finished tree
+  // into a shared diagram whose nodes are of another type). Keys, readers and
+  // the table's shape are unchanged, so it sends every event to the copy of
+  // the node this switch sends it to.
+  template <typename Other, typename Map>
+  std::unique_ptr<EqualitySwitch<Other>> remapped(Map&& map) const {
+    // NOLINTNEXTLINE(modernize-make-unique): the constructor is private
+    std::unique_ptr<EqualitySwitch<Other>> out(new EqualitySwitch<Other>(map(fallback_)));
+    out->position_ = position_;
+    out->int_reader_ = int_reader_;
+    out->string_reader_ = string_reader_;
+    out->size_ = size_;
+    out->min_ = min_;
+    out->int_keys_ = int_keys_;
+    out->string_keys_ = string_keys_;
+    out->dense_.reserve(dense_.size());
+    for (Node* target : dense_) out->dense_.push_back(map(target));
+    out->targets_.reserve(targets_.size());
+    for (Node* target : targets_) out->targets_.push_back(map(target));
+    return out;
+  }
+
  private:
+  // remapped() fills in a switch of another node type.
+  template <typename>
+  friend class EqualitySwitch;
+
+  explicit EqualitySwitch(Node* fallback) : fallback_(fallback) {}
+
   void build_ints(const std::vector<std::pair<CEA::EqualityTest, Node*>>& entries) {
     size_ = entries.size();
     std::vector<std::pair<int64_t, Node*>> sorted;

@@ -14,6 +14,7 @@
 #include "core_server/internal/optimizations/split_granularity_strategy.hpp"
 #include "core_server/internal/optimizations/string_equality_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
+#include "core_server/internal/optimizations/tree_reduction_strategy.hpp"
 
 namespace CORE::Internal::Interface {
 
@@ -95,6 +96,14 @@ struct EngineOptions {
   // predicate_evaluation == MintermTree; inert otherwise. Never changes a
   // result.
   Optimizations::LeafCapFallback leaf_cap_fallback = Optimizations::LeafCapFallback::Direct;
+
+  // Backlog item 68: how far a built minterm tree is reduced: R2 at the
+  // leaves only (the default, today's behaviour), at every level (equal
+  // subtrees), or also R1 (equal subtrees stored once, a DAG). See
+  // optimizations/tree_reduction_strategy.hpp. Only meaningful when
+  // predicate_evaluation == MintermTree; inert otherwise. Never changes a
+  // result.
+  Optimizations::TreeReduction tree_reduction = Optimizations::TreeReduction::Leaves;
 
   // Engine-level fixes of per-event predicate-evaluation costs (backlog items
   // 18, 35, 8), each off by default. Unlike the fields above they apply to

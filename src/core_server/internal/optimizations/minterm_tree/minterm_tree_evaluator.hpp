@@ -34,6 +34,7 @@
 #include "core_server/internal/optimizations/minterm_tree/minterm_generator.hpp"
 #include "core_server/internal/optimizations/minterm_tree/physical_predicate_z3_algebra.hpp"
 #include "core_server/internal/optimizations/minterm_tree/physical_predicate_z3_translator.hpp"
+#include "core_server/internal/optimizations/minterm_tree/shared_tree.hpp"
 #include "core_server/internal/optimizations/minterm_tree/speculation_safety.hpp"
 #include "core_server/internal/optimizations/minterm_tree/tree.hpp"
 #include "core_server/internal/optimizations/minterm_tree/tree_printing.hpp"
@@ -43,6 +44,7 @@
 #include "core_server/internal/optimizations/split_granularity_strategy.hpp"
 #include "core_server/internal/optimizations/string_equality_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
+#include "core_server/internal/optimizations/tree_reduction_strategy.hpp"
 #include "shared/datatypes/aliases/event_type_id.hpp"
 #include "shared/datatypes/bitset.hpp"
 #include "shared/datatypes/eventWrapper.hpp"
@@ -158,6 +160,10 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   // exceeds `max_leaves_per_tree` is first rebuilt with whole-predicate tests
   // before it is evaluated directly (leaf_cap_fallback_strategy.hpp); a given
   // `atom_order` does not apply to that type's second tree.
+  // `tree_reduction` (backlog item 68): EqualSubtrees also removes tests whose
+  // two children are equal subtrees (OBDD rule R2 at every level); Shared does
+  // that and walks a DAG storing equal subtrees once (R1, the reduced OBDD;
+  // branch walk only). See tree_reduction_strategy.hpp.
   explicit MintermTreeEvaluator(
     const std::vector<std::shared_ptr<CEA::PhysicalPredicate>>& predicates,
     size_t max_leaves_per_tree = kMaxLeavesPerTree,
@@ -171,7 +177,8 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     EqualitySwitchKeys equality_switch_keys = EqualitySwitchKeys::All,
     std::shared_ptr<const AtomOrder> atom_order = nullptr,
     SplitGranularity split_granularity = SplitGranularity::Atoms,
-    LeafCapFallback leaf_cap_fallback = LeafCapFallback::Direct)
+    LeafCapFallback leaf_cap_fallback = LeafCapFallback::Direct,
+    TreeReduction tree_reduction = TreeReduction::Leaves)
       : predicates_(predicates),
         context_(context),
         max_leaves_per_tree_(max_leaves_per_tree),
@@ -185,6 +192,7 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
         atom_order_(std::move(atom_order)),
         split_granularity_(split_granularity),
         leaf_cap_fallback_(leaf_cap_fallback),
+        tree_reduction_(tree_reduction),
         translator_(ctx_, string_equality, opaque_atom_merging),
         algebra_(ctx_) {
     if (split_granularity_ != SplitGranularity::Atoms && atom_order_ != nullptr) {
@@ -336,6 +344,11 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
         // The default since 2026-12-04 (item 53): the same eval() call as
         // below, but the side is taken by a real jump (see branch_child), so
         // the CPU can start the next atom early.
+        if (uses_shared_walk()) {
+          // Item 68 (TreeReduction::Shared): the same walk over the shared
+          // diagram, whose nodes are copies of the tree's (same path).
+          return &walk_shared(event, *shared_for(event_type)).satisfied_predicates;
+        }
         if (uses_equality_switches()) {
           // Item 37: the first node of a chain of equality tests carries a
           // table that jumps straight to where the chain would end. A
@@ -668,6 +681,18 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   size_t debug_walk_with_masks(Types::UniqueEventTypeId event_type,
                                const std::vector<uint64_t>& masks) override {
     size_t decisions = 0;
+    if (uses_shared_walk()) {
+      const SharedNode* root = checked_shared(event_type).root();
+      for (uint64_t mask : masks) {
+        decisions += pointer_walk_steps</*kBranch=*/true>(root,
+                                                          [mask](const SharedNode* node) {
+                                                            return ((mask >> node->atom_id)
+                                                                    & 1U)
+                                                                   != 0;
+                                                          });
+      }
+      return decisions;
+    }
     if (tree_layout_ == TreeLayoutStrategy::PointerBranch) {
       const MintermTreeNode<z3::expr>* root = &checked_tree(event_type);
       for (uint64_t mask : masks) {
@@ -721,6 +746,17 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
       }
       return decisions;
     }
+    if (uses_shared_walk()) {
+      const SharedNode* root = checked_shared(event_type).root();
+      for (Types::EventWrapper& event : events) {
+        decisions += pointer_walk_steps</*kBranch=*/true>(root,
+                                                          [&event](const SharedNode* node) {
+                                                            return node->split_atom->eval(
+                                                              event);
+                                                          });
+      }
+      return decisions;
+    }
     if (tree_layout_ == TreeLayoutStrategy::PointerBranch) {
       const MintermTreeNode<z3::expr>* root = &checked_tree(event_type);
       for (Types::EventWrapper& event : events) {
@@ -762,6 +798,29 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   // whole-predicate tests (LeafCapFallback::Predicates, backlog item 65).
   bool debug_cap_fallback(Types::UniqueEventTypeId event_type) const {
     return cap_fallbacks_.contains(event_type);
+  }
+
+  // TreeReduction other than Leaves (backlog item 68; tests): internal nodes
+  // reduce_equal_subtrees removed from `event_type`'s tree, and its internal
+  // nodes once equal subtrees are shared (the shared diagram's, with
+  // TreeReduction::Shared and the branch walk). nullopt without a tree or
+  // with TreeReduction::Leaves.
+  std::optional<size_t>
+  debug_equal_subtrees_removed(Types::UniqueEventTypeId event_type) const {
+    auto found = equal_subtrees_removed_per_type_.find(event_type);
+    if (found == equal_subtrees_removed_per_type_.end()) return std::nullopt;
+    return found->second;
+  }
+
+  std::optional<size_t> debug_shared_internal(Types::UniqueEventTypeId event_type) const {
+    auto found = shared_internal_per_type_.find(event_type);
+    if (found == shared_internal_per_type_.end()) return std::nullopt;
+    return found->second;
+  }
+
+  // Whether `event_type` is walked on a shared diagram (tests).
+  bool debug_walks_shared(Types::UniqueEventTypeId event_type) const {
+    return shared_for(event_type) != nullptr;
   }
 
   // One-line summary, useful to confirm the optimization is active in a run.
@@ -812,6 +871,16 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     if (reduces_dont_cares(short_circuit_)) {
       out += "; short-circuit: don't-care reduction ("
              + std::to_string(dont_care_removed_) + " tests removed)";
+    }
+    // Same convention: only mentioned when non-default.
+    if (reduces_equal_subtrees(tree_reduction_)) {
+      out += "; equal subtrees reduced: " + std::to_string(equal_subtrees_removed_)
+             + " tree nodes removed, " + std::to_string(tree_internal_) + " tests left, "
+             + std::to_string(shared_internal_) + " if shared";
+      if (tree_reduction_ == TreeReduction::Shared) {
+        out += uses_shared_walk() ? " (walked shared)"
+                                  : " (shared walk: not used by this tree layout)";
+      }
     }
     // Same convention: only mentioned when non-default.
     if (split_granularity_ != SplitGranularity::Atoms) {
@@ -974,6 +1043,9 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   // Backlog item 6: atoms or whole predicates as the trees' tests.
   SplitGranularity split_granularity_;
   LeafCapFallback leaf_cap_fallback_;
+  // Backlog item 68: how far each tree is reduced, and whether it is walked
+  // as a shared diagram (see tree_reduction_strategy.hpp).
+  TreeReduction tree_reduction_;
   std::map<Types::UniqueEventTypeId, std::vector<size_t>> equality_switches_per_type_;
   z3::context ctx_;
   PhysicalPredicateZ3Translator translator_;
@@ -1112,6 +1184,12 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   // Indexed by event type id, like trees_ (empty = no array for that type).
   std::vector<std::optional<FlatTree>> flat_trees_;
 
+  // TreeReduction::Shared with the branch walk (backlog item 68): each type's
+  // finished tree as a shared diagram, the copy the walk uses (trees_ keeps
+  // the tree, which printing and the debug_* methods read, as with the
+  // arrays). Indexed by event type id; null = none.
+  std::vector<std::unique_ptr<SharedTree>> shared_trees_;
+
   // ---- Per-type lookups (trees_, flat_trees_, folded_base_) ----------------
   MintermTreeNode<z3::expr>* tree_for(Types::UniqueEventTypeId event_type) const {
     return event_type < trees_.size() ? trees_[event_type].get() : nullptr;
@@ -1121,6 +1199,17 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     if (event_type >= flat_trees_.size()) return nullptr;
     const std::optional<FlatTree>& flat = flat_trees_[event_type];
     return flat.has_value() ? &*flat : nullptr;
+  }
+
+  const SharedTree* shared_for(Types::UniqueEventTypeId event_type) const {
+    return event_type < shared_trees_.size() ? shared_trees_[event_type].get() : nullptr;
+  }
+
+  const SharedTree& checked_shared(Types::UniqueEventTypeId event_type) const {
+    const SharedTree* shared = shared_for(event_type);
+    if (shared == nullptr)
+      throw std::out_of_range("no shared diagram for this event type");
+    return *shared;
   }
 
   const Bitset* folded_base_for(Types::UniqueEventTypeId event_type) const {
@@ -1301,16 +1390,15 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   // flat_walk. Benchmark only (debug_walk_with_*): the engine's own pointer
   // walk in operator() stays as it was. Returns the number of decisions.
   // kBranch picks the child through branch_child (PointerBranch, item 53).
-  template <bool kBranch = false, typename Outcome>
-  static size_t
-  pointer_walk_steps(const MintermTreeNode<z3::expr>* node, Outcome&& outcome) {
+  template <bool kBranch = false, typename Node, typename Outcome>
+  static size_t pointer_walk_steps(const Node* node, Outcome&& outcome) {
     size_t steps = 0;
     while (!node->isLeaf()) {
       steps++;
       if constexpr (kBranch) {
         node = branch_child(node, outcome(node));
       } else {
-        node = outcome(node) ? node->left.get() : node->right.get();
+        node = outcome(node) ? child_ptr(node->left) : child_ptr(node->right);
       }
     }
     return steps;
@@ -1327,9 +1415,47 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   static Node* branch_child(Node* node, bool outcome) {
     if (outcome) {
       asm volatile("");  // NOLINT(hicpp-no-assembler): keeps the branch, emits nothing
-      return node->left.get();
+      return child_ptr(node->left);
     }
-    return node->right.get();
+    return child_ptr(node->right);
+  }
+
+  // A child as a plain pointer: the tree owns its children, a SharedTree's
+  // nodes point to theirs.
+  template <typename Node>
+  static Node* child_ptr(const std::unique_ptr<Node>& child) {
+    return child.get();
+  }
+
+  template <typename Node>
+  static Node* child_ptr(Node* child) {
+    return child;
+  }
+
+  // The branch walk over a shared diagram (TreeReduction::Shared, item 68),
+  // with the equality switches when they are on. Returns the leaf reached.
+  const SharedNode&
+  walk_shared(Types::EventWrapper& event, const SharedTree& shared) const {
+    const SharedNode* node = shared.root();
+    if (uses_equality_switches()) {
+      while (!node->isLeaf()) {
+        node = node->eq_switch != nullptr
+                 ? node->eq_switch->child(event)
+                 : branch_child(node, node->split_atom->eval(event));
+      }
+      return *node;
+    }
+    while (!node->isLeaf()) {
+      node = branch_child(node, node->split_atom->eval(event));
+    }
+    return *node;
+  }
+
+  // Whether the walk runs on the shared diagrams (item 68): only the branch
+  // walk, the default layout, has them.
+  bool uses_shared_walk() const {
+    return tree_reduction_ == TreeReduction::Shared
+           && tree_layout_ == TreeLayoutStrategy::PointerBranch;
   }
 
   // Whether the walk takes the equality switches (backlog item 37): only the
@@ -1420,6 +1546,15 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
   // (ShortCircuitStrategy, backlog item 38).
   std::unordered_map<Types::UniqueEventTypeId, size_t> dont_care_removed_per_type_;
   size_t dont_care_removed_ = 0;
+  // Per event type, and in total (TreeReduction other than Leaves, backlog
+  // item 68): internal nodes removed by reduce_equal_subtrees, and the
+  // internal nodes of the finished tree once equal subtrees are shared (R1;
+  // the size of the shared diagram the walk uses with TreeReduction::Shared).
+  std::unordered_map<Types::UniqueEventTypeId, size_t> equal_subtrees_removed_per_type_;
+  size_t equal_subtrees_removed_ = 0;
+  std::unordered_map<Types::UniqueEventTypeId, size_t> shared_internal_per_type_;
+  size_t tree_internal_ = 0;
+  size_t shared_internal_ = 0;
   // Per event type: the atoms, as to_string(), in the order they were refined
   // in (see debug_atom_order). Testing only.
   std::unordered_map<Types::UniqueEventTypeId, std::vector<std::string>> atom_order_per_type_;
@@ -1971,6 +2106,16 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
     // reduce_dont_cares), then make every node's region exact again. Before the
     // atoms are numbered, specialized and flattened, so every layout and the
     // walk benchmark see the reduced tree.
+    //
+    // Item 68 (TreeReduction): equal subtrees are collapsed too, before the
+    // don't-care reduction (whose solver checks then see a smaller tree) and
+    // again after it (its removals can make two siblings equal).
+    const bool equal_subtrees = reduces_equal_subtrees(tree_reduction_);
+    size_t equal_removed = 0;
+    if (equal_subtrees) {
+      ZoneScopedN("MintermTree::reduce_equal_subtrees");
+      equal_removed += tree->reduce_equal_subtrees();
+    }
     if (reduces_dont_cares(short_circuit_)) {
       ZoneScopedN("MintermTree::reduce_dont_cares");
       size_t budget = kMaxDontCareChecks;
@@ -1978,9 +2123,17 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
                                                      predicate_formulas,
                                                      algebra_.truePredicate(),
                                                      budget);
+      if (equal_subtrees) equal_removed += tree->reduce_equal_subtrees();
       tree->recompute_regions(algebra_, algebra_.truePredicate());
       dont_care_removed_per_type_[event_type] = removed;
       dont_care_removed_ += removed;
+    } else if (equal_removed > 0) {
+      // The leaves below a removed test have their old, narrower regions.
+      tree->recompute_regions(algebra_, algebra_.truePredicate());
+    }
+    if (equal_subtrees) {
+      equal_subtrees_removed_per_type_[event_type] = equal_removed;
+      equal_subtrees_removed_ += equal_removed;
     }
 
     // Some of the leaves collected above may no longer exist after the
@@ -2020,6 +2173,23 @@ class MintermTreeEvaluator : public OptimizedPredicateEvaluator {
                                                              equality_switch_min_chain_,
                                                              equality_switch_keys_);
       if (!lengths.empty()) equality_switches_per_type_[event_type] = std::move(lengths);
+    }
+
+    // Item 68: the size of the finished tree once equal subtrees are shared,
+    // and with TreeReduction::Shared (branch walk) the shared copy the walk
+    // uses. After the switches, which it copies too.
+    if (equal_subtrees) {
+      tree_internal_ += tree->internal_node_count();
+      if (uses_shared_walk()) {
+        auto shared = std::make_unique<SharedTree>(*tree);
+        shared_internal_per_type_[event_type] = shared->internal_count();
+        shared_internal_ += shared->internal_count();
+        put(shared_trees_, event_type, std::move(shared));
+      } else {
+        const size_t shared = tree->shared_internal_count();
+        shared_internal_per_type_[event_type] = shared;
+        shared_internal_ += shared;
+      }
     }
 
     // Step 6 (array layouts only): copy the finished tree into the array the

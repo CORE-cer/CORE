@@ -49,6 +49,7 @@
 #include "core_server/internal/optimizations/split_granularity_strategy.hpp"
 #include "core_server/internal/optimizations/string_equality_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
+#include "core_server/internal/optimizations/tree_reduction_strategy.hpp"
 #include "core_server/internal/parsing/ceql_query/parser.hpp"
 #include "core_server/internal/parsing/stream_declaration/parser.hpp"
 #include "core_server/library/components/result_handler/result_handler.hpp"
@@ -116,24 +117,26 @@ class BenchEvaluator {
   // `keep_predicate_copy` also keeps a copy of the predicate evaluator, for the
   // methods that evaluate predicates on their own: send_all_split (the old
   // copy-and-subtract method), and the replay decomposition below.
-  void add_query(const std::string& query_text,
-                 Optimizations::PredicateEvaluationStrategy strategy,
-                 Optimizations::AtomOrderingStrategy atom_ordering,
-                 Optimizations::StringEqualityStrategy string_equality,
-                 Optimizations::TreeLayoutStrategy tree_layout,
-                 Optimizations::OpaqueAtomMergingStrategy opaque_atom_merging,
-                 bool keep_predicate_copy,
-                 const Evaluation::EngineSwitches& switches = {},
-                 Optimizations::ShortCircuitStrategy short_circuit =
-                   Optimizations::ShortCircuitStrategy::Off,
-                 size_t equality_switch_min_chain = 0,
-                 Optimizations::EqualitySwitchKeys equality_switch_keys =
-                   Optimizations::EqualitySwitchKeys::All,
-                 std::shared_ptr<const Optimizations::AtomOrder> atom_order = nullptr,
-                 Optimizations::SplitGranularity split_granularity =
-                   Optimizations::SplitGranularity::Atoms,
-                 Optimizations::LeafCapFallback leaf_cap_fallback =
-                   Optimizations::LeafCapFallback::Direct) {
+  void add_query(
+    const std::string& query_text,
+    Optimizations::PredicateEvaluationStrategy strategy,
+    Optimizations::AtomOrderingStrategy atom_ordering,
+    Optimizations::StringEqualityStrategy string_equality,
+    Optimizations::TreeLayoutStrategy tree_layout,
+    Optimizations::OpaqueAtomMergingStrategy opaque_atom_merging,
+    bool keep_predicate_copy,
+    const Evaluation::EngineSwitches& switches = {},
+    Optimizations::ShortCircuitStrategy short_circuit =
+      Optimizations::ShortCircuitStrategy::Off,
+    size_t equality_switch_min_chain = 0,
+    Optimizations::EqualitySwitchKeys equality_switch_keys =
+      Optimizations::EqualitySwitchKeys::All,
+    std::shared_ptr<const Optimizations::AtomOrder> atom_order = nullptr,
+    Optimizations::SplitGranularity split_granularity =
+      Optimizations::SplitGranularity::Atoms,
+    Optimizations::LeafCapFallback leaf_cap_fallback =
+      Optimizations::LeafCapFallback::Direct,
+    Optimizations::TreeReduction tree_reduction = Optimizations::TreeReduction::Leaves) {
     ZoneScopedN("Bench::add_query");
     std::optional<CEQL::Query> parsed_query;
     {
@@ -173,7 +176,8 @@ class BenchEvaluator {
         equality_switch_keys,
         std::move(atom_order),
         split_granularity,
-        leaf_cap_fallback);
+        leaf_cap_fallback,
+        tree_reduction);
     }
     if (keep_predicate_copy) {
       // A cheap copy (shared_ptrs) that send_all_split evaluates on its own.

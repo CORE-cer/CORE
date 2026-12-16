@@ -20,6 +20,7 @@
 #include "core_server/internal/optimizations/predicate_evaluation_strategy.hpp"
 #include "core_server/internal/optimizations/split_granularity_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
+#include "core_server/internal/optimizations/tree_reduction_strategy.hpp"
 #include "shared/datatypes/catalog/datatypes.hpp"
 #include "shared/datatypes/catalog/stream_info.hpp"
 #include "shared/datatypes/event.hpp"
@@ -150,6 +151,22 @@ Interface::EngineOptions test_engine_options() {
   } else if (!cap_value.empty() && cap_value != "direct") {
     throw std::runtime_error("CORE_TEST_CAP_FALLBACK must be 'direct' or 'pred', got '"
                              + cap_value + "'");
+  }
+
+  // CORE_TEST_TREE_REDUCTION (backlog item 68): full also removes tests whose
+  // children are equal subtrees, dag does that and walks a shared diagram
+  // (leaves, or unset, is the default).
+  // NOLINTNEXTLINE(concurrency-mt-unsafe): read once, before any thread starts
+  const char* reduction = std::getenv("CORE_TEST_TREE_REDUCTION");
+  const std::string reduction_value = reduction == nullptr ? "" : reduction;
+  if (reduction_value == "full") {
+    options.tree_reduction = Optimizations::TreeReduction::EqualSubtrees;
+  } else if (reduction_value == "dag") {
+    options.tree_reduction = Optimizations::TreeReduction::Shared;
+  } else if (!reduction_value.empty() && reduction_value != "leaves") {
+    throw std::runtime_error(
+      "CORE_TEST_TREE_REDUCTION must be 'leaves', 'full' or 'dag', got '"
+      + reduction_value + "'");
   }
 
   // CORE_TEST_EQUALITY_SWITCH (backlog item 37): the shortest chain of

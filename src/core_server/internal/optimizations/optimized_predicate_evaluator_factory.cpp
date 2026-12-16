@@ -19,6 +19,7 @@
 #include "core_server/internal/optimizations/split_granularity_strategy.hpp"
 #include "core_server/internal/optimizations/string_equality_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
+#include "core_server/internal/optimizations/tree_reduction_strategy.hpp"
 
 // CORE_ENABLE_MINTERM_OPTIMIZATION is defined by CMake for THIS file only (see
 // set_source_files_properties in CMakeLists.txt), and never in a header: every
@@ -56,7 +57,8 @@ std::shared_ptr<OptimizedPredicateEvaluator> make_optimized_predicate_evaluator(
   EqualitySwitchKeys equality_switch_keys,
   std::shared_ptr<const AtomOrder> atom_order,
   SplitGranularity split_granularity,
-  LeafCapFallback leaf_cap_fallback) {
+  LeafCapFallback leaf_cap_fallback,
+  TreeReduction tree_reduction) {
   switch (strategy) {
     case PredicateEvaluationStrategy::Default:
       return nullptr;
@@ -76,7 +78,8 @@ std::shared_ptr<OptimizedPredicateEvaluator> make_optimized_predicate_evaluator(
         equality_switch_keys,
         std::move(atom_order),
         split_granularity,
-        leaf_cap_fallback);
+        leaf_cap_fallback,
+        tree_reduction);
 
       // Make the run self-documenting so a benchmark can confirm the
       // optimization was really active. (There is no logger when no server

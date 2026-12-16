@@ -25,6 +25,7 @@
 #include "core_server/internal/optimizations/split_granularity_strategy.hpp"
 #include "core_server/internal/optimizations/string_equality_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
+#include "core_server/internal/optimizations/tree_reduction_strategy.hpp"
 #include "shared/datatypes/aliases/event_type_id.hpp"
 #include "shared/datatypes/bitset.hpp"
 #include "shared/datatypes/eventWrapper.hpp"
@@ -121,7 +122,8 @@ struct PredicateEvaluator {
     Optimizations::SplitGranularity split_granularity =
       Optimizations::SplitGranularity::Atoms,
     Optimizations::LeafCapFallback leaf_cap_fallback =
-      Optimizations::LeafCapFallback::Direct)
+      Optimizations::LeafCapFallback::Direct,
+    Optimizations::TreeReduction tree_reduction = Optimizations::TreeReduction::Leaves)
       : PredicateEvaluator(to_shared(std::move(unique_predicates)),
                            strategy,
                            atom_ordering,
@@ -134,27 +136,30 @@ struct PredicateEvaluator {
                            equality_switch_keys,
                            std::move(atom_order),
                            split_granularity,
-                           leaf_cap_fallback) {}
+                           leaf_cap_fallback,
+                           tree_reduction) {}
 
   // The same, from predicates that are already shared (e.g. a test comparing
   // two evaluators built over the very same predicate objects).
-  PredicateEvaluator(std::vector<std::shared_ptr<CEA::PhysicalPredicate>> shared_predicates,
-                     Optimizations::PredicateEvaluationStrategy strategy,
-                     Optimizations::AtomOrderingStrategy atom_ordering,
-                     Optimizations::StringEqualityStrategy string_equality,
-                     Optimizations::TreeLayoutStrategy tree_layout,
-                     Optimizations::OpaqueAtomMergingStrategy opaque_atom_merging,
-                     const EvaluationContext& context,
-                     Optimizations::ShortCircuitStrategy short_circuit =
-                       Optimizations::ShortCircuitStrategy::Off,
-                     size_t equality_switch_min_chain = 0,
-                     Optimizations::EqualitySwitchKeys equality_switch_keys =
-                       Optimizations::EqualitySwitchKeys::All,
-                     std::shared_ptr<const Optimizations::AtomOrder> atom_order = nullptr,
-                     Optimizations::SplitGranularity split_granularity =
-                       Optimizations::SplitGranularity::Atoms,
-                     Optimizations::LeafCapFallback leaf_cap_fallback =
-                       Optimizations::LeafCapFallback::Direct)
+  PredicateEvaluator(
+    std::vector<std::shared_ptr<CEA::PhysicalPredicate>> shared_predicates,
+    Optimizations::PredicateEvaluationStrategy strategy,
+    Optimizations::AtomOrderingStrategy atom_ordering,
+    Optimizations::StringEqualityStrategy string_equality,
+    Optimizations::TreeLayoutStrategy tree_layout,
+    Optimizations::OpaqueAtomMergingStrategy opaque_atom_merging,
+    const EvaluationContext& context,
+    Optimizations::ShortCircuitStrategy short_circuit =
+      Optimizations::ShortCircuitStrategy::Off,
+    size_t equality_switch_min_chain = 0,
+    Optimizations::EqualitySwitchKeys equality_switch_keys =
+      Optimizations::EqualitySwitchKeys::All,
+    std::shared_ptr<const Optimizations::AtomOrder> atom_order = nullptr,
+    Optimizations::SplitGranularity split_granularity =
+      Optimizations::SplitGranularity::Atoms,
+    Optimizations::LeafCapFallback leaf_cap_fallback =
+      Optimizations::LeafCapFallback::Direct,
+    Optimizations::TreeReduction tree_reduction = Optimizations::TreeReduction::Leaves)
       : predicates(std::move(shared_predicates)), switches(context.switches) {
     optimized_evaluator = Optimizations::make_optimized_predicate_evaluator(
       strategy,
@@ -169,7 +174,8 @@ struct PredicateEvaluator {
       equality_switch_keys,
       std::move(atom_order),
       split_granularity,
-      leaf_cap_fallback);
+      leaf_cap_fallback,
+      tree_reduction);
     if (optimized_evaluator == nullptr) build_type_plans(context);
   }
 

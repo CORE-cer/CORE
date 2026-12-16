@@ -63,6 +63,7 @@
 #include "core_server/internal/optimizations/split_granularity_strategy.hpp"
 #include "core_server/internal/optimizations/string_equality_strategy.hpp"
 #include "core_server/internal/optimizations/tree_layout_strategy.hpp"
+#include "core_server/internal/optimizations/tree_reduction_strategy.hpp"
 #include "shared/datatypes/bitset.hpp"
 #include "shared/datatypes/eventWrapper.hpp"
 #include "test_support.hpp"
@@ -1273,6 +1274,109 @@ TEST_CASE("Random equality ladders give the baseline's bitsets with the equality
   // The generator must exercise the switch on most seeds.
   INFO("seeds with a switch: " << seeds_with_a_switch);
   if (kSeeds >= 50) REQUIRE(seeds_with_a_switch >= kSeeds / 3);
+}
+
+TEST_CASE("Random predicates give the baseline's bitsets with the full tree reduction",
+          "[MintermTreeEvaluator][Optimizations][Fuzz][FullReduction]") {
+  // TreeReduction (backlog item 68) on the random workloads, cycling through
+  // the short-circuit options and the layouts: EqualSubtrees and Shared must
+  // give the baseline's bitset for every event, through operator() and the
+  // by-reference path. Without the don't-care reduction (which promises no
+  // path), no event may take more decisions than with TreeReduction::Leaves.
+  // Then random equality ladders with +weak+lit and the equality switch, so
+  // the shared diagram's copied switches are exercised too.
+  const uint64_t kSeeds = seeds_to_run();
+  constexpr ShortCircuitStrategy kOptions[] = {ShortCircuitStrategy::Off,
+                                               ShortCircuitStrategy::SkipDecidedAtoms,
+                                               ShortCircuitStrategy::DontCareReduction,
+                                               ShortCircuitStrategy::Both};
+  constexpr TreeLayoutStrategy kLayouts[] = {TreeLayoutStrategy::PointerBranch,
+                                             TreeLayoutStrategy::PointerDirectEval,
+                                             TreeLayoutStrategy::ArrayCompact,
+                                             TreeLayoutStrategy::PointerBranch,
+                                             TreeLayoutStrategy::ArrayImplicit};
+  Evaluation::EngineSwitches by_reference;
+  by_reference.bitset_by_reference = true;
+  size_t seeds_where_a_test_went = 0;
+  for (uint64_t seed = 0; seed < kSeeds; seed++) {
+    bool wide = seed % 4 == 3;
+    RandomWorkload workload(seed, wide);
+    ParityChecker parity(workload.predicates(), kLeafCap);
+    const ShortCircuitStrategy option = kOptions[seed % 4];
+    const TreeLayoutStrategy layout = kLayouts[(seed / 4) % 5];
+    auto make = [&](TreeReduction reduction) {
+      return std::make_unique<MintermTreeEvaluator>(
+        parity.baseline.predicates,
+        kLeafCap,
+        AtomOrderingStrategy::AsDiscovered,
+        StringEqualityStrategy::Opaque,
+        layout,
+        OpaqueAtomMergingStrategy::Off,
+        Evaluation::EvaluationContext{by_reference, {}},
+        option,
+        /*equality_switch_min_chain=*/0,
+        EqualitySwitchKeys::All,
+        /*atom_order=*/nullptr,
+        SplitGranularity::Atoms,
+        LeafCapFallback::Direct,
+        reduction);
+    };
+    auto leaves = make(TreeReduction::Leaves);
+    auto full = make(TreeReduction::EqualSubtrees);
+    auto shared = make(TreeReduction::Shared);
+
+    INFO("seed " << seed << (wide ? " (wide ints)" : " (narrow ints)"));
+    INFO("predicates:\n" << parity.baseline.to_string());
+    INFO(full->describe());
+    INFO(shared->describe());
+    bool shorter = false;
+    Bitset scratch;
+    for (int i = 0; i < kEventsPerSeed; i++) {
+      auto event = workload.event();
+      INFO("random event #" << i);
+      Bitset expected = parity.baseline(event);
+      REQUIRE((*full)(event) == expected);
+      REQUIRE((*shared)(event) == expected);
+      REQUIRE(full->evaluate(event, scratch) == expected);
+      REQUIRE(shared->evaluate(event, scratch) == expected);
+      const size_t before = leaves->debug_path_length(event);
+      const size_t after = full->debug_path_length(event);
+      REQUIRE(shared->debug_path_length(event) == after);
+      if (!reduces_dont_cares(option)) REQUIRE(after <= before);
+      if (after < before) shorter = true;
+    }
+    if (shorter) seeds_where_a_test_went++;
+  }
+  INFO("seeds where some event took fewer decisions: " << seeds_where_a_test_went);
+  if (kSeeds >= 50) REQUIRE(seeds_where_a_test_went > 0);
+
+  for (uint64_t seed = 0; seed < kSeeds; seed++) {
+    RandomLadderFilter generator(seed);
+    std::string filter = generator.filter();
+    INFO("ladder seed " << seed << ", filter: " << filter);
+    Evaluation::EngineSwitches switches;
+    switches.specialize_weak_attributes = true;
+    switches.inline_literal_comparisons = true;
+    switches.fold_type_checks = seed % 2 == 0;
+    switches.bitset_by_reference = seed % 2 == 0;
+    CeqlParityChecker parity(filter,
+                             process_catalog,
+                             StringEqualityStrategy::InternedEquality,
+                             OpaqueAtomMergingStrategy::StructurallyIdentical,
+                             TreeLayoutStrategy::PointerBranch,
+                             switches,
+                             kOptions[seed % 4],
+                             /*equality_switch_min_chain=*/2,
+                             EqualitySwitchKeys::All,
+                             /*atom_order=*/nullptr,
+                             SplitGranularity::Atoms,
+                             LeafCapFallback::Direct,
+                             TreeReduction::Shared);
+    for (int i = 0; i < 100; i++) {
+      auto event = generator.event();
+      parity.check(event, "random event #" + std::to_string(i));
+    }
+  }
 }
 
 }  // namespace CORE::Internal::Optimizations::MintermTree::UnitTests

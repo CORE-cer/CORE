@@ -133,7 +133,8 @@ class PartitionByQuery : public GenericQuery {
       options.equality_switch_keys,
       options.atom_order,
       options.split_granularity,
-      options.leaf_cap_fallback);
+      options.leaf_cap_fallback,
+      options.tree_reduction);
 
     // Stage 3: Convert CEQL formula to logical CEA
     auto visitor = Internal::CEQL::FormulaToLogicalCEA(this->query_catalog);
