@@ -6,6 +6,13 @@ study (item 51) raises about the trees the engine actually builds:
   * Would OBDD rule R1 (share identical subgraphs, i.e. turn the tree into a
     DAG, as an ADD/MTBDD package does through its unique table) make the
     trees smaller? -> internal nodes before vs after hash-consing.
+  * And with R2 applied too, at every level (backlog item 68)? `reduce()`
+    only removes a node whose two children are LEAVES with the same answer;
+    a node whose two children are equal SUBTREES is a test that cannot change
+    any answer either. R1 + R2 bottom-up until nothing changes is the reduced
+    OBDD: the unique smallest diagram for the function the tree computes and
+    its order (Bryant). -> internal nodes and path depths after R2 alone (a
+    smaller tree, shorter paths) and after R1 + R2 (the DAG).
   * How many different answers does a tree hold? -> distinct leaf bitsets
     (a lower bound on the terminals of ANY diagram for the same predicates,
     shared or not).
@@ -231,6 +238,47 @@ def hash_consed_size(root: Node) -> tuple[int, int]:
     return len(unique) - leaves, leaves
 
 
+def fully_reduced(root: Node) -> tuple[Node, int, int]:
+    """R1 + R2 applied bottom-up until nothing changes (backlog item 68).
+
+    One post-order pass with a unique table, as a BDD package builds: each
+    subtree gets an id, equal leaves (same answer) and equal nodes (same
+    atom, same child ids) get the same id (R1), and a node whose two
+    children get the same id IS that child (R2: its test cannot change any
+    answer). Because ids are given after the children are reduced, one pass
+    reaches the fixpoint: an R2 removal that makes two subtrees equal is seen
+    by their parent.
+
+    Returns (the R2-reduced tree, rebuilt as a tree so its paths can be
+    counted, internal nodes of the DAG after R1 + R2, its leaves). Atoms are
+    identified by their printed text: two atoms printed alike are taken as
+    the same test (they are the same condition), which is what an engine
+    pass keyed on the atom's formula would do too."""
+    unique: dict[tuple, int] = {}
+    rebuilt: dict[int, Node] = {}
+
+    def visit(node: Node) -> int:
+        if node.is_leaf():
+            key = ("leaf", node.answer)
+        else:
+            t, f = visit(node.true), visit(node.false)
+            if t == f:
+                return t  # R2: the test does not matter here
+            key = ("node", node.atom, t, f)
+        if key not in unique:
+            unique[key] = len(unique)
+            rebuilt[unique[key]] = (Node(answer=node.answer) if node.is_leaf()
+                                    else Node(atom=node.atom, true=rebuilt[key[2]],
+                                              false=rebuilt[key[3]]))
+        return unique[key]
+
+    root_id = visit(root)
+    # Every id in the table is part of the DAG: each one is either the root,
+    # a child in its parent's key, or handed up unchanged by an R2 removal.
+    leaves = sum(1 for k in unique if k[0] == "leaf")
+    return rebuilt[root_id], len(unique) - leaves, leaves
+
+
 def components(items: list, links) -> list[list]:
     """Connected components (union-find) of `items`, where links(a) gives the
     keys an item carries and two items sharing a key are connected."""
@@ -263,6 +311,8 @@ def census_row(tree: EventTypeTree, names: list[str]) -> dict:
     leaves = len(all_paths)
     internal = leaves - 1  # a full binary tree
     shared_internal, shared_leaves = hash_consed_size(tree.root)
+    r2_root, full_internal, full_leaves = fully_reduced(tree.root)
+    r2_depths = [len(p) for p, _ in paths(r2_root)]
     atoms = sorted({a for p, _ in all_paths for a, _ in p})
     groups = components(atoms, lambda a: attributes_in(a, names))
     # Each group's path count: the distinct projections of the tree's paths
@@ -283,6 +333,11 @@ def census_row(tree: EventTypeTree, names: list[str]) -> dict:
         "distinct_answers": len({a for _, a in all_paths}),
         "shared_internal": shared_internal,
         "shared_leaves": shared_leaves,
+        "r2_internal": len(r2_depths) - 1,
+        "r2_mean_depth": round(sum(r2_depths) / len(r2_depths), 2),
+        "r2_max_depth": max(r2_depths),
+        "full_internal": full_internal,
+        "full_leaves": full_leaves,
         "atoms": len(atoms),
         "groups": len(groups),
         "group_sizes": " ".join(str(len(g)) for g in sorted(groups, key=len, reverse=True)),
@@ -306,7 +361,8 @@ def direct_row(predicates, names) -> dict:
 
 FIELDS = ["set", "dataset", "query", "strategy", "event_type", "status",
           "leaves", "internal", "max_depth", "mean_depth", "distinct_answers",
-          "shared_internal", "shared_leaves", "atoms", "groups", "group_sizes",
+          "shared_internal", "shared_leaves", "r2_internal", "r2_mean_depth",
+          "r2_max_depth", "full_internal", "full_leaves", "atoms", "groups", "group_sizes",
           "group_paths", "product_of_groups", "sum_of_groups", "reason"]
 
 
@@ -366,7 +422,7 @@ def main() -> int:
 def report(rows: list[dict], strategies: list[str]) -> str:
     """CENSUS.md: per strategy and query set, what R1 sharing and a
     per-group decomposition would change, plus every fallback."""
-    md = ["# Minterm tree structure census (backlog item 51)", "",
+    md = ["# Minterm tree structure census (backlog items 51 and 68)", "",
           "Per event type's tree. `R1` = internal nodes after sharing identical "
           "subtrees (a DAG / MTBDD with the same order), as a share of the tree's. "
           "`groups` = independent atom groups (no shared attribute). "
@@ -394,6 +450,43 @@ def report(rows: list[dict], strategies: list[str]) -> str:
                 f"{answers} / {sum(leaves)} | {len(multi)} | "
                 f"{sum(r['leaves'] for r in multi)} -> {sum(r['sum_of_groups'] for r in multi)} |")
         md.append("")
+        # Item 68: R2 at every level, and R1 + R2 (the reduced OBDD).
+        md += ["Full reduction (item 68): internal nodes after R2 at every level "
+               "(still a tree) and after R1 + R2 (the DAG); mean depth is over the "
+               "tree's paths, unweighted (no events).", "",
+               "| set | trees | internal | after R1 | after R2 | after R1 + R2 | "
+               "trees where R2 fires | tree nodes removed by R2 | mean depth -> after R2 |",
+               "|---|---|---|---|---|---|---|---|---|"]
+        for set_name in ("real", "syn"):
+            trees = [r for r in rows if r["strategy"] == strategy and r["set"] == set_name
+                     and r["status"] == "tree"]
+            if not trees:
+                continue
+            internal = sum(r["internal"] for r in trees)
+            r1 = sum(r["shared_internal"] for r in trees)
+            r2 = sum(r["r2_internal"] for r in trees)
+            full = sum(r["full_internal"] for r in trees)
+            fired = [r for r in trees if r["r2_internal"] < r["internal"]]
+            depth = sum(r["mean_depth"] for r in trees) / len(trees)
+            r2_depth = sum(r["r2_mean_depth"] for r in trees) / len(trees)
+            pct = lambda n: f"{n} ({n / max(internal, 1):.0%})"  # noqa: E731
+            md.append(f"| {set_name} | {len(trees)} | {internal} | {pct(r1)} | {pct(r2)} | "
+                      f"{pct(full)} | {len(fired)} | {internal - r2} | "
+                      f"{depth:.2f} -> {r2_depth:.2f} |")
+        md.append("")
+        fired = sorted((r for r in rows if r["strategy"] == strategy and r["status"] == "tree"
+                        and r["r2_internal"] < r["internal"]),
+                       key=lambda r: r["internal"] - r["r2_internal"], reverse=True)[:15]
+        if fired:
+            md += ["Trees where R2 removes most tests:", "",
+                   "| query | type | internal | after R2 | after R1 + R2 | mean / max depth | "
+                   "after R2 |", "|---|---|---|---|---|---|---|"]
+            for r in fired:
+                md.append(f"| {r['dataset']}/{r['query']} | {r['event_type']} | {r['internal']} | "
+                          f"{r['r2_internal']} | {r['full_internal']} | "
+                          f"{r['mean_depth']} / {r['max_depth']} | "
+                          f"{r['r2_mean_depth']} / {r['r2_max_depth']} |")
+            md.append("")
         big = sorted((r for r in rows if r["strategy"] == strategy and r["status"] == "tree"),
                      key=lambda r: r["leaves"], reverse=True)[:15]
         md += ["Largest trees:", "",
