@@ -23,7 +23,7 @@ Python. What it does and for whom: the product document (`documents.product`).
   in CI on every pull request; run it locally when a change touches many files or adds a new pattern.
 - `make fmt-check` and `make fmt` need clang-format 21, and `make tidy` clang-tidy 21, CI's versions: other versions
   format some code differently, and clang-tidy 23 adds checks that fail on code CI accepts (`LLVM_VERSION` in the
-  Makefile; roadmap).
+  Makefile; CORE-204).
 - `make pycer` rebuilds the Python bindings from scratch (about a minute). Plain `uv run pytest` does not rebuild
   them after C++ changes and can test stale bindings: the `make e2e*` targets rebuild first.
 - `make test-files` runs the unit tests of the given test files only (Catch2 tags each test case with its file's
@@ -95,6 +95,9 @@ What weighs most here, besides the reviewer's defaults:
 ## Merge requests
 
 - `gh` is signed in as the person who runs the step: everything it posts is in their name.
+- A pull request ends its body with a `Closes #<issue number>` line for each card its branch carries: the spec's or
+  the fix's, and the card of every fix made later on that branch (`/fix` adds its line with `gh pr edit <N> --body-file
+  <file>` when it makes the title again). The merge then closes each issue, and the board moves it to Done.
 - Titles follow conventional commits (`feat:`, `fix:`, `chore:`, `docs:`, `test:`, `refactor:`), as AGENTS.md says.
 - CodeRabbit reviews a pull request only when someone comments `@coderabbitai review` (`.coderabbit.yaml`); its
   comments are read with the people's at `/6-code-review`.
@@ -107,7 +110,25 @@ None. A merge into the base branch is the release; a GitHub release publishes `p
 
 ## Tracker
 
-None.
+A card is an issue of this repository, on the CORE board (github.com/orgs/CORE-cer/projects/3), worked with the
+project's own skill.
+
+- A card's key is `CORE-<issue number>`: `CORE-184` is issue #184. Branches, spec folders and card lines carry the
+  key; a pull request's body and GitHub's own links carry `#184`.
+- The board is kept light: a title, a short body (what is wrong or wanted, and why) and a type are all a new card
+  takes. No estimates, iterations or required assignees.
+- **Ready means planned**: Backlog holds cards with no plan yet, specs being written included. `/3-plan`'s handoff
+  asks to move the card to Ready, and that yes is the yes to build: `/4-build` waits for no column.
+- **Done is GitHub's move**: the merge closes the issue (see Merge requests) and the board moves a closed issue to
+  Done. No step moves a card there.
+- **A fix's card reaches In Review through the board**: litespec moves a fix's card only at its start, and the board's
+  "Pull request linked to issue" workflow moves it to In Review when the pull request that closes it opens.
+- A small fix needs no card. A bug someone reported already has one: its issue, typed `Bug` (its type is set on
+  GitHub when it lacks one, so the grill finds it).
+- Specs numbered before the board (`specs/001-not-operator/`) keep their numbers.
+- **Work ahead lives on the board**, not in a roadmap file: a card per item. Backlog's order is the ranking, the top
+  first, and a person ranks it by dragging. A goal is a milestone grouping cards ("CEQL operators", "CI and tooling");
+  a card may have none. A part a spec splits off becomes a card in Backlog.
 
 ## Pipeline
 
@@ -120,7 +141,7 @@ None.
 - **check** runs `uv run --script .github/litespec/litespec_check.py`.
 
 The scripts are litespec's own, copied unchanged from the settings' version into `.github/litespec/`, because
-litespec's repository is private and this repository's pipeline can't clone it (roadmap: Make litespec public). When
+litespec's repository is private and this repository's pipeline can't clone it (CORE-187). When
 `version` moves, copy that version's scripts there. Once litespec is public, the jobs clone it instead (`git clone -q
 --depth 1 --branch v<version> https://github.com/nicobuzeta/litespec litespec`, then `litespec/scripts/…`) and the
 folder goes.
