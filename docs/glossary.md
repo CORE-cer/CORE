@@ -32,6 +32,10 @@ changes them.
 - **Complex event**: one result of a query: the events that together match it. _Avoid_: match, result (alone).
 - **Selection strategy**: which of the matching complex events a query reports (`ALL`, `ANY`, `NEXT`, `LAST`, `MAX`,
   `STRICT`).
+- **Atomic formula**: a formula that captures a single event: an event type, optionally `Stream>Event`, combined with
+  `AS`, `FILTER`, `OR`, `AND` and parentheses. The only formulas `NOT` accepts (Operators report, Section 3).
+- **NOT**: `NOT(α)` captures each event that its atomic formula α doesn't capture, and binds it to no variable: the
+  event counts toward the complex event's interval but never appears in it. _Avoid_: negation (alone), unless.
 - **Time window**: how far apart the events of one complex event may be (`WITHIN`): in time, in number of events
   (`WITHIN 1000 EVENTS`), or in an attribute's values.
 - **Quarantine**: how a stream's events are held before evaluation so that events arriving out of order are

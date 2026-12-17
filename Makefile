@@ -7,6 +7,7 @@
 #   K            pytest -k expression for the e2e targets (use single quotes inside it, not double)
 #   CLANG_FORMAT the clang-format binary; must be version 21, as in CI. Found as clang-format-21 on PATH, or in
 #                /usr/lib/llvm21/bin (Arch's clang21 package), else clang-format
+#   CLANG_TIDY   the clang-tidy binary; must be version 21, as in CI. Found the same way as CLANG_FORMAT
 
 BUILD_TYPE ?= Debug
 COMPILER   ?= clang-libstdcxx
@@ -14,9 +15,10 @@ SANITIZER  ?=
 FILES      ?=
 K          ?=
 
-CLANG_FORMAT_VERSION := 21
-CLANG_FORMAT ?= $(or $(shell command -v clang-format-$(CLANG_FORMAT_VERSION) 2>/dev/null),$(wildcard /usr/lib/llvm$(CLANG_FORMAT_VERSION)/bin/clang-format),clang-format)
-export CLANG_FORMAT
+LLVM_VERSION := 21
+CLANG_FORMAT ?= $(or $(shell command -v clang-format-$(LLVM_VERSION) 2>/dev/null),$(wildcard /usr/lib/llvm$(LLVM_VERSION)/bin/clang-format),clang-format)
+CLANG_TIDY   ?= $(or $(shell command -v clang-tidy-$(LLVM_VERSION) 2>/dev/null),$(wildcard /usr/lib/llvm$(LLVM_VERSION)/bin/clang-tidy),clang-tidy)
+export CLANG_FORMAT CLANG_TIDY
 
 SCRIPT_FLAGS := -b $(BUILD_TYPE) -c $(COMPILER) $(if $(SANITIZER),-s $(SANITIZER))
 PYTEST       := .venv/bin/python -m pytest
@@ -43,7 +45,7 @@ FILE_TAGS := $(subst $(SPACE),$(COMMA),$(strip $(foreach f,$(FILES),[$(HASH)$(ba
 .NOTPARALLEL:
 .DEFAULT_GOAL := help
 
-.PHONY: help install build grammar test test-files valgrind fmt fmt-check clang-format-version tidy \
+.PHONY: help install build grammar test test-files valgrind fmt fmt-check clang-format-version clang-tidy-version tidy \
         pycer e2e e2e-online e2e-asan e2e-tsan check compile-commands
 
 help: ## List the targets
@@ -69,9 +71,15 @@ valgrind: ## Build, then run the unit tests under valgrind
 	scripts/build_and_valgrind.sh $(SCRIPT_FLAGS)
 
 clang-format-version:
-	@$(CLANG_FORMAT) --version | grep -q 'version $(CLANG_FORMAT_VERSION)\.' || { \
-	  echo "clang-format $(CLANG_FORMAT_VERSION) is required (CI's version); '$(CLANG_FORMAT)' is: $$($(CLANG_FORMAT) --version)"; \
-	  echo "Install clang-format-$(CLANG_FORMAT_VERSION), or point CLANG_FORMAT at one (e.g. CLANG_FORMAT=/path/to/clang-format)."; \
+	@$(CLANG_FORMAT) --version | grep -q 'version $(LLVM_VERSION)\.' || { \
+	  echo "clang-format $(LLVM_VERSION) is required (CI's version); '$(CLANG_FORMAT)' is: $$($(CLANG_FORMAT) --version)"; \
+	  echo "Install clang-format-$(LLVM_VERSION), or point CLANG_FORMAT at one (e.g. CLANG_FORMAT=/path/to/clang-format)."; \
+	  exit 1; }
+
+clang-tidy-version:
+	@$(CLANG_TIDY) --version | grep -q 'version $(LLVM_VERSION)\.' || { \
+	  echo "clang-tidy $(LLVM_VERSION) is required (CI's version); '$(CLANG_TIDY)' is: $$($(CLANG_TIDY) --version)"; \
+	  echo "Install clang-tidy-$(LLVM_VERSION), or point CLANG_TIDY at one (e.g. CLANG_TIDY=/path/to/clang-tidy)."; \
 	  exit 1; }
 
 fmt: clang-format-version ## Reformat src/ in place
@@ -80,7 +88,7 @@ fmt: clang-format-version ## Reformat src/ in place
 fmt-check: clang-format-version ## Fail if any file in src/ isn't formatted; changes nothing
 	$(SOURCES) | xargs -0 $(CLANG_FORMAT) --dry-run --Werror -style=file
 
-tidy: ## Run clang-tidy over src/ (slow)
+tidy: clang-tidy-version ## Run clang-tidy over src/ (slow)
 	scripts/clang_tidy_check_all_files.sh $(SCRIPT_FLAGS)
 
 pycer: ## Build and reinstall the Python bindings (SANITIZER; BUILD_TYPE only if given)

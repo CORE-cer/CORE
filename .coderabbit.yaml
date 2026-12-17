@@ -1,0 +1,6 @@
+# CodeRabbit reviews a pull request only when asked: comment `@coderabbitai review` (or `@coderabbitai full review`).
+# inheritance keeps the web app's repository and organization settings for every key this file leaves out.
+inheritance: true
+reviews:
+  auto_review:
+    enabled: false

@@ -30,9 +30,46 @@ Nothing.
    and reports numbers without comparing them with `main`. Decide what regression fails it (constitution II).
 6. **Online e2e tests in CI without a sanitizer**: CI runs online mode only under the sanitizers, and only for the
    bluesky datasets; add a full online run to the `build-pycer` job.
+7. **The NEXT and LAST operators**: `docs/papers/Operators_report.pdf`, Section 3, defines `NEXT(α)` and `LAST(α)`
+   on atomic formulas through `NOT`, so they build on `NOT`. Open question: both names are already selection
+   strategies (`SELECT NEXT …`, `SELECT LAST …`); the operators need other names, or the grammar must tell them apart.
 
 ## Later (not ordered)
 
+- **`AND` between formulas outside `NOT`**: `AND` is accepted only inside `NOT` (decision 0001), though its
+  construction (`CEA::Intersection`) works on any two formulas; outside, it is a grammar alternative in `cel_formula`
+  and its visit. What it needs first: a benchmark, since outside `NOT` the product automaton is what runs per event
+  and its states multiply (constitution II); checks with `;`, `+`, `:+`, time windows and the selection strategies;
+  and whether the strict meaning (both sides bind the same variables) still fits, since `(BUY ; SELL AS s) AND
+  (BUY ; SELL)` would capture nothing.
+- **`AND` of a stream-qualified event and an unqualified one**: inside `NOT`, `Stock>SELL AND SELL` captures nothing,
+  because `Stock>SELL` binds one more variable than `SELL`, so `NOT(Stock>SELL AND SELL)` captures every event. It
+  follows the paper's strict `AND`; check whether users expect the two sides to agree, which would mean changing how
+  stream-qualified events are bound.
+- **Reject queries where a variable crosses `NOT`'s boundary**: `NOT` binds nothing, and the paper reads a filter on
+  a variable that binds nothing as true. So in `BUY ; NOT(SELL AS s) FILTER s[price > 100]` the filter never applies;
+  in `BUY AS b ; NOT(SELL FILTER b[price > 100])` the inner filter doesn't compare against the outer `b`; and
+  `SELECT s … WHERE BUY ; NOT(SELL AS s)` always outputs `s` empty. An error would catch these likely mistakes, at the
+  cost of going beyond the paper.
+- **An `AS` variable holds only its own operand's events**: when the parser checks a filter's attributes, the
+  variable of `AS` is given every event read since the last `AS`, not only those of its operand, so in `BUY ; SELL AS
+  s` (and `NOT(BUY OR SELL AS s …)`) `s` holds `BUY` as well, and a filter on `s` naming an attribute only `BUY` has
+  passes the check (`WhereVisitor`'s `visitAs_cel_formula` and `visitAtomic_cel_formula_as`). An enclosing `AS`, as
+  in `(BUY ; SELL AS s) AS t`, gets nothing from inside. Fixing it rejects such queries, which parse today.
+- **Say why the formula inside `NOT` isn't atomic**: `NOT(BUY : SELL)`, `NOT(BUY+)` and `NOT(NOT(SELL))` give the
+  parser's generic syntax error at the offending token; an error saying that `NOT` accepts only atomic formulas would
+  tell the author the rule.
+- **LLVM 23 for formatting and static analysis**: CI, `make fmt` and `make tidy` pin clang-format and clang-tidy 21
+  (`LLVM_VERSION` in the Makefile, the workflows' LLVM apt source). clang-tidy 23 adds checks that `.clang-tidy`'s
+  `bugprone-*` turns on and that fail on code as it is (`bugprone-signed-bitwise`,
+  `bugprone-unsafe-to-allow-exceptions`), and clang-format 23 may format some code differently. Moving means fixing or
+  turning off those checks, reformatting `src/` in one commit, and LLVM's apt repository for 23 in every workflow;
+  it goes well with CI on Ubuntu 26.04. Pinning them through `uv` instead would make the move a version bump: PyPI
+  publishes both tools as wheels (`clang-format`, `clang-tidy`), so a dependency group in `pyproject.toml` locks the
+  version in `uv.lock` for every developer and CI, and the Makefile and workflows call `uv run clang-format` and `uv
+  run clang-tidy` (the `CLANG_FORMAT` and `CLANG_TIDY` lookups and the workflows' LLVM step for them go). Check first
+  that the clang-tidy wheel finds the compiler's builtin headers on this code. The compiler and clangd stay outside
+  it: CI builds with clang 21 and gcc 14, and clangd is each person's editor.
 - **CI on Ubuntu 26.04**: the workflows are pinned to `ubuntu-24.04`, since they install clang 21 from LLVM's 24.04
   (noble) repository; on `ubuntu-latest` (26.04) the thread sanitizer e2e job failed before running any test, with
   pytest given its own script as a test path. Moving means LLVM's repository for 26.04, then the sanitizer jobs again.
