@@ -1,8 +1,6 @@
 #pragma once
 #include <cassert>
 #include <cstddef>
-#include <functional>
-#include <iostream>
 #include <memory>
 #include <optional>
 #include <string>
@@ -10,7 +8,6 @@
 #include <tracy/Tracy.hpp>
 #include <type_traits>
 
-#include "core_server/internal/evaluation/physical_predicate/accessor.hpp"
 #include "math_expr.hpp"
 #include "shared/datatypes/eventWrapper.hpp"
 
@@ -27,19 +24,17 @@ class Attribute : public MathExpr<GlobalType> {
                             std::string,
                             char>::type stored_string;
 
-  Accessor<LocalType> accessor;
-
-  Attribute(size_t pos, Accessor<LocalType> accessor) : pos(pos), accessor(accessor) {}
+  Attribute(size_t pos) : pos(pos) {}
 
   std::unique_ptr<MathExpr<GlobalType>> clone() const override {
-    return std::make_unique<Attribute<GlobalType, LocalType>>(pos, accessor);
+    return std::make_unique<Attribute<GlobalType, LocalType>>(pos);
   }
 
   ~Attribute() override = default;
 
   std::optional<GlobalType> eval(Types::EventWrapper& event) override {
     ZoneScopedN("Attribute::eval(event)");
-    auto val = accessor(event, pos);
+    auto val = event.get_attribute_at_index<LocalType>(pos);
     if (!val.has_value()) {
       return std::nullopt;
     } else if constexpr (std::is_same_v<GlobalType, LocalType>) {

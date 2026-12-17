@@ -208,7 +208,9 @@ class PartitionByQuery : public GenericQuery {
 
     for (const auto& tuple_index : tuple_indexes) {
       auto value = event.get_attribute_clone_at_index(tuple_index);
-      tuple_values.emplace_back(std::move(value));
+      if (value) {
+        tuple_values.emplace_back(std::move(value));
+      }
     }
 
     // Create partition key and look up evaluator index

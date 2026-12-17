@@ -6,13 +6,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <ctime>
-#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "core_server/internal/evaluation/physical_predicate/to_core_type.hpp"
 #include "quill/Frontend.h"
 #include "quill/LogMacros.h"
 #include "quill/Logger.h"
@@ -110,14 +110,40 @@ class EventWrapper {
     return event->get_event_type_id();
   }
 
-  const Value* get_attribute_at_index(std::size_t attribute_index) {
+  template <typename T>
+  std::optional<T> get_attribute_at_index(std::size_t attribute_index) {
     LOG_TRACE_L3(logger,
                  "Getting attribute at index {} from EventWrapper with id {}",
                  attribute_index,
                  id);
     assert(!moved);
     assert(attribute_index < event->attributes.size());
-    return event->attributes[attribute_index].get();
+
+    auto value_ptr = event->attributes[attribute_index].get();
+    auto* optional_attr = dynamic_cast<const Types::OptionalValue*>(value_ptr);
+
+    // Not optional
+    if (optional_attr == nullptr) {
+      const auto* value = dynamic_cast<const typename Internal::CEA::ToCoreType<T>::type*>(
+        value_ptr);
+      if (value == nullptr) {
+        return std::nullopt;
+      }
+      return value->val;
+    }
+
+    // Optional empty
+    if (optional_attr->val == nullptr) {
+      return std::nullopt;
+    }
+
+    // Optional not empty
+    const auto* value = dynamic_cast<const typename Internal::CEA::ToCoreType<T>::type*>(
+      optional_attr->val.get());
+    if (value == nullptr) {
+      return std::nullopt;
+    }
+    return value->val;
   }
 
   std::unique_ptr<Types::Value> get_attribute_clone_at_index(std::size_t attribute_index) {
@@ -127,9 +153,16 @@ class EventWrapper {
                  id);
     assert(!moved);
     assert(attribute_index < event->attributes.size());
-    const Types::Value& val = *(event->attributes)[attribute_index];
+    const std::unique_ptr<Types::Value>& val = (event->attributes)[attribute_index];
 
-    return val.clone();
+    if (auto optional = dynamic_cast<OptionalValue*>(val.get())) {
+      if (optional->val) {
+        return optional->val->clone();
+      } else {
+        return nullptr;
+      }
+    }
+    return val->clone();
   }
 
   std::chrono::time_point<ClockType> get_received_time() const {

@@ -29,6 +29,8 @@
 #include "shared/datatypes/event.hpp"
 #include "shared/datatypes/eventWrapper.hpp"
 #include "shared/datatypes/parsing/stream_info_parsed.hpp"
+#include "shared/datatypes/value.hpp"
+#include "shared/exceptions/parsing/invalid_event_exception.hpp"
 #include "shared/logging/setup.hpp"
 
 namespace CORE::Internal::Interface {
@@ -118,6 +120,20 @@ class Backend {
     send_event_to_queries(stream_id, {std::make_shared<Types::Event>(event)});
   }
 
+  void check_optionals(const Types::EventWrapper& event) {
+    Types::UniqueEventTypeId event_type_id = event.get_unique_event_type_id();
+    std::optional<const Types::EventInfo> event_info = catalog.get_event_info(
+      event_type_id);
+    auto& event_ = event.event;
+    for (auto i = 0; i < event_->attributes.size(); ++i) {
+      if (dynamic_cast<Types::OptionalValue*>(event_->attributes[i].get())
+          && !event_info->attributes_info[i].optional) {
+        throw InvalidEventException(
+          "Attribute is missing and was not declared as optional.");
+      }
+    }
+  }
+
   void send_event_to_queries(Types::StreamTypeId stream_id,
                              const Types::EventWrapper&& event) {
     ZoneScopedN("Backend::send_event_to_queries");
@@ -126,6 +142,7 @@ class Backend {
                  "Backend::send_event_to_queries",
                  event.get_unique_event_type_id(),
                  stream_id);
+    check_optionals(event);
     quarantine_manager.send_event_to_queries(stream_id, std::move(event));
   }
 

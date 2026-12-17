@@ -2,8 +2,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <functional>
-#include <optional>
 #include <set>
 #include <sstream>
 #include <string>
@@ -13,7 +11,6 @@
 
 #include "cassert"
 #include "comparison_type.hpp"
-#include "core_server/internal/evaluation/physical_predicate/accessor.hpp"
 #include "physical_predicate.hpp"
 #include "shared/datatypes/eventWrapper.hpp"
 #include "truth_value.hpp"
@@ -48,7 +45,7 @@ class CompareWithConstant : public PhysicalPredicate {
 
   TruthValue eval(Types::EventWrapper& event) override {
     ZoneScopedN("CompareWithConstant::eval()");
-    auto attribute_val = OptionalAttributeAccessor<ValueType>::get(event, pos_to_compare);
+    auto attribute_val = event.get_attribute_at_index<ValueType>(pos_to_compare);
     if (!attribute_val.has_value())
       return TruthValue::UNKNOWN;
     else if constexpr (Comp == ComparisonType::EQUALS)

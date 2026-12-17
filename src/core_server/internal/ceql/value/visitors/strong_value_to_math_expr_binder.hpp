@@ -15,7 +15,6 @@
 #include "core_server/internal/ceql/value/integer_literal.hpp"
 #include "core_server/internal/ceql/value/long_literal.hpp"
 #include "core_server/internal/ceql/value/string_literal.hpp"
-#include "core_server/internal/evaluation/physical_predicate/accessor.hpp"
 #include "core_server/internal/evaluation/physical_predicate/math_expr/attribute.hpp"
 #include "core_server/internal/evaluation/physical_predicate/math_expr/literal.hpp"
 #include "core_server/internal/evaluation/physical_predicate/math_expr/math_expr.hpp"
@@ -45,21 +44,21 @@ class StrongValueToMathExprBinder {
     Types::AttributeInfo info = event_info.attributes_info[id];
     switch (info.value_type) {
       case Types::INT64:
-        return get_attribute_expr<int64_t>(info, id);
+        return std::make_unique<CEA::Attribute<Type, int64_t>>(id);
       case Types::DOUBLE:
-        return get_attribute_expr<double>(info, id);
+        return std::make_unique<CEA::Attribute<Type, double>>(id);
       case Types::BOOL:
-        return get_attribute_expr<bool>(info, id);
+        return std::make_unique<CEA::Attribute<Type, bool>>(id);
       case Types::STRING_VIEW:
         if constexpr (std::is_same_v<Type, std::string_view>) {
-          return get_attribute_expr<std::string_view>(info, id);
+          return std::make_unique<CEA::Attribute<std::string_view, std::string_view>>(id);
         } else {
           assert(false && "Global type is not std::string_view and local is.");
           return {};
         }
       case Types::DATE:
         if constexpr (std::is_same_v<Type, std::time_t>) {
-          return get_attribute_expr<std::time_t>(info, id);
+          return std::make_unique<CEA::Attribute<std::time_t, std::time_t>>(id);
         } else {
           assert(false && "Global type is not std::time_t and local is.");
           return {};
@@ -69,15 +68,6 @@ class StrongValueToMathExprBinder {
                && "Some AttributeType is not coded inside the Attribute Visitation in Value To Math Expr.");
         return {};
     }
-  }
-
-  template <typename LocalType>
-  std::unique_ptr<CEA::Attribute<Type, LocalType>>
-  get_attribute_expr(Types::AttributeInfo& attribute_info, size_t id) const {
-    CEA::Accessor<LocalType> accessor = attribute_info.optional
-                                          ? &CEA::OptionalAttributeAccessor<LocalType>::get
-                                          : &CEA::AttributeAccessor<LocalType>::get;
-    return std::make_unique<CEA::Attribute<Type, LocalType>>(id, accessor);
   }
 
   std::unique_ptr<CEA::MathExpr<Type>> bind_string_literal(StringLiteral&) const {

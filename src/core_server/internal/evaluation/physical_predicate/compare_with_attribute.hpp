@@ -10,7 +10,6 @@
 
 #include "cassert"
 #include "comparison_type.hpp"
-#include "core_server/internal/evaluation/physical_predicate/accessor.hpp"
 #include "physical_predicate.hpp"
 #include "shared/datatypes/eventWrapper.hpp"
 #include "truth_value.hpp"
@@ -22,20 +21,10 @@ class CompareWithAttribute : public PhysicalPredicate {
  private:
   size_t first_pos;
   size_t second_pos;
-  Accessor<LeftValueType> left_accessor;
-  Accessor<RightValueType> right_accessor;
 
  public:
-  CompareWithAttribute(uint64_t event_type_id,
-                       size_t first_pos,
-                       size_t second_pos,
-                       Accessor<LeftValueType> left_accessor,
-                       Accessor<RightValueType> right_accessor)
-      : PhysicalPredicate(event_type_id),
-        first_pos(first_pos),
-        second_pos(second_pos),
-        left_accessor(left_accessor),
-        right_accessor(right_accessor) {}
+  CompareWithAttribute(uint64_t event_type_id, size_t first_pos, size_t second_pos)
+      : PhysicalPredicate(event_type_id), first_pos(first_pos), second_pos(second_pos) {}
 
   CompareWithAttribute(std::set<uint64_t> admissible_event_types,
                        size_t first_pos,
@@ -48,8 +37,8 @@ class CompareWithAttribute : public PhysicalPredicate {
 
   TruthValue eval(Types::EventWrapper& event) override {
     ZoneScopedN("CompareWithAttribute::eval()");
-    auto pos1 = left_accessor(event, first_pos);
-    auto pos2 = right_accessor(event, second_pos);
+    auto pos1 = event.get_attribute_at_index<LeftValueType>(first_pos);
+    auto pos2 = event.get_attribute_at_index<RightValueType>(second_pos);
 
     if constexpr (!std::is_same_v<LeftValueType, RightValueType>
                   && (std::is_same_v<LeftValueType, std::string_view>
