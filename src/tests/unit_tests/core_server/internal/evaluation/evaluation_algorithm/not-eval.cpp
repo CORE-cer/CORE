@@ -670,7 +670,7 @@ constexpr uint64_t POST = 2;
 // Runs a query over the stream Stock (SELL and BUY) and the stream News
 // (POST), both with the attributes name, price and time.
 struct NotQueryRunner {
-  Internal::Interface::Backend<> backend;
+  Internal::Interface::Backend<> backend{test_engine_options()};
   DirectOutputTestResultHandler* result_handler = nullptr;
   Types::StreamInfo stock_info;
   Types::StreamInfo news_info;
