@@ -30,6 +30,8 @@ K_STRICT    : S T R I C T;
 K_UNLESS    : U N L E S S;
 K_WHERE     : W H E R E;
 K_WITHIN    : W I T H I N;
+K_UPDATE    : U P D A T E;
+K_ADD       : A D D;
 
 PERCENT : '%';
 PLUS    : '+';
@@ -66,6 +68,11 @@ COLON : ':' ;
 IDENTIFIER
  :  '`' (~'`' | '``')* '`'
  | [a-zA-Z_] [a-zA-Z_0-9]*
+ ;
+
+FILTER_IDENTIFIER
+ :  '`' (~'`' | '``')* '`'
+ | '@' [a-zA-Z_0-9]*
  ;
 
 FLOAT_LITERAL

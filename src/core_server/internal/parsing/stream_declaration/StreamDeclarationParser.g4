@@ -21,10 +21,15 @@ core_stmt
 
 core_declaration
  : stream_declaration
+ | stream_update
  ;
 
 stream_declaration
  : K_CREATE K_STREAM stream_name '{' event_list '}'
+ ;
+
+stream_update
+ : K_UPDATE K_STREAM stream_name K_EVENT event_name K_ADD '{' filter_declaration_list '}'
  ;
 
 event_list
@@ -40,8 +45,16 @@ attribute_dec_list
  | attribute_declaration ( ',' attribute_declaration )*
  ;
 
+filter_declaration_list
+ : filter_declaration ( ',' filter_declaration )*
+ ;
+
 attribute_declaration
  : attribute_name ':' datatype
+ ;
+
+filter_declaration
+ : filter_name ':' datatype
  ;
 
 datatype
@@ -64,6 +77,10 @@ stream_name
 
 attribute_name
  : any_name
+ ;
+
+filter_name
+ : FILTER_IDENTIFIER
  ;
 
 any_name
