@@ -42,15 +42,23 @@ class InRangePredicate : public PhysicalPredicate {
 
   TruthValue eval(Types::EventWrapper& event) override {
     auto left_value = left->eval(event);
-    auto lower_value = lower_bound->eval(event);
-    auto upper_value = upper_bound->eval(event);
-    if (!left_value.has_value() || !lower_value.has_value() || !upper_value.has_value()) {
+    if (!left_value.has_value()) {
       return TruthValue::UNKNOWN;
     }
-    return (left_value.value() >= lower_value.value())
-               && (left_value.value() <= upper_value.value())
-             ? TruthValue::TRUE
-             : TruthValue::FALSE;
+    auto lower_value = lower_bound->eval(event);
+    if (!lower_value.has_value()) {
+      return TruthValue::UNKNOWN;
+    }
+    if (left_value.value() < lower_value.value()) {
+      return TruthValue::FALSE;
+    }
+
+    auto upper_value = upper_bound->eval(event);
+    if (!upper_value.has_value()) {
+      return TruthValue::UNKNOWN;
+    }
+    return (left_value.value() <= upper_value.value()) ? TruthValue::TRUE
+                                                       : TruthValue::FALSE;
   }
 
   std::string to_string() const override {

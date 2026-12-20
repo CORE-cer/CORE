@@ -40,14 +40,14 @@ class CompareWithAttribute : public PhysicalPredicate {
     auto pos1 = event.get_attribute_at_index<LeftValueType>(first_pos);
     auto pos2 = event.get_attribute_at_index<RightValueType>(second_pos);
 
+    if (!pos1.has_value() || !pos2.has_value()) {
+      return TruthValue::UNKNOWN;
+    }
     if constexpr (!std::is_same_v<LeftValueType, RightValueType>
                   && (std::is_same_v<LeftValueType, std::string_view>
                       || std::is_same_v<RightValueType, std::string_view>)) {
       return TruthValue::FALSE;  // Cannot compare string with non string.
     } else {
-      if (!pos1.has_value() || !pos2.has_value()) {
-        return TruthValue::UNKNOWN;
-      }
       if constexpr (Comp == ComparisonType::EQUALS)
         return pos1 == pos2 ? TRUE : FALSE;
       else if constexpr (Comp == ComparisonType::GREATER)

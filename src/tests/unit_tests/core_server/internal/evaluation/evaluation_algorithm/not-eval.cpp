@@ -19,7 +19,7 @@ namespace CORE::Internal::Evaluation::UnitTests {
 TEST_CASE("Evaluation of NOT on the example stream of the papers") {
   Internal::Interface::Backend<> backend;
 
-  Types::StreamInfo stream_info = primary_time_stock_declaration(backend);
+  Types::StreamInfo stream_info = basic_stock_declaration(backend);
 
   std::string string_query =
     "SELECT * FROM Stock\n"
@@ -114,7 +114,7 @@ TEST_CASE("Evaluation of NOT on the example stream of the papers") {
 TEST_CASE("Evaluation of contiguos NOT query") {
   Internal::Interface::Backend<> backend;
 
-  Types::StreamInfo stream_info = primary_time_stock_declaration(backend);
+  Types::StreamInfo stream_info = basic_stock_declaration(backend);
 
   std::string string_query =
     "SELECT * FROM Stock\n"
@@ -191,7 +191,7 @@ TEST_CASE("Evaluation of contiguos NOT query") {
 TEST_CASE("Evaluation of NOT in a more complex query") {
   Internal::Interface::Backend<> backend;
 
-  Types::StreamInfo stream_info = primary_time_stock_declaration(backend);
+  Types::StreamInfo stream_info = basic_stock_declaration(backend);
 
   std::string string_query =
     "SELECT * FROM Stock\n"
@@ -309,7 +309,7 @@ TEST_CASE("Evaluation of NOT in a more complex query") {
 TEST_CASE("Evaluation of sequencing NOT query") {
   Internal::Interface::Backend<> backend;
 
-  Types::StreamInfo stream_info = primary_time_stock_declaration(backend);
+  Types::StreamInfo stream_info = basic_stock_declaration(backend);
 
   std::string string_query =
     "SELECT * FROM Stock\n"
@@ -422,7 +422,8 @@ TEST_CASE("Evaluation of sequencing NOT query") {
 TEST_CASE("Evaluation of contiguos interspersed NOT query") {
   Internal::Interface::Backend<> backend;
 
-  Types::StreamInfo stream_info = primary_time_stock_declaration(backend);
+  // Types::StreamInfo stream_info = primary_time_stock_declaration(backend);
+  Types::StreamInfo stream_info = basic_stock_declaration(backend);
 
   std::string string_query =
     "SELECT * FROM Stock\n"
@@ -512,7 +513,7 @@ TEST_CASE("Evaluation of contiguos interspersed NOT query") {
 TEST_CASE("Evaluation of NOT FILTER query") {
   Internal::Interface::Backend<> backend;
 
-  Types::StreamInfo stream_info = primary_time_stock_declaration(backend);
+  Types::StreamInfo stream_info = basic_stock_declaration(backend);
 
   std::string string_query =
     "SELECT * FROM Stock\n"
@@ -577,7 +578,7 @@ TEST_CASE("Evaluation of NOT FILTER query") {
 TEST_CASE("Evaluation of NOT query with +") {
   Internal::Interface::Backend<> backend;
 
-  Types::StreamInfo stream_info = primary_time_stock_declaration(backend);
+  Types::StreamInfo stream_info = basic_stock_declaration(backend);
 
   std::string string_query =
     "SELECT * FROM Stock\n"

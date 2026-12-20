@@ -300,21 +300,26 @@ struct OptionalValue final : public Value {
                           : std::make_unique<OptionalValue>(val->clone());
   }
 
-  // TODO:
   std::string to_string() const override {
-    if (val == nullptr) {
-      return "{}";
-    }
-    return val == nullptr ? "{}" : val->to_string();
+    return val == nullptr ? "empty" : val->to_string();
   }
 
-  std::string to_json() const override { return "OptionalValue()"; }
+  std::string to_json() const override { return to_string(); }
 
-  std::string get_type() const override { return "OptionalValue()"; }
+  std::string get_type() const override {
+    return val == nullptr ? "OptionalValue()" : "OptionalValue(" + val->get_type() + ")";
+  }
 
   bool operator==(const Value& other) const override {
-    const auto* other_ptr = dynamic_cast<const OptionalValue*>(&other);
-    return other_ptr != nullptr && *this->val == *other_ptr->val;
+    if (val == nullptr) {
+      return false;
+    }
+
+    auto optional = dynamic_cast<const OptionalValue*>(&other);
+    if (optional == nullptr || optional->val == nullptr) {
+      return false;
+    }
+    return *val == *optional->val;
   }
 
   template <class Archive>

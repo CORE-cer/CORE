@@ -11,6 +11,7 @@
 #include "shared/datatypes/catalog/stream_info.hpp"
 #include "shared/datatypes/enumerator.hpp"
 #include "shared/datatypes/event.hpp"
+#include "shared/datatypes/parsing/stream_info_parsed.hpp"
 #include "shared/datatypes/value.hpp"
 #include "tests/unit_tests/core_server/internal/evaluation/evaluation_algorithm/common.hpp"
 
@@ -1876,6 +1877,74 @@ TEST_CASE("Evaluation with strongly typed filter continuous sequencing") {
   REQUIRE(is_the_same_as(output.complex_events[0].events[1], 0, "MSFT", 80));
 }
 
+TEST_CASE("Evaluation with optional attributes", "[tmp]") {
+  Internal::Interface::Backend<> backend;
+
+  std::string stream =
+    "CREATE STREAM Stock {\n"
+    "    EVENT SELL {\n"
+    "        name: string,\n"
+    "        price: int OPTIONAL\n"
+    "    }\n"
+    "}";
+
+  CORE::Types::StreamInfoParsed parsed_stream = backend.parse_stream(stream);
+  CORE::Types::StreamInfo stream_info = backend.add_stream_type(std::move(parsed_stream));
+
+  std::string string_query =
+    "SELECT msft, intl, amzn FROM Stock\n"
+    "WHERE SELL as msft; SELL as intl; SELL as amzn\n"
+    "FILTER msft[name='MSFT']\n"
+    "    AND intl[name='INTL']\n"
+    "    AND amzn[name='AMZN' AND price<100]";
+
+  CEQL::Query parsed_query = backend.parse_sent_query(string_query);
+
+  std::unique_ptr<DirectOutputTestResultHandler>
+    result_handler_ptr = std::make_unique<DirectOutputTestResultHandler>(
+      QueryCatalog(backend.get_catalog_reference(), parsed_query));
+  DirectOutputTestResultHandler& result_handler = *result_handler_ptr;
+
+  backend.declare_query(std::move(parsed_query), std::move(result_handler_ptr));
+
+  Types::Event event;
+  Types::Enumerator output;
+
+  event = {0,
+           {std::make_shared<Types::StringValue>("MSFT"),
+            std::make_shared<Types::OptionalValue>(
+              std::make_unique<Types::IntValue>(100))}};
+  backend.send_event_to_queries(0, event);
+  output = result_handler.get_enumerator();
+  REQUIRE(output.complex_events.size() == 0);
+
+  event = {0,
+           {std::make_shared<Types::StringValue>("INTL"),
+            std::make_shared<Types::OptionalValue>(
+              std::make_unique<Types::IntValue>(200))}};
+  backend.send_event_to_queries(0, event);
+  output = result_handler.get_enumerator();
+  REQUIRE(output.complex_events.size() == 0);
+
+  event = {0,
+           {std::make_shared<Types::StringValue>("AMZN"),
+            std::make_shared<Types::OptionalValue>()}};
+  backend.send_event_to_queries(0, event);
+  output = result_handler.get_enumerator();
+  REQUIRE(output.complex_events.size() == 0);
+
+  event = {0,
+           {std::make_shared<Types::StringValue>("AMZN"),
+            std::make_shared<Types::OptionalValue>(std::make_unique<Types::IntValue>(80))}};
+  backend.send_event_to_queries(0, event);
+  output = result_handler.get_enumerator();
+  REQUIRE(output.complex_events.size() == 1);
+
+  INFO(output.complex_events[0].to_string());
+  REQUIRE(is_the_same_as(output.complex_events[0].events[0], 0, "MSFT", 100));
+  REQUIRE(is_the_same_as(output.complex_events[0].events[1], 0, "INTL", 200));
+  REQUIRE(is_the_same_as(output.complex_events[0].events[2], 0, "AMZN", 80));
+}
 }  // namespace CORE::Internal::Evaluation::UnitTests
 
 // NOLINTEND(bugprone-chained-comparison)

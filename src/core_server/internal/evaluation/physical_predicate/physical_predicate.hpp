@@ -26,7 +26,6 @@ class PhysicalPredicate {
 
   PhysicalPredicate() : admits_any_event_type(true) {}
 
-  // TODO: return bool?
   TruthValue operator()(Types::EventWrapper& event) {
     // admits_any_event_type is second in the condition because it is rare
     // that the operator() will be used on such a type.

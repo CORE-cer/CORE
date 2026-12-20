@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 
 #include "core_server/internal/evaluation/physical_predicate/math_expr/math_expr.hpp"

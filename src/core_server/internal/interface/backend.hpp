@@ -30,6 +30,7 @@
 #include "shared/datatypes/eventWrapper.hpp"
 #include "shared/datatypes/parsing/stream_info_parsed.hpp"
 #include "shared/datatypes/value.hpp"
+#include "shared/exceptions/parsing/event_not_defined_exception.hpp"
 #include "shared/exceptions/parsing/invalid_event_exception.hpp"
 #include "shared/logging/setup.hpp"
 
@@ -124,9 +125,18 @@ class Backend {
     Types::UniqueEventTypeId event_type_id = event.get_unique_event_type_id();
     std::optional<const Types::EventInfo> event_info = catalog.get_event_info(
       event_type_id);
-    auto& event_ = event.event;
-    for (auto i = 0; i < event_->attributes.size(); ++i) {
-      if (dynamic_cast<Types::OptionalValue*>(event_->attributes[i].get())
+    if (!event_info.has_value()) {
+      throw EventNotDefinedException("Event is not defined.");
+    }
+    auto& event_ref = event.event;
+    if (event_ref->attributes.size() != event_info->attributes_info.size()) {
+      throw InvalidEventException("Expected "
+                                  + std::to_string(event_info->attributes_info.size())
+                                  + " attributes, but received "
+                                  + std::to_string(event_ref->attributes.size()) + ".");
+    }
+    for (auto i = 0; i < event_ref->attributes.size(); ++i) {
+      if (dynamic_cast<Types::OptionalValue*>(event_ref->attributes[i].get())
           && !event_info->attributes_info[i].optional) {
         throw InvalidEventException(
           "Attribute is missing and was not declared as optional.");
