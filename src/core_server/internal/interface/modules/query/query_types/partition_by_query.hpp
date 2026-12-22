@@ -157,9 +157,21 @@ class PartitionByQuery : public GenericQuery {
       return {};
     }
 
+    std::vector<std::unique_ptr<const Types::Value>> tuple_values = {};
+    tuple_values.reserve(tuple_indexes->value().size());
+
+    for (const auto& tuple_index : tuple_indexes->value()) {
+      auto value = event.get_attribute_clone_at_index(tuple_index);
+      // return  nullopt if one of the attributes is empty
+      if (value == nullptr) {
+        return {};
+      }
+      tuple_values.emplace_back(std::move(value));
+    }
+
     // Find or create evaluator for this partition and delegate processing
-    size_t evaluator_idx = find_or_create_evaluator_index_from_tuple_indexes(
-      event, tuple_indexes->value());
+    size_t evaluator_idx = find_or_create_evaluator_index_from_tuple_values(
+      event, std::move(tuple_values));
     return evaluator->process_event(std::move(event), evaluator_idx);
   }
 
@@ -199,20 +211,9 @@ class PartitionByQuery : public GenericQuery {
   /**
    * @brief Maps specific attribute values to an evaluator index, creating new partitions as needed.
    */
-  size_t
-  find_or_create_evaluator_index_from_tuple_indexes(Types::EventWrapper& event,
-                                                    std::vector<uint64_t>& tuple_indexes) {
-    // Extract partition key values from the event
-    std::vector<std::unique_ptr<const Types::Value>> tuple_values = {};
-    tuple_values.reserve(tuple_indexes.size());  // Avoid reallocations
-
-    for (const auto& tuple_index : tuple_indexes) {
-      auto value = event.get_attribute_clone_at_index(tuple_index);
-      if (value) {
-        tuple_values.emplace_back(std::move(value));
-      }
-    }
-
+  size_t find_or_create_evaluator_index_from_tuple_values(
+    Types::EventWrapper& event,
+    std::vector<std::unique_ptr<const Types::Value>>&& tuple_values) {
     // Create partition key and look up evaluator index
     TupleValuesKey tuple_values_key(std::move(tuple_values));
     if (auto evaluator_it = partition_by_attrs_to_evaluator_idx.find(tuple_values_key);

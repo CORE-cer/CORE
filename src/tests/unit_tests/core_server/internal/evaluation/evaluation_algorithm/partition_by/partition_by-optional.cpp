@@ -65,9 +65,7 @@ TEST_CASE("Evaluation with partition-by and optional values", "[tmp]") {
   backend.send_event_to_queries(0, event);
   output = result_handler.get_enumerator();
 
-  REQUIRE(output.complex_events.size() == 1);
-  REQUIRE(output.complex_events[0].events.size() == 1);
-  REQUIRE(is_the_same_as(output.complex_events[0].events[0], 0, "empty", 80));
+  REQUIRE(output.complex_events.size() == 0);
 
   event = {0,
            {std::make_shared<Types::OptionalValue>(
@@ -93,13 +91,6 @@ TEST_CASE("Evaluation with partition-by and optional values", "[tmp]") {
   backend.send_event_to_queries(0, event);
   output = result_handler.get_enumerator();
 
-  REQUIRE(output.complex_events.size() == 2);
-  INFO(output.complex_events[0].to_string());
-  INFO(output.complex_events[1].to_string());
-  REQUIRE(output.complex_events[0].events.size() == 1);
-  REQUIRE(is_the_same_as(output.complex_events[0].events[0], 0, "empty", 200));
-  REQUIRE(output.complex_events[1].events.size() == 2);
-  REQUIRE(is_the_same_as(output.complex_events[1].events[0], 0, "empty", 80));
-  REQUIRE(is_the_same_as(output.complex_events[1].events[1], 0, "empty", 200));
+  REQUIRE(output.complex_events.size() == 0);
 }
 }  // namespace CORE::Internal::Evaluation::UnitTests
