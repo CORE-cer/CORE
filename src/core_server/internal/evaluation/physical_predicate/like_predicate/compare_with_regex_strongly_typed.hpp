@@ -4,12 +4,14 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "core_server/internal/evaluation/physical_predicate/physical_predicate.hpp"
+#include "core_server/internal/evaluation/physical_predicate/truth_value.hpp"
 #include "shared/datatypes/eventWrapper.hpp"
-#include "shared/datatypes/value.hpp"
 
 namespace CORE::Internal::CEA {
 class CompareWithRegexStronglyTyped : public PhysicalPredicate {
@@ -29,10 +31,14 @@ class CompareWithRegexStronglyTyped : public PhysicalPredicate {
 
   ~CompareWithRegexStronglyTyped() override = default;
 
-  bool eval(Types::EventWrapper& event) override {
-    const Types::StringValue
-      attribute_val = event.get_attribute_at_index<Types::StringValue>(pos_to_compare);
-    return re2::RE2::PartialMatch(attribute_val.val, regex_compiled);
+  TruthValue eval(Types::EventWrapper& event) override {
+    auto attribute_val = event.get_attribute_at_index<std::string_view>(pos_to_compare);
+    if (!attribute_val.has_value()) {
+      return TruthValue::UNKNOWN;
+    }
+    return re2::RE2::PartialMatch(attribute_val.value(), regex_compiled)
+             ? TruthValue::TRUE
+             : TruthValue::FALSE;
   }
 
   std::string to_string() const override {

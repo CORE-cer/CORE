@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "core_server/internal/ceql/cel_formula/predicate/and_predicate.hpp"
+#include "core_server/internal/ceql/cel_formula/predicate/has_predicate.hpp"
 #include "core_server/internal/ceql/cel_formula/predicate/in_range_predicate.hpp"
 #include "core_server/internal/ceql/cel_formula/predicate/inequality_predicate.hpp"
 #include "core_server/internal/ceql/cel_formula/predicate/like_predicate.hpp"
@@ -26,6 +27,7 @@
 #include "core_server/internal/evaluation/physical_predicate/and_predicate.hpp"
 #include "core_server/internal/evaluation/physical_predicate/compare_math_exprs.hpp"
 #include "core_server/internal/evaluation/physical_predicate/comparison_type.hpp"
+#include "core_server/internal/evaluation/physical_predicate/has_predicate.hpp"
 #include "core_server/internal/evaluation/physical_predicate/in_range_predicate.hpp"
 #include "core_server/internal/evaluation/physical_predicate/like_predicate/compare_with_regex_weakly_typed.hpp"
 #include "core_server/internal/evaluation/physical_predicate/math_expr/literal.hpp"
@@ -201,6 +203,41 @@ class CEQLWeaklyTypedPredicateToCEAPredicate final : public PredicateVisitor {
     throw std::logic_error("visit ConstantBooleanPredicate not implemented.");
   }
 
+  void visit(HasPredicate& has_predicate) override {
+    ObtainCompatibleEventTypes determine_event_types(query_catalog);
+    has_predicate.math_expr->accept_visitor(determine_event_types);
+    std::set<Types::UniqueEventTypeId>
+      compatible_event_types = determine_event_types.get_compatible_event_types();
+
+    if (has_added_admissible_event_types) {
+      admissible_event_types = intersect(admissible_event_types, compatible_event_types);
+    } else {
+      admissible_event_types = compatible_event_types;
+      has_added_admissible_event_types = true;
+    }
+
+    has_predicate.math_expr->accept_visitor(final_data_type_visitor);
+    auto final_type = final_data_type_visitor.get_final_data_type();
+    switch (final_type) {
+      case FinalType::Integer:
+        predicate = create_has_predicate<int64_t>(has_predicate.math_expr);
+        break;
+      case FinalType::Double:
+        predicate = create_has_predicate<double>(has_predicate.math_expr);
+        break;
+      case FinalType::String:
+        predicate = create_has_predicate<std::string_view>(has_predicate.math_expr);
+        break;
+      case FinalType::Date:
+        predicate = create_has_predicate<std::time_t>(has_predicate.math_expr);
+        break;
+      case FinalType::Undetermined:
+        throw std::runtime_error("No type was deduced from Value");
+      case FinalType::Invalid:
+        throw std::runtime_error("Invalid mix of types in value");
+    }
+  }
+
  private:
   std::unique_ptr<CEA::PhysicalPredicate>
   compare_math_exprs(std::unique_ptr<CEQL::Value>& left,
@@ -330,6 +367,13 @@ class CEQLWeaklyTypedPredicateToCEAPredicate final : public PredicateVisitor {
       std::move(get_expr<ValueType>(left)),
       std::move(get_expr<ValueType>(lower_bound)),
       std::move(get_expr<ValueType>(upper_bound)));
+  }
+
+  template <typename ValueType>
+  std::unique_ptr<CEA::HasPredicate<ValueType>>
+  create_has_predicate(std::unique_ptr<CEQL::Value>& math_expr) {
+    return std::make_unique<CEA::HasPredicate<ValueType>>(admissible_event_types,
+                                                          get_expr<ValueType>(math_expr));
   }
 
   static std::set<Types::UniqueEventTypeId>

@@ -20,6 +20,7 @@
 #include "core_server/internal/ceql/cel_formula/formula/filter_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/formula.hpp"
 #include "core_server/internal/ceql/cel_formula/predicate/and_predicate.hpp"
+#include "core_server/internal/ceql/cel_formula/predicate/has_predicate.hpp"
 #include "core_server/internal/ceql/cel_formula/predicate/in_predicate.hpp"
 #include "core_server/internal/ceql/cel_formula/predicate/in_range_predicate.hpp"
 #include "core_server/internal/ceql/cel_formula/predicate/inequality_predicate.hpp"
@@ -457,6 +458,18 @@ TEST_CASE("Like", "[Predicate]") {
   std::unique_ptr<Predicate> predicate = parse_predicate(query);
   auto expected_predicate = make_unique<LikePredicate>(make_unique<Attribute>("temp"),
                                                        make_unique<StringLiteral>(".*"));
+  INFO("Expected: " + expected_predicate->to_string());
+  INFO("Got: " + predicate->to_string());
+  REQUIRE(predicate->equals(expected_predicate.get()));
+}
+
+// HasPredicate
+
+TEST_CASE("HAS math_expr", "[Predicate]") {
+  auto query = create_query("t2[has temp]");
+  std::unique_ptr<Predicate> predicate = parse_predicate(query);
+  auto expected_predicate = make_unique<HasPredicate>(make_unique<Attribute>("temp"));
+
   INFO("Expected: " + expected_predicate->to_string());
   INFO("Got: " + predicate->to_string());
   REQUIRE(predicate->equals(expected_predicate.get()));

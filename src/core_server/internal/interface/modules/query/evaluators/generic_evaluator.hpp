@@ -56,7 +56,10 @@ class GenericEvaluator {
                                                           time_window.attribute_name);
         }
         uint64_t attribute_index = indexes[event_type_id];
-        time = event.get_attribute_at_index<Types::IntValue>(attribute_index).val;
+
+        auto time_opt = event.get_attribute_at_index<int64_t>(attribute_index);
+        assert(time_opt.has_value());
+        time = *time_opt;
         break;
       }
       default:

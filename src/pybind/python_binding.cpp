@@ -24,6 +24,7 @@
 #include <functional>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -36,6 +37,7 @@
 #include "core_server/library/server.hpp"
 #include "core_server/library/server_config.hpp"
 #include "core_streamer/streamer.hpp"
+#include "shared/datatypes/aliases/event_type_id.hpp"
 #include "shared/datatypes/aliases/port_number.hpp"
 #include "shared/datatypes/aliases/stream_type_id.hpp"
 #include "shared/datatypes/catalog/attribute_info.hpp"
@@ -56,6 +58,7 @@
 #include "shared/exceptions/parsing/event_name_already_declared_exception.hpp"
 #include "shared/exceptions/parsing/event_not_defined_exception.hpp"
 #include "shared/exceptions/parsing/event_not_in_stream_exception.hpp"
+#include "shared/exceptions/parsing/invalid_event_exception.hpp"
 #include "shared/exceptions/parsing/parsing_syntax_exception.hpp"
 #include "shared/exceptions/parsing/stream_name_already_declared_exception.hpp"
 #include "shared/exceptions/parsing/stream_not_found_exception.hpp"
@@ -276,6 +279,17 @@ class PyOnlineServerWrapper {
   Types::PortNumber get_stream_listener_port() const { return stream_listener_port; }
 };
 
+Types::Event create_event(Types::UniqueEventTypeId event_type_id,
+                          std::vector<std::shared_ptr<Types::Value>> attributes,
+                          std::optional<Types::IntValue> primary_time = {}) {
+  for (auto i = 0; i < attributes.size(); ++i) {
+    if (attributes[i] == nullptr) {
+      attributes[i] = std::make_unique<Types::OptionalValue>();
+    }
+  }
+  return {event_type_id, attributes, primary_time};
+}
+
 NB_MODULE(pycer, m) {
   // clang-format off
         m.doc() = "CORE";
@@ -310,37 +324,57 @@ NB_MODULE(pycer, m) {
         nb::class_<Types::DateValue, Types::Value>(m, "PyDateValue")
             .def(nb::init<std::time_t>());
 
+        nb::class_<Types::OptionalValue, Types::Value>(m, "PyOptionalValue")
+            .def(nb::init<>())
+            .def("__init__", [](Types::OptionalValue* self, Types::Value* value) {
+              new (self) Types::OptionalValue(value->clone());
+            });
+
         nb::class_<Types::AttributeInfo>(m, "PyAttributeInfo")
             .def(nb::init<std::string, Types::ValueTypes>())
             .def_ro("name", &Types::AttributeInfo::name)
             .def_ro("value_type", &Types::AttributeInfo::value_type);
 
         nb::class_<Types::Event>(m, "PyEvent")
-            .def(nb::init<uint64_t, std::vector<std::shared_ptr<Types::Value>>>())
+            .def("__init__", [](Types::Event* self, Types::UniqueEventTypeId event_type_id,
+                          std::vector<std::shared_ptr<Types::Value>> attributes) {
+              new (self) Types::Event(create_event(event_type_id, attributes));
+            })
+            .def("__init__", [](Types::Event* self, Types::UniqueEventTypeId event_type_id,
+                          std::vector<std::shared_ptr<Types::Value>> attributes, Types::IntValue primary_time) {
+              new (self) Types::Event(create_event(event_type_id, attributes, primary_time));
+            })
             .def(nb::init<uint64_t, std::vector<std::shared_ptr<Types::Value>>, Types::IntValue>())
             .def("get_event_type_id", &Types::Event::get_event_type_id)
             .def_ro("variable_name", &Types::Event::variable_name)
             .def("get_attributes_as_list", [](const Types::Event& self) {
                 nb::list result;
                 for (const auto& attr : self.attributes) {
+                    // Unwrap optional
+                    Types::Value* attr_ptr = attr.get();
+                    if (auto* ov = dynamic_cast<const Types::OptionalValue*>(attr_ptr)) {
+                      attr_ptr = ov->val.get();
+                    }
                     // Convert Value* to Python native types
-                    if (auto* iv = dynamic_cast<const Types::IntValue*>(attr.get())) {
+                    if (auto* iv = dynamic_cast<const Types::IntValue*>(attr_ptr)) {
                         result.append(iv->val);
-                    } else if (auto* dv = dynamic_cast<const Types::DoubleValue*>(attr.get())) {
+                    } else if (auto* dv = dynamic_cast<const Types::DoubleValue*>(attr_ptr)) {
                         result.append(dv->val);
-                    } else if (auto* sv = dynamic_cast<const Types::StringValue*>(attr.get())) {
+                    } else if (auto* sv = dynamic_cast<const Types::StringValue*>(attr_ptr)) {
                         result.append(sv->val);
-                    } else if (auto* bv = dynamic_cast<const Types::BoolValue*>(attr.get())) {
+                    } else if (auto* bv = dynamic_cast<const Types::BoolValue*>(attr_ptr)) {
                         result.append(bv->val);
-                    } else if (auto* dtv = dynamic_cast<const Types::DateValue*>(attr.get())) {
+                    } else if (auto* dtv = dynamic_cast<const Types::DateValue*>(attr_ptr)) {
                         result.append(dtv->val);
+                    } else if (attr_ptr == nullptr) {
+                        result.append(nb::none());
                     } else {
                         result.append(attr->to_string());
                     }
                 }
                 return result;
             },
-            nb::sig("def get_attributes_as_list(self) -> list[int | float | str | bool]"));
+            nb::sig("def get_attributes_as_list(self) -> list[int | float | str | bool | None]"));
 
         nb::class_<Types::EventInfoParsed>(m, "PyEventInfoParsed")
             .def(nb::init<std::string, std::vector<Types::AttributeInfo>>())
@@ -487,6 +521,7 @@ NB_MODULE(pycer, m) {
         nb::exception<StreamNameAlreadyDeclaredException>(m, "PyStreamNameAlreadyDeclaredException");
         nb::exception<StreamNotFoundException>(m, "PyStreamNotFoundException");
         nb::exception<WarningException>(m, "PyWarningException");
+        nb::exception<InvalidEventException>(m, "PyInvalidEventException");
   // clang-format on
 }
 }  // namespace CORE

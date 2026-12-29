@@ -2,12 +2,12 @@
 #include <cassert>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <tracy/Tracy.hpp>
 #include <type_traits>
 
-#include "core_server/internal/evaluation/physical_predicate/compare_with_attribute.hpp"
 #include "math_expr.hpp"
 #include "shared/datatypes/eventWrapper.hpp"
 
@@ -32,17 +32,18 @@ class Attribute : public MathExpr<GlobalType> {
 
   ~Attribute() override = default;
 
-  GlobalType eval(Types::EventWrapper& event) override {
+  std::optional<GlobalType> eval(Types::EventWrapper& event) override {
     ZoneScopedN("Attribute::eval(event)");
-    const typename ToCoreType<LocalType>::type&
-      val = event.get_attribute_at_index<typename ToCoreType<LocalType>::type>(pos);
-    if constexpr (std::is_same_v<GlobalType, LocalType>) {
-      return val.val;
+    auto val = event.get_attribute_at_index<LocalType>(pos);
+    if (!val.has_value()) {
+      return std::nullopt;
+    } else if constexpr (std::is_same_v<GlobalType, LocalType>) {
+      return val;
     } else if constexpr (std::is_same_v<GlobalType, std::string_view>) {
-      stored_string = std::to_string(val.val);  // It is not a string already.
+      stored_string = std::to_string(val.value());  // It is not a string already.
       return stored_string;
     } else {
-      return static_cast<GlobalType>(val.val);
+      return static_cast<GlobalType>(val.value());
     }
   }
 

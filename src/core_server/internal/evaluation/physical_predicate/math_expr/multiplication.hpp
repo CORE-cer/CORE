@@ -1,40 +1,41 @@
 #pragma once
 #include <cassert>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
 
+#include "core_server/internal/evaluation/physical_predicate/math_expr/binary_math_expr.hpp"
 #include "math_expr.hpp"
-#include "shared/datatypes/eventWrapper.hpp"
 
 namespace CORE::Internal::CEA {
 
 template <typename Type>
-class Multiplication : public MathExpr<Type> {
+class Multiplication : public BinaryMathExpr<Type> {
  public:
-  std::unique_ptr<MathExpr<Type>> left;
-  std::unique_ptr<MathExpr<Type>> right;
   virtual ~Multiplication() = default;
 
   Multiplication(std::unique_ptr<MathExpr<Type>>&& left,
                  std::unique_ptr<MathExpr<Type>>&& right)
-      : left(std::move(left)), right(std::move(right)) {}
+      : BinaryMathExpr<Type>(std::move(left), std::move(right)) {}
 
   std::unique_ptr<MathExpr<Type>> clone() const override {
-    return std::make_unique<Multiplication<Type>>(left->clone(), right->clone());
+    return std::make_unique<Multiplication<Type>>(this->left->clone(),
+                                                  this->right->clone());
   }
 
-  Type eval(Types::EventWrapper& event) override {
+  std::optional<Type> compute(Type left_value, Type right_value) override {
     if constexpr (!std::is_arithmetic<Type>::value) {
       assert(false && "Multiplication is only valid for arithmetic vals");
       throw std::logic_error("Minus is only valid for arithmetic vals");
-    } else
-      return left->eval(event) * right->eval(event);
+    } else {
+      return left_value * right_value;
+    }
   }
 
   std::string to_string() const override {
-    return "(" + left->to_string() + " * " + right->to_string() + ")";
+    return "(" + this->left->to_string() + " * " + this->right->to_string() + ")";
   }
 };
 }  // namespace CORE::Internal::CEA

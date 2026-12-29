@@ -96,6 +96,7 @@ class StrongValueToMathExprBinder {
     }
   }
 
+  // TODO: E[1 + 1.0 == 2] fails assertion
   std::unique_ptr<CEA::MathExpr<Type>>
   bind_integer_literal(IntegerLiteral& literal) const {
     if constexpr (std::is_same_v<Type, int64_t>) {
