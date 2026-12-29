@@ -365,6 +365,18 @@ public:
     virtual std::any accept(antlr4::tree::ParseTreeVisitor *visitor) override;
   };
 
+  class  Next_cel_formulaContext : public Cel_formulaContext {
+  public:
+    Next_cel_formulaContext(Cel_formulaContext *ctx);
+
+    antlr4::tree::TerminalNode *K_NEXT();
+    antlr4::tree::TerminalNode *LEFT_PARENTHESIS();
+    Atomic_cel_formulaContext *atomic_cel_formula();
+    antlr4::tree::TerminalNode *RIGHT_PARENTHESIS();
+
+    virtual std::any accept(antlr4::tree::ParseTreeVisitor *visitor) override;
+  };
+
   class  Or_cel_formulaContext : public Cel_formulaContext {
   public:
     Or_cel_formulaContext(Cel_formulaContext *ctx);

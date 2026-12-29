@@ -51,17 +51,26 @@ review; each section after is written as its review happens (`skills/3-plan/revi
 
 ### Technical choices
 
-[- YYYY-MM-DD T0xx [ask|note]: the choice, instead of the alternative turned down — why — cost if wrong → confirmed
-YYYY-MM-DD, or overruled YYYY-MM-DD: what instead (`ask` only)]
+- 2026-12-29 T001 [note]: `QueryRunner` summarizes a complex event by its interval and its events' times, which the tests set to their positions, instead of comparing event types and attributes — one comparison states a check's whole output — cost if wrong: test code only.
+- 2026-12-29 T009 [note]: the listed formula is cut from the catalog's query text after `Where `, and the rewritten query is built from it, instead of rewriting the whole listed text, which this spec doesn't promise reads back (D4) — cost if wrong: test code only.
 
 ### Demos
 
-[- US1 (YYYY-MM-DD): the command or address tried → what it showed, in one line; never the raw output]
+- US1 (2026-12-29): passed make check — `BUY : NEXT(SELL)` over US1.1's events in `PyOfflineServer` printed two complex
+  events, each BUY with the SELL at 2 (intervals print as arrival times); with `FILTER SELL[price > 65]` after `NEXT`,
+  over US1.10's events, none
 
 ### Checks
 
-[- <extra check> (US1, or the step, YYYY-MM-DD): the result, and what was read or why (litespec's
-`docs/extra-checks.md#record`), "not needed" included. Delete the heading when the rules have no extra checks.]
+- e2e (US1, 2026-12-29): passed — `make e2e` in full: 125 passed, 6 skipped (the online tests); `stocks` `q12_*`
+  (`SELECT LAST`) included
+- sanitizers (US1, 2026-12-29): passed — the unit tests under address and thread (204 and 9 test cases each),
+  `make e2e-asan` and `make e2e-tsan` (20 queries each), no sanitizer report
+- benchmark (US1, 2026-12-29): passed — `benchmark_queries.py --dataset stocks`, Release, 37 queries, 3 repeats, twice
+  with the order swapped: `main` (3cab8dd8) 34.41 s and 34.64 s, the branch with US1 34.87 s and 34.63 s; best of the six
+  runs per query, summed: 33.85 s and 34.01 s (+0.5%), within the noise between rounds
+- plan Risks (US1, 2026-12-29): regenerating the parser gives the committed files, with no ANTLR warning; confirmed that
+  a `FILTER` on the right of `OR` reads back over both sides (CORE-233)
 
 ### Parked
 

@@ -14,6 +14,7 @@
 #include "core_server/internal/ceql/cel_formula/formula/event_type_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/filter_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/formula.hpp"
+#include "core_server/internal/ceql/cel_formula/formula/next_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/non_contiguous_iteration_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/non_contiguous_sequencing_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/not_formula.hpp"
@@ -145,6 +146,13 @@ class WhereVisitor : public CEQLQueryParserBaseVisitor {
   visitNot_cel_formula(CEQLQueryParser::Not_cel_formulaContext* ctx) override {
     visit(ctx->atomic_cel_formula());
     formula = std::make_unique<CEQL::NotFormula>(std::move(formula));
+    return {};
+  }
+
+  virtual std::any
+  visitNext_cel_formula(CEQLQueryParser::Next_cel_formulaContext* ctx) override {
+    visit(ctx->atomic_cel_formula());
+    formula = std::make_unique<CEQL::NextFormula>(std::move(formula));
     return {};
   }
 

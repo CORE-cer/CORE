@@ -57,6 +57,8 @@ public:
 
     virtual std::any visitFilter_cel_formula(CEQLQueryParser::Filter_cel_formulaContext *context) = 0;
 
+    virtual std::any visitNext_cel_formula(CEQLQueryParser::Next_cel_formulaContext *context) = 0;
+
     virtual std::any visitOr_cel_formula(CEQLQueryParser::Or_cel_formulaContext *context) = 0;
 
     virtual std::any visitAs_cel_formula(CEQLQueryParser::As_cel_formulaContext *context) = 0;
