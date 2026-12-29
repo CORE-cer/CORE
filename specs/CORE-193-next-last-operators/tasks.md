@@ -17,17 +17,25 @@ story at a time and stops at each checkpoint.
   α (US1.2, US1.5)
 - [ ] T005 `formula/visitors/formula_to_logical_cea.hpp`: `NextFormula` compiles to its expansion's automaton (D1, D5,
   P2)
+- [ ] T024 `src/core_server/internal/evaluation/cea/cea.hpp`: an automaton left with no initial state gets one
+  non-final initial state with no transitions (US1.12, US1.13, D5, P7)
 - [ ] T006 `src/core_server/internal/parsing/ceql_query/visitors/where_visitor.hpp`: `visitNext_cel_formula` (D2)
 - [ ] T007 `src/tests/unit_tests/core_server/internal/parsing/where.cpp`: the parsed shape of `NEXT(α)` with α an event,
-  an `AS`, an `OR` and an `AND`; its text parses back to an equal formula, for α that keep their grouping
-  (`H AS x OR T`, not `(H OR T) AS x`: plan, Risks) (US1.8, D4, D6)
+  an `AS`, an `OR`, an `AND` and a numeric `FILTER` (the test's stream gains a numeric attribute, as `filter.cpp`'s
+  has), and of `NEXT(H):+`, `NEXT(H)+` and `NEXT(H) OR T`; its text is the one the test writes out, with the same
+  variable names, and parses back to an equal formula, for α CORE prints correctly (plan, Risks) (US1.8, D4, D6)
 - [ ] T008 `src/tests/unit_tests/core_server/internal/evaluation/evaluation_algorithm/next-last-eval.cpp`: one test
-  case per check (US1.1–1.6, US1.9, US1.10)
+  case per check (US1.1–1.6, US1.9, US1.10, US1.12, US1.13)
 - [ ] T009 `next-last-eval.cpp`: the catalog lists `BUY : NEXT(SELL)` with `NEXT(SELL)` in its formula, and a query
   whose `WHERE` is that formula returns US1.1's complex events (US1.7, US1.8)
 - [ ] T010 check: e2e, in full: every expected result unchanged, the `SELECT LAST` queries (`q12_*`) included; no e2e
   query uses `SELECT NEXT`, which T008's US1.6 case covers (US1.11)
-- [ ] T011 check: sanitizers, `make test SANITIZER=address`: `NextFormula`'s ownership of α, the copied automata (US1)
+- [ ] T011 check: sanitizers, `make test SANITIZER=address`, `make test SANITIZER=thread`, `make e2e-asan`,
+  `make e2e-tsan`: `NextFormula`'s ownership of α, the copied automata, P7's state (US1)
+- [ ] T025 check: benchmark, after `make pycer BUILD_TYPE=Release` in each checkout (T011 leaves a sanitizer
+  `pycer` installed), `.venv/bin/python tests/benchmark/benchmark_queries.py --dataset stocks` on `main` and on the
+  branch with US1's changes; the two commits (the branch's once US1 is committed) and times in `reviews.md` § build,
+  Checks, and in the merge request (P6, constitution II)
 
 **Checkpoint US1.**
 
@@ -41,13 +49,14 @@ story at a time and stops at each checkpoint.
 - [ ] T015 `formula/visitors/formula_to_logical_cea.hpp`: `LastFormula` compiles to its expansion's automaton (D1,
   D5, P2)
 - [ ] T016 `visitors/where_visitor.hpp`: `visitLast_cel_formula` (D2)
-- [ ] T017 `parsing/where.cpp`: the parsed shape of `LAST(α)`; its text parses back to an equal formula, for α that
-  keep their grouping (US2.7, D4)
-- [ ] T018 `next-last-eval.cpp`: one test case per check (US2.1–2.5)
+- [ ] T017 `parsing/where.cpp`: the parsed shape of `LAST(α)`, with T007's α and shapes; its text parses back to an
+  equal formula, its text the one the test writes out (US2.7, D4, D6)
+- [ ] T018 `next-last-eval.cpp`: one test case per check (US2.1–2.5, US2.8, US2.9)
 - [ ] T019 `next-last-eval.cpp`: the listed formula of `LAST(SELL) : BUY`, and the query rewritten from it (US2.6,
   US2.7)
 - [ ] T020 check: e2e, in full: every expected result unchanged (US1.11)
-- [ ] T021 check: sanitizers, `make test SANITIZER=address`: `LastFormula`'s ownership of α, the copied automata (US2)
+- [ ] T021 check: sanitizers, `make test SANITIZER=address`, `make test SANITIZER=thread`, `make e2e-asan`,
+  `make e2e-tsan`: `LastFormula`'s ownership of α, the copied automata (US2)
 
 **Checkpoint US2.**
 

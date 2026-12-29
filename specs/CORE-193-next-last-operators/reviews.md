@@ -28,6 +28,24 @@ review; each section after is written as its review happens (`skills/3-plan/revi
   (Principles III: valgrind); RP7 fixed (P5: up to two); RP8 fixed (T003, T013 declare the visitor's `visit`)
 - Round 1 verify: all eight fixed, nothing broken
 - Result: approved 2026-12-19
+- Reviewer: claude dcc1b5 (CORE-193-plan-reviewer-claude-4b6232), launched 2026-12-29 | codex a2da3f
+  (CORE-193-plan-reviewer-codex-4b6232), launched 2026-12-29: a fresh plan review by both, at the user's request,
+  after the rebase onto litespec 4
+- Round 1: claude:RP1, codex:RP1 fixed (one defect: spec D5, US1.12–1.13, US2.8–2.9; plan P7, P6 benchmark,
+  Principles II; T024, T025); claude:RP2, codex:RP2, codex:RP3 asked: D4 narrowed to the operator's own text, the
+  printer's gaps stay CORE-233's (spec D4, Out of scope; plan Risks); claude:RP3, codex:RP5 fixed (T007, T017 compare
+  the text too, a numeric `FILTER` α); claude:RP4 fixed (plan Risks' example); claude:RP5 fixed (T007's shapes);
+  codex:RP4 asked: all four sanitizer commands on US1 and US2 (plan Extra checks, T011, T021)
+- Round 2: claude verdict: approved, with five regressions; codex verdict: open RP6. codex:RP6, claude regressions 3
+  and 4 fixed (P6, T025: the CI job times only the branch, so T025 compares with `main` after `make pycer
+  BUILD_TYPE=Release`, recorded here and in the merge request); codex:RP5 fixed (T007, T017: the text the test writes
+  out); claude:RP2 fixed (the printer's other gaps commented on CORE-233); claude regressions 1, 2 and 5 fixed (spec
+  Problem; plan Risks: no `FILTER` on the right of `OR`; T007: the test's stream gains a numeric attribute)
+- Round 3: claude verdict: approved, a LOW note on P2; codex verdict: approved, a note on T025. P2 fixed (the checks
+  with `AND` inside the operator follow from the paper and decision 0001, not the hand-written expansion); T025 fixed
+  (the branch's commit recorded once US1 is committed)
+- Round 4: claude verdict: approved; codex verdict: approved
+- Result: approved 2026-12-29 (by claude and codex)
 
 ## build
 

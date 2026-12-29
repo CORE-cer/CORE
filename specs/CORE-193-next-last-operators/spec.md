@@ -19,8 +19,8 @@ the paper defines for it (run on 2026-12-19): `BUY : ((NOT(SELL):+ : SELL) OR SE
 SELL after it. Written out, α appears three times and the intent is lost.
 
 The card left one question open: `NEXT` and `LAST` are already selection strategies (`SELECT NEXT …`). The grammar
-tells the two apart by position (D3). The work is the Query language only: each operator compiles to constructions
-CORE already has (D5).
+tells the two apart by position (D3). The work is the Query language: each operator compiles to constructions CORE
+already has, with one gap filled where evaluation builds an automaton (D5).
 
 ## Stories
 
@@ -53,6 +53,10 @@ Someone writing a CEQL query writes `NEXT(α)` and gets the complex events the p
 10. `BUY : NEXT(SELL) FILTER SELL[price > 65]` over `BUY MSFT 100`, `SELL INTL 60`, `SELL MSFT 70` returns no complex
     event: the filter applies after `NEXT` found the SELL at 1 (D1, D6).
 11. Every e2e query returns its expected results unchanged (D5).
+12. `NEXT((SELL AS s) AND SELL)` over `SELL MSFT 50`, `BUY MSFT 60` is accepted and returns no complex event: its
+    atomic formula captures no event (D1, D2, D5).
+13. `NEXT((SELL AS s) AND SELL) OR BUY` over the same events returns one complex event, from position 1 to 1, binding
+    the BUY at 1 (D1, D5).
 
 ### US2. A query author can ask for the last event a formula captures
 
@@ -71,6 +75,10 @@ Someone writing a query writes `LAST(α)` and gets the mirror of `NEXT`.
    its expansion (D4).
 7. A query whose `WHERE` is the formula as listed returns the same complex events as `LAST(SELL) : BUY` over US2.1's
    events (D4).
+8. `LAST((SELL AS s) AND SELL)` over `SELL MSFT 50`, `BUY MSFT 60` is accepted and returns no complex event (D1, D2,
+   D5).
+9. `LAST((SELL AS s) AND SELL) OR BUY` over the same events returns one complex event, from position 1 to 1, binding
+   the BUY at 1 (D1, D5).
 
 ### US3. A query with a formula `NEXT` or `LAST` doesn't accept is rejected
 
@@ -103,13 +111,21 @@ query (D2).
   strategy only comes right after `SELECT`, and an event or stream name can't be a keyword, so a `NEXT` or `LAST`
   inside `WHERE` can only be the operator. The grammar tells them apart with no new keyword and no lookahead. Given up: one meaning per
   word; the glossary marks each operator as not its strategy. No decision record: nothing technical is given up.
-- **D4. A query's text shows `NEXT(α)` and `LAST(α)` as written.** The catalog shows a query by its text, and reading
-  it back must give the same query (Query language rules, A formula's text); the expansion would show a formula the
-  author didn't write.
+- **D4. A query's text shows `NEXT(α)` and `LAST(α)` as written: the operator around α's own text.** The catalog
+  shows a query by its text, and reading it back must give the same query (Query language rules, A formula's text);
+  the expansion would show a formula the author didn't write. This spec promises only the operator's part: α's text
+  is what CORE already prints for it, and that printing loses quotes around strings, parentheses around an `OR`
+  under `AS` or around filters joined by `OR` and `AND`, and writes `Stock->SELL` for `Stock>SELL`, for every query
+  today. Those gaps stay CORE-233's, so the read-back checks use an α CORE prints correctly. Given up: listings of
+  `NEXT` and `LAST` around such an α read back wrong until CORE-233 is fixed.
 - **D5. Each operator compiles to the automaton of its expansion, built from constructions CORE already has.**
-  `NOT`, contiguous iteration, contiguous sequencing and `OR` already give the paper's results for the expansion, so
-  evaluation is unchanged, and so is its per-event cost (constitution II). Given up: a construction of its own, which
-  nothing measured asks for.
+  `NOT`, contiguous iteration, contiguous sequencing and `OR` already give the paper's results for the expansion.
+  One gap is filled: an α that captures no event (a strict `AND` whose sides bind different variables, decision
+  0001) leaves an automaton with no states, which only `NOT` guards against; under `NEXT` or `LAST` it would stop
+  the query from being built, so turning a query into its automaton accepts one that captures nothing. That happens once,
+  when the query is compiled, so the per-event cost is unchanged (constitution II), and it is benchmarked against
+  `main` as constitution II asks of any change to evaluation. Given up: a construction of its own, which nothing
+  measured asks for.
 
 - **D6. `NEXT(α)` and `LAST(α)` are formulas, and go wherever a formula goes, except inside an atomic formula.**
   They are operands of `:`, `;`, `+`, `:+`, `OR`, `AS` and `FILTER` like any formula, with no binding order of
@@ -128,3 +144,5 @@ the e2e expected results stay unchanged.
 - A CEQL reference for users: not planned; CORE has none today (`docs/users/` covers installation and examples), and
   the glossary holds the operators' meaning.
 - `AND` between formulas outside `NOT`, `NEXT` and `LAST`: CORE-194.
+- Printing a formula so that it always reads back the same (string quotes, parentheses under `AS` and between
+  filters, `Stock>SELL`): CORE-233 (D4).
