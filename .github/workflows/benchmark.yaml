@@ -10,12 +10,12 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
+  VCPKG_BINARY_SOURCES: "clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite"
 
 jobs:
   run-benchmarks-release:
     # Containers must run in Linux based operating systems
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     permissions:
       pull-requests: write
@@ -24,15 +24,10 @@ jobs:
       - name: Check out repository code
         uses: actions/checkout@v6
 
-      - name: Export GitHub Actions cache variables
-        run: |
-          echo "ACTIONS_CACHE_URL=${ACTIONS_CACHE_URL}" >> $GITHUB_ENV
-          echo "ACTIONS_RUNTIME_TOKEN=${ACTIONS_RUNTIME_TOKEN}" >> $GITHUB_ENV
-
       - name: ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
-          key: ${{ github.job }}-${{ matrix.os }}
+          key: ${{ github.job }}-${{ matrix.compiler_profile }}
           create-symlink: true
 
       - name: Install LLVM and Clang
@@ -73,8 +68,29 @@ jobs:
       - name: Install dependencies
         run: chmod +x ./scripts/install_dependencies.sh && ./scripts/install_dependencies.sh
 
+      # vcpkg's built packages. The key ends in the run's id, so every run saves what it built (a cache that matched
+      # its key exactly is never saved again); it restores the newest cache for the same vcpkg commit, else any.
+      - name: vcpkg commit
+        id: vcpkg
+        run: echo "commit=$(git -C vcpkg rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      # The compiler goes through ccache here, which changes vcpkg's package hashes: a cache of its own.
+      - name: Cache vcpkg packages
+        uses: actions/cache@v6
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-ubuntu-24.04-ccache-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}-${{ github.run_id }}
+          restore-keys: |
+            vcpkg-ubuntu-24.04-ccache-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}-
+            vcpkg-ubuntu-24.04-ccache-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-
+
+      - name: Create the vcpkg cache folder
+        run: mkdir -p .vcpkg-cache
+
       - name: Install uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          prune-cache: true
 
       - name: Build pycer
         run: uv sync --locked --no-install-project
@@ -95,12 +111,14 @@ jobs:
           path: ./src/targets/experiments/stocks/benchmark_Release.csv
 
       - name: Create MD
-        uses: petems/csv-to-md-table-action@master
+        uses: petems/csv-to-md-table-action@0aa1a69b4f0663133e08f2b9f47277485dfb4401  # master on 2025-07-02, pinned
         id: csv-table-output_1
         with:
           csvinput: ${{ steps.csv_1.outputs.content }}
 
-      - uses: mshick/add-pr-comment@v2
+      # A comment that fails to post (a GitHub API error) doesn't fail the benchmarks.
+      - uses: mshick/add-pr-comment@v3
+        continue-on-error: true
         with:
           message-id: 1
           message: |
@@ -117,12 +135,14 @@ jobs:
           path: ./src/targets/experiments/unordered_stocks/benchmark_Release.csv
 
       - name: Create MD
-        uses: petems/csv-to-md-table-action@master
+        uses: petems/csv-to-md-table-action@0aa1a69b4f0663133e08f2b9f47277485dfb4401  # master on 2025-07-02, pinned
         id: csv-table-output_2
         with:
           csvinput: ${{ steps.csv_2.outputs.content }}
 
-      - uses: mshick/add-pr-comment@v2
+      # A comment that fails to post (a GitHub API error) doesn't fail the benchmarks.
+      - uses: mshick/add-pr-comment@v3
+        continue-on-error: true
         with:
           message-id: 2
           message: |
@@ -139,12 +159,14 @@ jobs:
           path: ./src/targets/experiments/smart_homes/benchmark_Release.csv
 
       - name: Create MD
-        uses: petems/csv-to-md-table-action@master
+        uses: petems/csv-to-md-table-action@0aa1a69b4f0663133e08f2b9f47277485dfb4401  # master on 2025-07-02, pinned
         id: csv-table-output_3
         with:
           csvinput: ${{ steps.csv_3.outputs.content }}
 
-      - uses: mshick/add-pr-comment@v2
+      # A comment that fails to post (a GitHub API error) doesn't fail the benchmarks.
+      - uses: mshick/add-pr-comment@v3
+        continue-on-error: true
         with:
           message-id: 3
           message: |
@@ -161,12 +183,14 @@ jobs:
           path: ./src/targets/experiments/taxis/benchmark_Release.csv
 
       - name: Create MD
-        uses: petems/csv-to-md-table-action@master
+        uses: petems/csv-to-md-table-action@0aa1a69b4f0663133e08f2b9f47277485dfb4401  # master on 2025-07-02, pinned
         id: csv-table-output_4
         with:
           csvinput: ${{ steps.csv_4.outputs.content }}
 
-      - uses: mshick/add-pr-comment@v2
+      # A comment that fails to post (a GitHub API error) doesn't fail the benchmarks.
+      - uses: mshick/add-pr-comment@v3
+        continue-on-error: true
         with:
           message-id: 4
           message: |
@@ -183,12 +207,14 @@ jobs:
           path: ./src/targets/experiments/ordered_bluesky/benchmark_Release.csv
 
       - name: Create MD
-        uses: petems/csv-to-md-table-action@master
+        uses: petems/csv-to-md-table-action@0aa1a69b4f0663133e08f2b9f47277485dfb4401  # master on 2025-07-02, pinned
         id: csv-table-output_5
         with:
           csvinput: ${{ steps.csv_5.outputs.content }}
 
-      - uses: mshick/add-pr-comment@v2
+      # A comment that fails to post (a GitHub API error) doesn't fail the benchmarks.
+      - uses: mshick/add-pr-comment@v3
+        continue-on-error: true
         with:
           message-id: 5
           message: |
@@ -205,19 +231,21 @@ jobs:
           path: ./src/targets/experiments/unordered_bluesky/benchmark_Release.csv
 
       - name: Create MD
-        uses: petems/csv-to-md-table-action@master
+        uses: petems/csv-to-md-table-action@0aa1a69b4f0663133e08f2b9f47277485dfb4401  # master on 2025-07-02, pinned
         id: csv-table-output_6
         with:
           csvinput: ${{ steps.csv_6.outputs.content }}
 
-      - uses: mshick/add-pr-comment@v2
+      # A comment that fails to post (a GitHub API error) doesn't fail the benchmarks.
+      - uses: mshick/add-pr-comment@v3
+        continue-on-error: true
         with:
           message-id: 6
           message: |
             Unordered Bluesky:
             ${{steps.csv-table-output_6.outputs.markdown-table}}
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: benchmarks
           path: |

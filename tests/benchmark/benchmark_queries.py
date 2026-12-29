@@ -30,6 +30,7 @@ import pycer
 
 from tests.e2e.conftest import DATASETS, _version_sort_key
 from tests.e2e.csv_parser import parse_csv
+from tests.e2e.output_compare import output_matches
 
 
 def extract_archives(dataset: dict) -> None:
@@ -124,17 +125,17 @@ def benchmark_dataset(dataset: dict, repeats: int) -> list[tuple[str, float]]:
 
             times.append(elapsed)
 
-            # Validate output against expected on first run
+            # Validate output against expected on first run, without copying it: some outputs are gigabytes
             if run == 1 and expected_file.exists():
                 header = f"Query: {query_text}\nRead events {len(events)}\n"
-                actual = header + output
-                expected = expected_file.read_text()
-                if actual != expected:
+                if not output_matches(expected_file, header, output):
                     print(
                         f"  ERROR: Output mismatch for {query_name}",
                         file=sys.stderr,
                     )
                     sys.exit(1)
+            # Release this run's output and server before the next run builds its own
+            del output, server
 
             print(f"    Run {run}/{repeats}: {elapsed:.4f}s", file=sys.stderr)
 

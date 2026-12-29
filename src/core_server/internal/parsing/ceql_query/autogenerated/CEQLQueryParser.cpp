@@ -75,7 +75,7 @@ void ceqlqueryparserParserInitialize() {
     }
   );
   static const int32_t serializedATNSegment[] = {
-  	4,1,63,440,2,0,7,0,2,1,7,1,2,2,7,2,2,3,7,3,2,4,7,4,2,5,7,5,2,6,7,6,2,
+  	4,1,63,454,2,0,7,0,2,1,7,1,2,2,7,2,2,3,7,3,2,4,7,4,2,5,7,5,2,6,7,6,2,
   	7,7,7,2,8,7,8,2,9,7,9,2,10,7,10,2,11,7,11,2,12,7,12,2,13,7,13,2,14,7,
   	14,2,15,7,15,2,16,7,16,2,17,7,17,2,18,7,18,2,19,7,19,2,20,7,20,2,21,7,
   	21,2,22,7,22,2,23,7,23,2,24,7,24,2,25,7,25,2,26,7,26,2,27,7,27,2,28,7,
@@ -105,56 +105,57 @@ void ceqlqueryparserParserInitialize() {
   	20,1,21,1,21,1,21,1,22,1,22,1,22,1,23,1,23,1,23,1,24,1,24,1,24,1,24,1,
   	24,1,25,1,25,1,25,3,25,385,8,25,1,26,1,26,1,26,1,26,1,26,3,26,392,8,26,
   	1,27,1,27,1,27,3,27,397,8,27,1,27,1,27,1,28,1,28,1,29,1,29,1,29,1,29,
-  	1,29,1,29,5,29,409,8,29,10,29,12,29,412,9,29,1,30,1,30,1,31,1,31,1,31,
-  	5,31,419,8,31,10,31,12,31,422,9,31,1,32,1,32,1,33,1,33,1,34,1,34,1,35,
-  	1,35,3,35,432,8,35,1,36,1,36,1,37,1,37,1,38,1,38,1,38,0,5,12,22,24,28,
-  	58,39,0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,
-  	46,48,50,52,54,56,58,60,62,64,66,68,70,72,74,76,0,5,1,0,38,43,1,0,42,
-  	43,1,0,34,35,2,0,33,33,36,37,2,0,1,6,8,32,467,0,82,1,0,0,0,2,87,1,0,0,
-  	0,4,90,1,0,0,0,6,122,1,0,0,0,8,134,1,0,0,0,10,145,1,0,0,0,12,158,1,0,
-  	0,0,14,184,1,0,0,0,16,194,1,0,0,0,18,205,1,0,0,0,20,207,1,0,0,0,22,219,
-  	1,0,0,0,24,270,1,0,0,0,26,285,1,0,0,0,28,296,1,0,0,0,30,317,1,0,0,0,32,
-  	340,1,0,0,0,34,342,1,0,0,0,36,353,1,0,0,0,38,355,1,0,0,0,40,359,1,0,0,
-  	0,42,367,1,0,0,0,44,370,1,0,0,0,46,373,1,0,0,0,48,376,1,0,0,0,50,381,
-  	1,0,0,0,52,386,1,0,0,0,54,396,1,0,0,0,56,400,1,0,0,0,58,402,1,0,0,0,60,
-  	413,1,0,0,0,62,415,1,0,0,0,64,423,1,0,0,0,66,425,1,0,0,0,68,427,1,0,0,
-  	0,70,431,1,0,0,0,72,433,1,0,0,0,74,435,1,0,0,0,76,437,1,0,0,0,78,81,3,
-  	4,2,0,79,81,3,2,1,0,80,78,1,0,0,0,80,79,1,0,0,0,81,84,1,0,0,0,82,80,1,
-  	0,0,0,82,83,1,0,0,0,83,85,1,0,0,0,84,82,1,0,0,0,85,86,5,0,0,1,86,1,1,
-  	0,0,0,87,88,5,63,0,0,88,89,6,1,-1,0,89,3,1,0,0,0,90,92,5,27,0,0,91,93,
-  	3,6,3,0,92,91,1,0,0,0,92,93,1,0,0,0,93,94,1,0,0,0,94,95,3,8,4,0,95,96,
-  	3,10,5,0,96,97,5,31,0,0,97,101,3,12,6,0,98,99,5,24,0,0,99,100,5,5,0,0,
-  	100,102,3,14,7,0,101,98,1,0,0,0,101,102,1,0,0,0,102,105,1,0,0,0,103,104,
-  	5,32,0,0,104,106,3,36,18,0,105,103,1,0,0,0,105,106,1,0,0,0,106,110,1,
-  	0,0,0,107,108,5,6,0,0,108,109,5,5,0,0,109,111,3,18,9,0,110,107,1,0,0,
-  	0,110,111,1,0,0,0,111,114,1,0,0,0,112,113,5,7,0,0,113,115,3,20,10,0,114,
-  	112,1,0,0,0,114,115,1,0,0,0,115,5,1,0,0,0,116,123,5,1,0,0,117,123,5,3,
-  	0,0,118,123,5,16,0,0,119,123,5,18,0,0,120,123,5,20,0,0,121,123,5,29,0,
-  	0,122,116,1,0,0,0,122,117,1,0,0,0,122,118,1,0,0,0,122,119,1,0,0,0,122,
-  	120,1,0,0,0,122,121,1,0,0,0,123,7,1,0,0,0,124,135,5,36,0,0,125,135,5,
-  	21,0,0,126,131,3,52,26,0,127,128,5,46,0,0,128,130,3,52,26,0,129,127,1,
-  	0,0,0,130,133,1,0,0,0,131,129,1,0,0,0,131,132,1,0,0,0,132,135,1,0,0,0,
-  	133,131,1,0,0,0,134,124,1,0,0,0,134,125,1,0,0,0,134,126,1,0,0,0,135,9,
-  	1,0,0,0,136,137,5,12,0,0,137,142,3,60,30,0,138,139,5,46,0,0,139,141,3,
-  	60,30,0,140,138,1,0,0,0,141,144,1,0,0,0,142,140,1,0,0,0,142,143,1,0,0,
-  	0,143,146,1,0,0,0,144,142,1,0,0,0,145,136,1,0,0,0,145,146,1,0,0,0,146,
-  	11,1,0,0,0,147,148,6,6,-1,0,148,149,5,48,0,0,149,150,3,12,6,0,150,151,
-  	5,49,0,0,151,159,1,0,0,0,152,159,3,54,27,0,153,154,5,22,0,0,154,155,5,
-  	48,0,0,155,156,3,58,29,0,156,157,5,49,0,0,157,159,1,0,0,0,158,147,1,0,
-  	0,0,158,152,1,0,0,0,158,153,1,0,0,0,159,181,1,0,0,0,160,161,10,4,0,0,
-  	161,162,5,44,0,0,162,180,3,12,6,5,163,164,10,3,0,0,164,165,5,45,0,0,165,
-  	180,3,12,6,4,166,167,10,2,0,0,167,168,5,23,0,0,168,180,3,12,6,3,169,170,
-  	10,7,0,0,170,171,5,4,0,0,171,180,3,56,28,0,172,173,10,6,0,0,173,180,5,
-  	34,0,0,174,175,10,5,0,0,175,180,5,54,0,0,176,177,10,1,0,0,177,178,5,11,
-  	0,0,178,180,3,22,11,0,179,160,1,0,0,0,179,163,1,0,0,0,179,166,1,0,0,0,
-  	179,169,1,0,0,0,179,172,1,0,0,0,179,174,1,0,0,0,179,176,1,0,0,0,180,183,
-  	1,0,0,0,181,179,1,0,0,0,181,182,1,0,0,0,182,13,1,0,0,0,183,181,1,0,0,
-  	0,184,185,5,50,0,0,185,186,3,16,8,0,186,192,5,51,0,0,187,188,5,46,0,0,
-  	188,189,5,50,0,0,189,190,3,16,8,0,190,191,5,51,0,0,191,193,1,0,0,0,192,
-  	187,1,0,0,0,192,193,1,0,0,0,193,15,1,0,0,0,194,199,3,64,32,0,195,196,
-  	5,46,0,0,196,198,3,64,32,0,197,195,1,0,0,0,198,201,1,0,0,0,199,197,1,
-  	0,0,0,199,200,1,0,0,0,200,17,1,0,0,0,201,199,1,0,0,0,202,206,5,3,0,0,
-  	203,206,5,24,0,0,204,206,5,21,0,0,205,202,1,0,0,0,205,203,1,0,0,0,205,
+  	1,29,1,29,3,29,409,8,29,1,29,1,29,1,29,1,29,1,29,1,29,1,29,1,29,1,29,
+  	1,29,1,29,1,29,5,29,423,8,29,10,29,12,29,426,9,29,1,30,1,30,1,31,1,31,
+  	1,31,5,31,433,8,31,10,31,12,31,436,9,31,1,32,1,32,1,33,1,33,1,34,1,34,
+  	1,35,1,35,3,35,446,8,35,1,36,1,36,1,37,1,37,1,38,1,38,1,38,0,5,12,22,
+  	24,28,58,39,0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,
+  	42,44,46,48,50,52,54,56,58,60,62,64,66,68,70,72,74,76,0,5,1,0,38,43,1,
+  	0,42,43,1,0,34,35,2,0,33,33,36,37,2,0,1,6,8,32,485,0,82,1,0,0,0,2,87,
+  	1,0,0,0,4,90,1,0,0,0,6,122,1,0,0,0,8,134,1,0,0,0,10,145,1,0,0,0,12,158,
+  	1,0,0,0,14,184,1,0,0,0,16,194,1,0,0,0,18,205,1,0,0,0,20,207,1,0,0,0,22,
+  	219,1,0,0,0,24,270,1,0,0,0,26,285,1,0,0,0,28,296,1,0,0,0,30,317,1,0,0,
+  	0,32,340,1,0,0,0,34,342,1,0,0,0,36,353,1,0,0,0,38,355,1,0,0,0,40,359,
+  	1,0,0,0,42,367,1,0,0,0,44,370,1,0,0,0,46,373,1,0,0,0,48,376,1,0,0,0,50,
+  	381,1,0,0,0,52,386,1,0,0,0,54,396,1,0,0,0,56,400,1,0,0,0,58,408,1,0,0,
+  	0,60,427,1,0,0,0,62,429,1,0,0,0,64,437,1,0,0,0,66,439,1,0,0,0,68,441,
+  	1,0,0,0,70,445,1,0,0,0,72,447,1,0,0,0,74,449,1,0,0,0,76,451,1,0,0,0,78,
+  	81,3,4,2,0,79,81,3,2,1,0,80,78,1,0,0,0,80,79,1,0,0,0,81,84,1,0,0,0,82,
+  	80,1,0,0,0,82,83,1,0,0,0,83,85,1,0,0,0,84,82,1,0,0,0,85,86,5,0,0,1,86,
+  	1,1,0,0,0,87,88,5,63,0,0,88,89,6,1,-1,0,89,3,1,0,0,0,90,92,5,27,0,0,91,
+  	93,3,6,3,0,92,91,1,0,0,0,92,93,1,0,0,0,93,94,1,0,0,0,94,95,3,8,4,0,95,
+  	96,3,10,5,0,96,97,5,31,0,0,97,101,3,12,6,0,98,99,5,24,0,0,99,100,5,5,
+  	0,0,100,102,3,14,7,0,101,98,1,0,0,0,101,102,1,0,0,0,102,105,1,0,0,0,103,
+  	104,5,32,0,0,104,106,3,36,18,0,105,103,1,0,0,0,105,106,1,0,0,0,106,110,
+  	1,0,0,0,107,108,5,6,0,0,108,109,5,5,0,0,109,111,3,18,9,0,110,107,1,0,
+  	0,0,110,111,1,0,0,0,111,114,1,0,0,0,112,113,5,7,0,0,113,115,3,20,10,0,
+  	114,112,1,0,0,0,114,115,1,0,0,0,115,5,1,0,0,0,116,123,5,1,0,0,117,123,
+  	5,3,0,0,118,123,5,16,0,0,119,123,5,18,0,0,120,123,5,20,0,0,121,123,5,
+  	29,0,0,122,116,1,0,0,0,122,117,1,0,0,0,122,118,1,0,0,0,122,119,1,0,0,
+  	0,122,120,1,0,0,0,122,121,1,0,0,0,123,7,1,0,0,0,124,135,5,36,0,0,125,
+  	135,5,21,0,0,126,131,3,52,26,0,127,128,5,46,0,0,128,130,3,52,26,0,129,
+  	127,1,0,0,0,130,133,1,0,0,0,131,129,1,0,0,0,131,132,1,0,0,0,132,135,1,
+  	0,0,0,133,131,1,0,0,0,134,124,1,0,0,0,134,125,1,0,0,0,134,126,1,0,0,0,
+  	135,9,1,0,0,0,136,137,5,12,0,0,137,142,3,60,30,0,138,139,5,46,0,0,139,
+  	141,3,60,30,0,140,138,1,0,0,0,141,144,1,0,0,0,142,140,1,0,0,0,142,143,
+  	1,0,0,0,143,146,1,0,0,0,144,142,1,0,0,0,145,136,1,0,0,0,145,146,1,0,0,
+  	0,146,11,1,0,0,0,147,148,6,6,-1,0,148,149,5,48,0,0,149,150,3,12,6,0,150,
+  	151,5,49,0,0,151,159,1,0,0,0,152,159,3,54,27,0,153,154,5,22,0,0,154,155,
+  	5,48,0,0,155,156,3,58,29,0,156,157,5,49,0,0,157,159,1,0,0,0,158,147,1,
+  	0,0,0,158,152,1,0,0,0,158,153,1,0,0,0,159,181,1,0,0,0,160,161,10,4,0,
+  	0,161,162,5,44,0,0,162,180,3,12,6,5,163,164,10,3,0,0,164,165,5,45,0,0,
+  	165,180,3,12,6,4,166,167,10,2,0,0,167,168,5,23,0,0,168,180,3,12,6,3,169,
+  	170,10,7,0,0,170,171,5,4,0,0,171,180,3,56,28,0,172,173,10,6,0,0,173,180,
+  	5,34,0,0,174,175,10,5,0,0,175,180,5,54,0,0,176,177,10,1,0,0,177,178,5,
+  	11,0,0,178,180,3,22,11,0,179,160,1,0,0,0,179,163,1,0,0,0,179,166,1,0,
+  	0,0,179,169,1,0,0,0,179,172,1,0,0,0,179,174,1,0,0,0,179,176,1,0,0,0,180,
+  	183,1,0,0,0,181,179,1,0,0,0,181,182,1,0,0,0,182,13,1,0,0,0,183,181,1,
+  	0,0,0,184,185,5,50,0,0,185,186,3,16,8,0,186,192,5,51,0,0,187,188,5,46,
+  	0,0,188,189,5,50,0,0,189,190,3,16,8,0,190,191,5,51,0,0,191,193,1,0,0,
+  	0,192,187,1,0,0,0,192,193,1,0,0,0,193,15,1,0,0,0,194,199,3,64,32,0,195,
+  	196,5,46,0,0,196,198,3,64,32,0,197,195,1,0,0,0,198,201,1,0,0,0,199,197,
+  	1,0,0,0,199,200,1,0,0,0,200,17,1,0,0,0,201,199,1,0,0,0,202,206,5,3,0,
+  	0,203,206,5,24,0,0,204,206,5,21,0,0,205,202,1,0,0,0,205,203,1,0,0,0,205,
   	204,1,0,0,0,206,19,1,0,0,0,207,208,3,66,33,0,208,21,1,0,0,0,209,210,6,
   	11,-1,0,210,211,5,48,0,0,211,212,3,22,11,0,212,213,5,49,0,0,213,220,1,
   	0,0,0,214,215,3,54,27,0,215,216,5,50,0,0,216,217,3,24,12,0,217,218,5,
@@ -210,18 +211,23 @@ void ceqlqueryparserParserInitialize() {
   	387,1,0,0,0,391,392,1,0,0,0,392,53,1,0,0,0,393,394,3,60,30,0,394,395,
   	5,40,0,0,395,397,1,0,0,0,396,393,1,0,0,0,396,397,1,0,0,0,397,398,1,0,
   	0,0,398,399,3,56,28,0,399,55,1,0,0,0,400,401,3,74,37,0,401,57,1,0,0,0,
-  	402,403,6,29,-1,0,403,404,3,54,27,0,404,410,1,0,0,0,405,406,10,1,0,0,
-  	406,407,5,11,0,0,407,409,3,22,11,0,408,405,1,0,0,0,409,412,1,0,0,0,410,
-  	408,1,0,0,0,410,411,1,0,0,0,411,59,1,0,0,0,412,410,1,0,0,0,413,414,3,
-  	74,37,0,414,61,1,0,0,0,415,420,3,64,32,0,416,417,5,46,0,0,417,419,3,64,
-  	32,0,418,416,1,0,0,0,419,422,1,0,0,0,420,418,1,0,0,0,420,421,1,0,0,0,
-  	421,63,1,0,0,0,422,420,1,0,0,0,423,424,3,74,37,0,424,65,1,0,0,0,425,426,
-  	5,57,0,0,426,67,1,0,0,0,427,428,5,56,0,0,428,69,1,0,0,0,429,432,3,66,
-  	33,0,430,432,3,68,34,0,431,429,1,0,0,0,431,430,1,0,0,0,432,71,1,0,0,0,
-  	433,434,5,59,0,0,434,73,1,0,0,0,435,436,5,55,0,0,436,75,1,0,0,0,437,438,
-  	7,4,0,0,438,77,1,0,0,0,43,80,82,92,101,105,110,114,122,131,134,142,145,
-  	158,179,181,192,199,205,219,227,229,255,270,278,280,285,296,304,306,317,
-  	324,340,347,353,359,362,365,384,391,396,410,420,431
+  	402,403,6,29,-1,0,403,404,5,48,0,0,404,405,3,58,29,0,405,406,5,49,0,0,
+  	406,409,1,0,0,0,407,409,3,54,27,0,408,402,1,0,0,0,408,407,1,0,0,0,409,
+  	424,1,0,0,0,410,411,10,3,0,0,411,412,5,2,0,0,412,423,3,58,29,4,413,414,
+  	10,2,0,0,414,415,5,23,0,0,415,423,3,58,29,3,416,417,10,4,0,0,417,418,
+  	5,4,0,0,418,423,3,56,28,0,419,420,10,1,0,0,420,421,5,11,0,0,421,423,3,
+  	22,11,0,422,410,1,0,0,0,422,413,1,0,0,0,422,416,1,0,0,0,422,419,1,0,0,
+  	0,423,426,1,0,0,0,424,422,1,0,0,0,424,425,1,0,0,0,425,59,1,0,0,0,426,
+  	424,1,0,0,0,427,428,3,74,37,0,428,61,1,0,0,0,429,434,3,64,32,0,430,431,
+  	5,46,0,0,431,433,3,64,32,0,432,430,1,0,0,0,433,436,1,0,0,0,434,432,1,
+  	0,0,0,434,435,1,0,0,0,435,63,1,0,0,0,436,434,1,0,0,0,437,438,3,74,37,
+  	0,438,65,1,0,0,0,439,440,5,57,0,0,440,67,1,0,0,0,441,442,5,56,0,0,442,
+  	69,1,0,0,0,443,446,3,66,33,0,444,446,3,68,34,0,445,443,1,0,0,0,445,444,
+  	1,0,0,0,446,71,1,0,0,0,447,448,5,59,0,0,448,73,1,0,0,0,449,450,5,55,0,
+  	0,450,75,1,0,0,0,451,452,7,4,0,0,452,77,1,0,0,0,45,80,82,92,101,105,110,
+  	114,122,131,134,142,145,158,179,181,192,199,205,219,227,229,255,270,278,
+  	280,285,296,304,306,317,324,340,347,353,359,362,365,384,391,396,408,422,
+  	424,434,445
   };
   staticData->serializedATN = antlr4::atn::SerializedATNView(serializedATNSegment, sizeof(serializedATNSegment) / sizeof(serializedATNSegment[0]));
 
@@ -1008,6 +1014,33 @@ void CEQLQueryParser::Cel_formulaContext::copyFrom(Cel_formulaContext *ctx) {
   ParserRuleContext::copyFrom(ctx);
 }
 
+//----------------- Not_cel_formulaContext ------------------------------------------------------------------
+
+tree::TerminalNode* CEQLQueryParser::Not_cel_formulaContext::K_NOT() {
+  return getToken(CEQLQueryParser::K_NOT, 0);
+}
+
+tree::TerminalNode* CEQLQueryParser::Not_cel_formulaContext::LEFT_PARENTHESIS() {
+  return getToken(CEQLQueryParser::LEFT_PARENTHESIS, 0);
+}
+
+CEQLQueryParser::Atomic_cel_formulaContext* CEQLQueryParser::Not_cel_formulaContext::atomic_cel_formula() {
+  return getRuleContext<CEQLQueryParser::Atomic_cel_formulaContext>(0);
+}
+
+tree::TerminalNode* CEQLQueryParser::Not_cel_formulaContext::RIGHT_PARENTHESIS() {
+  return getToken(CEQLQueryParser::RIGHT_PARENTHESIS, 0);
+}
+
+CEQLQueryParser::Not_cel_formulaContext::Not_cel_formulaContext(Cel_formulaContext *ctx) { copyFrom(ctx); }
+
+
+std::any CEQLQueryParser::Not_cel_formulaContext::accept(tree::ParseTreeVisitor *visitor) {
+  if (auto parserVisitor = dynamic_cast<CEQLQueryParserVisitor*>(visitor))
+    return parserVisitor->visitNot_cel_formula(this);
+  else
+    return visitor->visitChildren(this);
+}
 //----------------- Contiguous_sequencing_cel_formulaContext ------------------------------------------------------------------
 
 std::vector<CEQLQueryParser::Cel_formulaContext *> CEQLQueryParser::Contiguous_sequencing_cel_formulaContext::cel_formula() {
@@ -1028,33 +1061,6 @@ CEQLQueryParser::Contiguous_sequencing_cel_formulaContext::Contiguous_sequencing
 std::any CEQLQueryParser::Contiguous_sequencing_cel_formulaContext::accept(tree::ParseTreeVisitor *visitor) {
   if (auto parserVisitor = dynamic_cast<CEQLQueryParserVisitor*>(visitor))
     return parserVisitor->visitContiguous_sequencing_cel_formula(this);
-  else
-    return visitor->visitChildren(this);
-}
-//----------------- Not_event_type_atomic_cel_formulaContext ------------------------------------------------------------------
-
-tree::TerminalNode* CEQLQueryParser::Not_event_type_atomic_cel_formulaContext::K_NOT() {
-  return getToken(CEQLQueryParser::K_NOT, 0);
-}
-
-tree::TerminalNode* CEQLQueryParser::Not_event_type_atomic_cel_formulaContext::LEFT_PARENTHESIS() {
-  return getToken(CEQLQueryParser::LEFT_PARENTHESIS, 0);
-}
-
-CEQLQueryParser::Atomic_cel_formulaContext* CEQLQueryParser::Not_event_type_atomic_cel_formulaContext::atomic_cel_formula() {
-  return getRuleContext<CEQLQueryParser::Atomic_cel_formulaContext>(0);
-}
-
-tree::TerminalNode* CEQLQueryParser::Not_event_type_atomic_cel_formulaContext::RIGHT_PARENTHESIS() {
-  return getToken(CEQLQueryParser::RIGHT_PARENTHESIS, 0);
-}
-
-CEQLQueryParser::Not_event_type_atomic_cel_formulaContext::Not_event_type_atomic_cel_formulaContext(Cel_formulaContext *ctx) { copyFrom(ctx); }
-
-
-std::any CEQLQueryParser::Not_event_type_atomic_cel_formulaContext::accept(tree::ParseTreeVisitor *visitor) {
-  if (auto parserVisitor = dynamic_cast<CEQLQueryParserVisitor*>(visitor))
-    return parserVisitor->visitNot_event_type_atomic_cel_formula(this);
   else
     return visitor->visitChildren(this);
 }
@@ -1279,7 +1285,7 @@ CEQLQueryParser::Cel_formulaContext* CEQLQueryParser::cel_formula(int precedence
       }
 
       case CEQLQueryParser::K_NOT: {
-        _localctx = _tracker.createInstance<Not_event_type_atomic_cel_formulaContext>(_localctx);
+        _localctx = _tracker.createInstance<Not_cel_formulaContext>(_localctx);
         _ctx = _localctx;
         previousContext = _localctx;
         setState(153);
@@ -4020,6 +4026,29 @@ std::any CEQLQueryParser::Atomic_cel_formula_filterContext::accept(tree::ParseTr
   else
     return visitor->visitChildren(this);
 }
+//----------------- Atomic_cel_formula_andContext ------------------------------------------------------------------
+
+std::vector<CEQLQueryParser::Atomic_cel_formulaContext *> CEQLQueryParser::Atomic_cel_formula_andContext::atomic_cel_formula() {
+  return getRuleContexts<CEQLQueryParser::Atomic_cel_formulaContext>();
+}
+
+CEQLQueryParser::Atomic_cel_formulaContext* CEQLQueryParser::Atomic_cel_formula_andContext::atomic_cel_formula(size_t i) {
+  return getRuleContext<CEQLQueryParser::Atomic_cel_formulaContext>(i);
+}
+
+tree::TerminalNode* CEQLQueryParser::Atomic_cel_formula_andContext::K_AND() {
+  return getToken(CEQLQueryParser::K_AND, 0);
+}
+
+CEQLQueryParser::Atomic_cel_formula_andContext::Atomic_cel_formula_andContext(Atomic_cel_formulaContext *ctx) { copyFrom(ctx); }
+
+
+std::any CEQLQueryParser::Atomic_cel_formula_andContext::accept(tree::ParseTreeVisitor *visitor) {
+  if (auto parserVisitor = dynamic_cast<CEQLQueryParserVisitor*>(visitor))
+    return parserVisitor->visitAtomic_cel_formula_and(this);
+  else
+    return visitor->visitChildren(this);
+}
 //----------------- Atomic_cel_formula_rContext ------------------------------------------------------------------
 
 CEQLQueryParser::S_event_nameContext* CEQLQueryParser::Atomic_cel_formula_rContext::s_event_name() {
@@ -4032,6 +4061,75 @@ CEQLQueryParser::Atomic_cel_formula_rContext::Atomic_cel_formula_rContext(Atomic
 std::any CEQLQueryParser::Atomic_cel_formula_rContext::accept(tree::ParseTreeVisitor *visitor) {
   if (auto parserVisitor = dynamic_cast<CEQLQueryParserVisitor*>(visitor))
     return parserVisitor->visitAtomic_cel_formula_r(this);
+  else
+    return visitor->visitChildren(this);
+}
+//----------------- Atomic_cel_formula_asContext ------------------------------------------------------------------
+
+CEQLQueryParser::Atomic_cel_formulaContext* CEQLQueryParser::Atomic_cel_formula_asContext::atomic_cel_formula() {
+  return getRuleContext<CEQLQueryParser::Atomic_cel_formulaContext>(0);
+}
+
+tree::TerminalNode* CEQLQueryParser::Atomic_cel_formula_asContext::K_AS() {
+  return getToken(CEQLQueryParser::K_AS, 0);
+}
+
+CEQLQueryParser::Event_nameContext* CEQLQueryParser::Atomic_cel_formula_asContext::event_name() {
+  return getRuleContext<CEQLQueryParser::Event_nameContext>(0);
+}
+
+CEQLQueryParser::Atomic_cel_formula_asContext::Atomic_cel_formula_asContext(Atomic_cel_formulaContext *ctx) { copyFrom(ctx); }
+
+
+std::any CEQLQueryParser::Atomic_cel_formula_asContext::accept(tree::ParseTreeVisitor *visitor) {
+  if (auto parserVisitor = dynamic_cast<CEQLQueryParserVisitor*>(visitor))
+    return parserVisitor->visitAtomic_cel_formula_as(this);
+  else
+    return visitor->visitChildren(this);
+}
+//----------------- Atomic_cel_formula_orContext ------------------------------------------------------------------
+
+std::vector<CEQLQueryParser::Atomic_cel_formulaContext *> CEQLQueryParser::Atomic_cel_formula_orContext::atomic_cel_formula() {
+  return getRuleContexts<CEQLQueryParser::Atomic_cel_formulaContext>();
+}
+
+CEQLQueryParser::Atomic_cel_formulaContext* CEQLQueryParser::Atomic_cel_formula_orContext::atomic_cel_formula(size_t i) {
+  return getRuleContext<CEQLQueryParser::Atomic_cel_formulaContext>(i);
+}
+
+tree::TerminalNode* CEQLQueryParser::Atomic_cel_formula_orContext::K_OR() {
+  return getToken(CEQLQueryParser::K_OR, 0);
+}
+
+CEQLQueryParser::Atomic_cel_formula_orContext::Atomic_cel_formula_orContext(Atomic_cel_formulaContext *ctx) { copyFrom(ctx); }
+
+
+std::any CEQLQueryParser::Atomic_cel_formula_orContext::accept(tree::ParseTreeVisitor *visitor) {
+  if (auto parserVisitor = dynamic_cast<CEQLQueryParserVisitor*>(visitor))
+    return parserVisitor->visitAtomic_cel_formula_or(this);
+  else
+    return visitor->visitChildren(this);
+}
+//----------------- Par_atomic_cel_formulaContext ------------------------------------------------------------------
+
+tree::TerminalNode* CEQLQueryParser::Par_atomic_cel_formulaContext::LEFT_PARENTHESIS() {
+  return getToken(CEQLQueryParser::LEFT_PARENTHESIS, 0);
+}
+
+CEQLQueryParser::Atomic_cel_formulaContext* CEQLQueryParser::Par_atomic_cel_formulaContext::atomic_cel_formula() {
+  return getRuleContext<CEQLQueryParser::Atomic_cel_formulaContext>(0);
+}
+
+tree::TerminalNode* CEQLQueryParser::Par_atomic_cel_formulaContext::RIGHT_PARENTHESIS() {
+  return getToken(CEQLQueryParser::RIGHT_PARENTHESIS, 0);
+}
+
+CEQLQueryParser::Par_atomic_cel_formulaContext::Par_atomic_cel_formulaContext(Atomic_cel_formulaContext *ctx) { copyFrom(ctx); }
+
+
+std::any CEQLQueryParser::Par_atomic_cel_formulaContext::accept(tree::ParseTreeVisitor *visitor) {
+  if (auto parserVisitor = dynamic_cast<CEQLQueryParserVisitor*>(visitor))
+    return parserVisitor->visitPar_atomic_cel_formula(this);
   else
     return visitor->visitChildren(this);
 }
@@ -4061,35 +4159,110 @@ CEQLQueryParser::Atomic_cel_formulaContext* CEQLQueryParser::atomic_cel_formula(
   try {
     size_t alt;
     enterOuterAlt(_localctx, 1);
-    _localctx = _tracker.createInstance<Atomic_cel_formula_rContext>(_localctx);
-    _ctx = _localctx;
-    previousContext = _localctx;
-
-    setState(403);
-    s_event_name();
-    _ctx->stop = _input->LT(-1);
-    setState(410);
+    setState(408);
     _errHandler->sync(this);
-    alt = getInterpreter<atn::ParserATNSimulator>()->adaptivePredict(_input, 40, _ctx);
+    switch (_input->LA(1)) {
+      case CEQLQueryParser::LEFT_PARENTHESIS: {
+        _localctx = _tracker.createInstance<Par_atomic_cel_formulaContext>(_localctx);
+        _ctx = _localctx;
+        previousContext = _localctx;
+
+        setState(403);
+        match(CEQLQueryParser::LEFT_PARENTHESIS);
+        setState(404);
+        atomic_cel_formula(0);
+        setState(405);
+        match(CEQLQueryParser::RIGHT_PARENTHESIS);
+        break;
+      }
+
+      case CEQLQueryParser::IDENTIFIER: {
+        _localctx = _tracker.createInstance<Atomic_cel_formula_rContext>(_localctx);
+        _ctx = _localctx;
+        previousContext = _localctx;
+        setState(407);
+        s_event_name();
+        break;
+      }
+
+    default:
+      throw NoViableAltException(this);
+    }
+    _ctx->stop = _input->LT(-1);
+    setState(424);
+    _errHandler->sync(this);
+    alt = getInterpreter<atn::ParserATNSimulator>()->adaptivePredict(_input, 42, _ctx);
     while (alt != 2 && alt != atn::ATN::INVALID_ALT_NUMBER) {
       if (alt == 1) {
         if (!_parseListeners.empty())
           triggerExitRuleEvent();
         previousContext = _localctx;
-        auto newContext = _tracker.createInstance<Atomic_cel_formula_filterContext>(_tracker.createInstance<Atomic_cel_formulaContext>(parentContext, parentState));
-        _localctx = newContext;
-        pushNewRecursionContext(newContext, startState, RuleAtomic_cel_formula);
-        setState(405);
+        setState(422);
+        _errHandler->sync(this);
+        switch (getInterpreter<atn::ParserATNSimulator>()->adaptivePredict(_input, 41, _ctx)) {
+        case 1: {
+          auto newContext = _tracker.createInstance<Atomic_cel_formula_andContext>(_tracker.createInstance<Atomic_cel_formulaContext>(parentContext, parentState));
+          _localctx = newContext;
+          pushNewRecursionContext(newContext, startState, RuleAtomic_cel_formula);
+          setState(410);
 
-        if (!(precpred(_ctx, 1))) throw FailedPredicateException(this, "precpred(_ctx, 1)");
-        setState(406);
-        match(CEQLQueryParser::K_FILTER);
-        setState(407);
-        filter(0); 
+          if (!(precpred(_ctx, 3))) throw FailedPredicateException(this, "precpred(_ctx, 3)");
+          setState(411);
+          match(CEQLQueryParser::K_AND);
+          setState(412);
+          atomic_cel_formula(4);
+          break;
+        }
+
+        case 2: {
+          auto newContext = _tracker.createInstance<Atomic_cel_formula_orContext>(_tracker.createInstance<Atomic_cel_formulaContext>(parentContext, parentState));
+          _localctx = newContext;
+          pushNewRecursionContext(newContext, startState, RuleAtomic_cel_formula);
+          setState(413);
+
+          if (!(precpred(_ctx, 2))) throw FailedPredicateException(this, "precpred(_ctx, 2)");
+          setState(414);
+          match(CEQLQueryParser::K_OR);
+          setState(415);
+          atomic_cel_formula(3);
+          break;
+        }
+
+        case 3: {
+          auto newContext = _tracker.createInstance<Atomic_cel_formula_asContext>(_tracker.createInstance<Atomic_cel_formulaContext>(parentContext, parentState));
+          _localctx = newContext;
+          pushNewRecursionContext(newContext, startState, RuleAtomic_cel_formula);
+          setState(416);
+
+          if (!(precpred(_ctx, 4))) throw FailedPredicateException(this, "precpred(_ctx, 4)");
+          setState(417);
+          match(CEQLQueryParser::K_AS);
+          setState(418);
+          event_name();
+          break;
+        }
+
+        case 4: {
+          auto newContext = _tracker.createInstance<Atomic_cel_formula_filterContext>(_tracker.createInstance<Atomic_cel_formulaContext>(parentContext, parentState));
+          _localctx = newContext;
+          pushNewRecursionContext(newContext, startState, RuleAtomic_cel_formula);
+          setState(419);
+
+          if (!(precpred(_ctx, 1))) throw FailedPredicateException(this, "precpred(_ctx, 1)");
+          setState(420);
+          match(CEQLQueryParser::K_FILTER);
+          setState(421);
+          filter(0);
+          break;
+        }
+
+        default:
+          break;
+        } 
       }
-      setState(412);
+      setState(426);
       _errHandler->sync(this);
-      alt = getInterpreter<atn::ParserATNSimulator>()->adaptivePredict(_input, 40, _ctx);
+      alt = getInterpreter<atn::ParserATNSimulator>()->adaptivePredict(_input, 42, _ctx);
     }
   }
   catch (RecognitionException &e) {
@@ -4136,7 +4309,7 @@ CEQLQueryParser::Stream_nameContext* CEQLQueryParser::stream_name() {
   });
   try {
     enterOuterAlt(_localctx, 1);
-    setState(413);
+    setState(427);
     any_name();
    
   }
@@ -4198,17 +4371,17 @@ CEQLQueryParser::List_of_attribute_namesContext* CEQLQueryParser::list_of_attrib
   });
   try {
     enterOuterAlt(_localctx, 1);
-    setState(415);
+    setState(429);
     attribute_name();
-    setState(420);
+    setState(434);
     _errHandler->sync(this);
     _la = _input->LA(1);
     while (_la == CEQLQueryParser::COMMA) {
-      setState(416);
+      setState(430);
       match(CEQLQueryParser::COMMA);
-      setState(417);
+      setState(431);
       attribute_name();
-      setState(422);
+      setState(436);
       _errHandler->sync(this);
       _la = _input->LA(1);
     }
@@ -4259,7 +4432,7 @@ CEQLQueryParser::Attribute_nameContext* CEQLQueryParser::attribute_name() {
   });
   try {
     enterOuterAlt(_localctx, 1);
-    setState(423);
+    setState(437);
     any_name();
    
   }
@@ -4308,7 +4481,7 @@ CEQLQueryParser::IntegerContext* CEQLQueryParser::integer() {
   });
   try {
     enterOuterAlt(_localctx, 1);
-    setState(425);
+    setState(439);
     match(CEQLQueryParser::INTEGER_LITERAL);
    
   }
@@ -4357,7 +4530,7 @@ CEQLQueryParser::DoubleContext* CEQLQueryParser::double_() {
   });
   try {
     enterOuterAlt(_localctx, 1);
-    setState(427);
+    setState(441);
     match(CEQLQueryParser::DOUBLE_LITERAL);
    
   }
@@ -4409,19 +4582,19 @@ CEQLQueryParser::NumberContext* CEQLQueryParser::number() {
     exitRule();
   });
   try {
-    setState(431);
+    setState(445);
     _errHandler->sync(this);
     switch (_input->LA(1)) {
       case CEQLQueryParser::INTEGER_LITERAL: {
         enterOuterAlt(_localctx, 1);
-        setState(429);
+        setState(443);
         integer();
         break;
       }
 
       case CEQLQueryParser::DOUBLE_LITERAL: {
         enterOuterAlt(_localctx, 2);
-        setState(430);
+        setState(444);
         double_();
         break;
       }
@@ -4476,7 +4649,7 @@ CEQLQueryParser::StringContext* CEQLQueryParser::string() {
   });
   try {
     enterOuterAlt(_localctx, 1);
-    setState(433);
+    setState(447);
     match(CEQLQueryParser::STRING_LITERAL);
    
   }
@@ -4525,7 +4698,7 @@ CEQLQueryParser::Any_nameContext* CEQLQueryParser::any_name() {
   });
   try {
     enterOuterAlt(_localctx, 1);
-    setState(435);
+    setState(449);
     match(CEQLQueryParser::IDENTIFIER);
    
   }
@@ -4695,7 +4868,7 @@ CEQLQueryParser::KeywordContext* CEQLQueryParser::keyword() {
   });
   try {
     enterOuterAlt(_localctx, 1);
-    setState(437);
+    setState(451);
     _la = _input->LA(1);
     if (!((((_la & ~ 0x3fULL) == 0) &&
       ((1ULL << _la) & 8589934462) != 0))) {
@@ -4781,7 +4954,10 @@ bool CEQLQueryParser::math_exprSempred(Math_exprContext *_localctx, size_t predi
 
 bool CEQLQueryParser::atomic_cel_formulaSempred(Atomic_cel_formulaContext *_localctx, size_t predicateIndex) {
   switch (predicateIndex) {
-    case 13: return precpred(_ctx, 1);
+    case 13: return precpred(_ctx, 3);
+    case 14: return precpred(_ctx, 2);
+    case 15: return precpred(_ctx, 4);
+    case 16: return precpred(_ctx, 1);
 
   default:
     break;

@@ -4,17 +4,12 @@ This documentation only talks about the internal code of CORE. That is, anything
 
 ## clang-format
 
-It is crucial that your clang-format version is version 15, so that it is the same that is used in github actions. To download this version and set it as default you can use these commands in ubuntu:
+Your clang-format must be version 21, the one GitHub Actions uses: other versions format some code differently. `make fmt` and `make fmt-check` refuse to run with another version. They find `clang-format-21` on your PATH, or Arch's `clang21` package in `/usr/lib/llvm21/bin`; otherwise set `CLANG_FORMAT=/path/to/clang-format`. To install it:
 
-```
-wget -O - https://apt.llvm.org/llvm-snapshot.gpg.key | sudo apt-key add -
-echo "deb http://apt.llvm.org/focal/ llvm-toolchain-focal main" | sudo tee -a /etc/apt/sources.list
-sudo apt-get update
-sudo apt-get install -y clang-format-15
-sudo update-alternatives --install /usr/bin/clang-format clang-format /usr/bin/clang-format-15 1000
-```
+- Ubuntu/Debian: `sudo apt-get install clang-format-21` (from apt.llvm.org on older releases)
+- Arch: `sudo pacman -S clang21`
 
-And after that, `clang-format --version` should be 15. Use the script: ./scripts/clang_format_all_files.sh before merging with main to pass that individual github action.
+Run `make fmt` before merging with main to pass that individual GitHub action, or `make fmt-check` to only check.
 
 Note that if you wish to not use clang-format somewhere in your code, you just need to add these comments:
 
@@ -25,8 +20,6 @@ Note that if you wish to not use clang-format somewhere in your code, you just n
 
 // clang-format on
 ```
-
-It is important to note we also provide known working conan profiles, located at `./conan_profiles`.
 
 
 ## Folder Distribution

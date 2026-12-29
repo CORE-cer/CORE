@@ -44,3 +44,6 @@ expected_results/
 
 # vcpkg
 vcpkg/
+
+# litespec: a person's own settings
+.claude/litespec.local.toml

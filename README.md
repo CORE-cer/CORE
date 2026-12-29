@@ -16,7 +16,7 @@ This is a C++ reimplementation of the CORE engine, as presented in the paper ["C
 
 - **Test Driven Development**: Developed using unit tests with the Catch2 framework.
 
-- **Conan Package Manager**
+- **vcpkg Package Manager**
 
 ## Quick Start
 
@@ -24,13 +24,14 @@ To get started quickly in your local machine:
 
 ```bash
 # Clone the repository
-git clone https://github.com/CER-CORE/CORE
+git clone https://github.com/CORE-cer/CORE
 
 # Navigate into the directory
 cd CORE
 
-# Compile the project and run third party and unit tests
-./scripts/build_and_test.sh
+# Install the dependencies, then compile the project and run third party and unit tests
+make install
+make test
 
 ```
 You can also use Dockers, a Docker setup is available:
@@ -39,19 +40,22 @@ You can also use Dockers, a Docker setup is available:
 # Start the Docker container
 sudo docker-compose run core-terminal bash
 
-# Inside the docker terminal run:
-./scripts/build_and_test.sh
+# Inside the container, CORE is already built and tested: the binaries are in build/Debug and build/Release
+# (for example ./build/Release/tests), and pycer is installed in /CORE/.venv
+./build/Release/tests
 ```
 
 Following these steps you will be building the project in Debug mode. There are another build options, which are Release, RelWithDebInfo and MinSizeRel:
 
 ```bash
-./scripts/compile_and_test.sh -b Release
+make test BUILD_TYPE=Release
 
-./scripts/compile_and_test.sh -b RelWithDebInfo
+make test BUILD_TYPE=RelWithDebInfo
 
-./scripts/compile_and_test.sh -b MinSizeRel
+make test BUILD_TYPE=MinSizeRel
 ```
+
+`make help` lists the other targets (formatting, clang-tidy, the Python bindings, the e2e tests).
 
 For more detailed installation and setup instructions, including manual installation steps, please refer to our [Installation Guide](docs/users/INSTALLATION.md).
 

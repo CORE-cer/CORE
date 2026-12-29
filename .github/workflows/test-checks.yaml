@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
+  VCPKG_BINARY_SOURCES: "clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite"
 
 jobs:
   run-basic-tests-debug:
@@ -23,15 +23,10 @@ jobs:
           - compiler_profile: gcc-libstdcxx
             check_name: x86_64-linux-gcc-libstdc
     name: run-basic-tests-debug (${{ matrix.check_name }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out repository code
         uses: actions/checkout@v6
-
-      - name: Export GitHub Actions cache variables
-        run: |
-          echo "ACTIONS_CACHE_URL=${ACTIONS_CACHE_URL}" >> "$GITHUB_ENV"
-          echo "ACTIONS_RUNTIME_TOKEN=${ACTIONS_RUNTIME_TOKEN}" >> "$GITHUB_ENV"
 
       - name: Install LLVM and Clang
         run: |
@@ -71,11 +66,27 @@ jobs:
       - name: Install dependencies
         run: chmod +x ./scripts/install_dependencies.sh && ./scripts/install_dependencies.sh
 
+      # vcpkg's built packages. The key ends in the run's id, so every run saves what it built (a cache that matched
+      # its key exactly is never saved again); it restores the newest cache for the same vcpkg commit, else any.
+      - name: vcpkg commit
+        id: vcpkg
+        run: echo "commit=$(git -C vcpkg rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache vcpkg packages
+        uses: actions/cache@v6
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}-${{ github.run_id }}
+          restore-keys: |
+            vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}-
+            vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-
+
+      - name: Create the vcpkg cache folder
+        run: mkdir -p .vcpkg-cache
+
       - name: base build
         run: chmod +x ./scripts/build.sh && ./scripts/build.sh -b Debug -c ${{ matrix.compiler_profile }}
 
-      - name: build with grammar
-        run: chmod +x ./scripts/build_grammar.sh && ./scripts/build_grammar.sh -b Debug -c ${{ matrix.compiler_profile }}
 
       - name: run tests
         run: chmod +x ./scripts/build_and_test.sh && ./scripts/build_and_test.sh -b Debug -c ${{ matrix.compiler_profile }}
@@ -88,15 +99,10 @@ jobs:
           - compiler_profile: clang-libstdcxx
             check_name: x86_64-linux-clang-libstdc
     name: run-sanitizer-tests-debug (${{ matrix.check_name }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out repository code
         uses: actions/checkout@v6
-
-      - name: Export GitHub Actions cache variables
-        run: |
-          echo "ACTIONS_CACHE_URL=${ACTIONS_CACHE_URL}" >> "$GITHUB_ENV"
-          echo "ACTIONS_RUNTIME_TOKEN=${ACTIONS_RUNTIME_TOKEN}" >> "$GITHUB_ENV"
 
       - name: Install LLVM and Clang
         run: |
@@ -136,11 +142,27 @@ jobs:
       - name: Install dependencies
         run: chmod +x ./scripts/install_dependencies.sh && ./scripts/install_dependencies.sh
 
+      # vcpkg's built packages. The key ends in the run's id, so every run saves what it built (a cache that matched
+      # its key exactly is never saved again); it restores the newest cache for the same vcpkg commit, else any.
+      - name: vcpkg commit
+        id: vcpkg
+        run: echo "commit=$(git -C vcpkg rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache vcpkg packages
+        uses: actions/cache@v6
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}-${{ github.run_id }}
+          restore-keys: |
+            vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}-
+            vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-
+
+      - name: Create the vcpkg cache folder
+        run: mkdir -p .vcpkg-cache
+
       - name: base build
         run: chmod +x ./scripts/build.sh && ./scripts/build.sh -b Debug -c ${{ matrix.compiler_profile }}
 
-      - name: build with grammar
-        run: chmod +x ./scripts/build_grammar.sh && ./scripts/build_grammar.sh -b Debug -c ${{ matrix.compiler_profile }}
 
       - name: run tests with address sanitizer
         run: chmod +x ./scripts/build_and_test.sh && ./scripts/build_and_test.sh -b Debug -s address -c ${{ matrix.compiler_profile }}
@@ -156,15 +178,10 @@ jobs:
           - compiler_profile: clang-libstdcxx
             check_name: x86_64-linux-clang-libstdc
     name: run-address-sanitizer-tests-release (${{ matrix.check_name }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out repository code
         uses: actions/checkout@v6
-
-      - name: Export GitHub Actions cache variables
-        run: |
-          echo "ACTIONS_CACHE_URL=${ACTIONS_CACHE_URL}" >> "$GITHUB_ENV"
-          echo "ACTIONS_RUNTIME_TOKEN=${ACTIONS_RUNTIME_TOKEN}" >> "$GITHUB_ENV"
 
       - name: Install LLVM and Clang
         run: |
@@ -204,11 +221,27 @@ jobs:
       - name: Install dependencies
         run: chmod +x ./scripts/install_dependencies.sh && ./scripts/install_dependencies.sh
 
+      # vcpkg's built packages. The key ends in the run's id, so every run saves what it built (a cache that matched
+      # its key exactly is never saved again); it restores the newest cache for the same vcpkg commit, else any.
+      - name: vcpkg commit
+        id: vcpkg
+        run: echo "commit=$(git -C vcpkg rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache vcpkg packages
+        uses: actions/cache@v6
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}-${{ github.run_id }}
+          restore-keys: |
+            vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}-
+            vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-
+
+      - name: Create the vcpkg cache folder
+        run: mkdir -p .vcpkg-cache
+
       - name: base build
         run: chmod +x ./scripts/build.sh && ./scripts/build.sh -b Release -s address -c ${{ matrix.compiler_profile }}
 
-      - name: build with grammar
-        run: chmod +x ./scripts/build_grammar.sh && ./scripts/build_grammar.sh -b Release -s address -c ${{ matrix.compiler_profile }}
 
       - name: run tests with address sanitizer
         run: chmod +x ./scripts/build_and_test.sh && ./scripts/build_and_test.sh -b Release -s address -c ${{ matrix.compiler_profile }}
@@ -221,17 +254,14 @@ jobs:
           - compiler_profile: clang-libstdcxx
             check_name: x86_64-linux-clang-libstdc
     name: run-address-sanitizer-e2e-release (${{ matrix.check_name }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out repository code
         uses: actions/checkout@v6
 
-      - name: Export GitHub Actions cache variables
-        run: |
-          echo "ACTIONS_CACHE_URL=${ACTIONS_CACHE_URL}" >> "$GITHUB_ENV"
-          echo "ACTIONS_RUNTIME_TOKEN=${ACTIONS_RUNTIME_TOKEN}" >> "$GITHUB_ENV"
-
-      - uses: astral-sh/setup-uv@v7.3.0
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          prune-cache: true
 
       - name: Install LLVM and Clang
         run: |
@@ -264,6 +294,24 @@ jobs:
 
       - name: Install dependencies
         run: chmod +x ./scripts/install_dependencies.sh && ./scripts/install_dependencies.sh
+
+      # vcpkg's built packages. The key ends in the run's id, so every run saves what it built (a cache that matched
+      # its key exactly is never saved again); it restores the newest cache for the same vcpkg commit, else any.
+      - name: vcpkg commit
+        id: vcpkg
+        run: echo "commit=$(git -C vcpkg rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache vcpkg packages
+        uses: actions/cache@v6
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}-${{ github.run_id }}
+          restore-keys: |
+            vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}-
+            vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-
+
+      - name: Create the vcpkg cache folder
+        run: mkdir -p .vcpkg-cache
 
       - name: Build pycer with address sanitizer
         run: chmod +x ./scripts/build_pycer.sh && ./scripts/build_pycer.sh -s address -b RelWithDebInfo
@@ -288,20 +336,15 @@ jobs:
           - compiler_profile: clang-libstdcxx
             check_name: x86_64-linux-clang-libstdc
     name: run-thread-sanitizer-tests-release (${{ matrix.check_name }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out repository code
         uses: actions/checkout@v6
 
-      - name: Export GitHub Actions cache variables
-        run: |
-          echo "ACTIONS_CACHE_URL=${ACTIONS_CACHE_URL}" >> "$GITHUB_ENV"
-          echo "ACTIONS_RUNTIME_TOKEN=${ACTIONS_RUNTIME_TOKEN}" >> "$GITHUB_ENV"
-
       - name: ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
-          key: ${{ github.job }}-${{ matrix.os }}
+          key: ${{ github.job }}-${{ matrix.compiler_profile }}
           create-symlink: true
 
       - name: Install LLVM and Clang
@@ -342,11 +385,28 @@ jobs:
       - name: Install dependencies
         run: chmod +x ./scripts/install_dependencies.sh && ./scripts/install_dependencies.sh
 
+      # vcpkg's built packages. The key ends in the run's id, so every run saves what it built (a cache that matched
+      # its key exactly is never saved again); it restores the newest cache for the same vcpkg commit, else any.
+      - name: vcpkg commit
+        id: vcpkg
+        run: echo "commit=$(git -C vcpkg rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      # The compiler goes through ccache here, which changes vcpkg's package hashes: a cache of its own.
+      - name: Cache vcpkg packages
+        uses: actions/cache@v6
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-ubuntu-24.04-ccache-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}-${{ github.run_id }}
+          restore-keys: |
+            vcpkg-ubuntu-24.04-ccache-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}-
+            vcpkg-ubuntu-24.04-ccache-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-
+
+      - name: Create the vcpkg cache folder
+        run: mkdir -p .vcpkg-cache
+
       - name: base build
         run: chmod +x ./scripts/build.sh && ./scripts/build.sh -b Release -s thread -c ${{ matrix.compiler_profile }}
 
-      - name: build with grammar
-        run: chmod +x ./scripts/build_grammar.sh && ./scripts/build_grammar.sh -b Release -s thread -c ${{ matrix.compiler_profile }}
 
       - name: run tests with thread sanitizer
         run: chmod +x ./scripts/build_and_test.sh && ./scripts/build_and_test.sh -b Release -s thread -c ${{ matrix.compiler_profile }}
@@ -359,17 +419,14 @@ jobs:
           - compiler_profile: clang-libstdcxx
             check_name: x86_64-linux-clang-libstdc
     name: run-thread-sanitizer-e2e-release (${{ matrix.check_name }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out repository code
         uses: actions/checkout@v6
 
-      - name: Export GitHub Actions cache variables
-        run: |
-          echo "ACTIONS_CACHE_URL=${ACTIONS_CACHE_URL}" >> "$GITHUB_ENV"
-          echo "ACTIONS_RUNTIME_TOKEN=${ACTIONS_RUNTIME_TOKEN}" >> "$GITHUB_ENV"
-
-      - uses: astral-sh/setup-uv@v7.3.0
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          prune-cache: true
 
       - name: Install LLVM and Clang
         run: |
@@ -403,6 +460,24 @@ jobs:
       - name: Install dependencies
         run: chmod +x ./scripts/install_dependencies.sh && ./scripts/install_dependencies.sh
 
+      # vcpkg's built packages. The key ends in the run's id, so every run saves what it built (a cache that matched
+      # its key exactly is never saved again); it restores the newest cache for the same vcpkg commit, else any.
+      - name: vcpkg commit
+        id: vcpkg
+        run: echo "commit=$(git -C vcpkg rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache vcpkg packages
+        uses: actions/cache@v6
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}-${{ github.run_id }}
+          restore-keys: |
+            vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}-
+            vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-
+
+      - name: Create the vcpkg cache folder
+        run: mkdir -p .vcpkg-cache
+
       - name: Build pycer with thread sanitizer
         run: chmod +x ./scripts/build_pycer.sh && ./scripts/build_pycer.sh -s thread -b RelWithDebInfo
 
@@ -426,20 +501,15 @@ jobs:
           - compiler_profile: gcc-libstdcxx
             check_name: x86_64-linux-gcc-libstdc
     name: run-tests-release (${{ matrix.check_name }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out repository code
         uses: actions/checkout@v6
 
-      - name: Export GitHub Actions cache variables
-        run: |
-          echo "ACTIONS_CACHE_URL=${ACTIONS_CACHE_URL}" >> "$GITHUB_ENV"
-          echo "ACTIONS_RUNTIME_TOKEN=${ACTIONS_RUNTIME_TOKEN}" >> "$GITHUB_ENV"
-
       - name: ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
-          key: ${{ github.job }}-${{ matrix.os }}
+          key: ${{ github.job }}-${{ matrix.compiler_profile }}
           create-symlink: true
 
       - name: Install LLVM and Clang
@@ -480,11 +550,28 @@ jobs:
       - name: Install dependencies
         run: chmod +x ./scripts/install_dependencies.sh && ./scripts/install_dependencies.sh
 
+      # vcpkg's built packages. The key ends in the run's id, so every run saves what it built (a cache that matched
+      # its key exactly is never saved again); it restores the newest cache for the same vcpkg commit, else any.
+      - name: vcpkg commit
+        id: vcpkg
+        run: echo "commit=$(git -C vcpkg rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      # The compiler goes through ccache here, which changes vcpkg's package hashes: a cache of its own.
+      - name: Cache vcpkg packages
+        uses: actions/cache@v6
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-ubuntu-24.04-ccache-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}-${{ github.run_id }}
+          restore-keys: |
+            vcpkg-ubuntu-24.04-ccache-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}-
+            vcpkg-ubuntu-24.04-ccache-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-
+
+      - name: Create the vcpkg cache folder
+        run: mkdir -p .vcpkg-cache
+
       - name: base build
         run: chmod +x ./scripts/build.sh && ./scripts/build.sh -b Release -c ${{ matrix.compiler_profile }}
 
-      - name: build with grammar
-        run: chmod +x ./scripts/build_grammar.sh && ./scripts/build_grammar.sh -b Release -c ${{ matrix.compiler_profile }}
 
       - name: run tests
         run: chmod +x ./scripts/build_and_test.sh && ./scripts/build_and_test.sh -b Release -c ${{ matrix.compiler_profile }}
@@ -510,17 +597,14 @@ jobs:
               --config-settings=cmake.define.CMAKE_C_COMPILER=gcc
               --config-settings=cmake.define.CMAKE_CXX_COMPILER=g++
     name: build-pycer (${{ matrix.check_name }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out repository code
         uses: actions/checkout@v6
 
-      - name: Export GitHub Actions cache variables
-        run: |
-          echo "ACTIONS_CACHE_URL=${ACTIONS_CACHE_URL}" >> "$GITHUB_ENV"
-          echo "ACTIONS_RUNTIME_TOKEN=${ACTIONS_RUNTIME_TOKEN}" >> "$GITHUB_ENV"
-
-      - uses: astral-sh/setup-uv@v7.3.0
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          prune-cache: true
 
       - name: Install LLVM and Clang
         run: |
@@ -553,6 +637,24 @@ jobs:
 
       - name: Install dependencies
         run: chmod +x ./scripts/install_dependencies.sh && ./scripts/install_dependencies.sh
+
+      # vcpkg's built packages. The key ends in the run's id, so every run saves what it built (a cache that matched
+      # its key exactly is never saved again); it restores the newest cache for the same vcpkg commit, else any.
+      - name: vcpkg commit
+        id: vcpkg
+        run: echo "commit=$(git -C vcpkg rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache vcpkg packages
+        uses: actions/cache@v6
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}-${{ github.run_id }}
+          restore-keys: |
+            vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-${{ steps.vcpkg.outputs.commit }}-
+            vcpkg-ubuntu-24.04-${{ matrix.compiler_profile || 'clang-libstdcxx' }}-${{ hashFiles('vcpkg.json', 'vcpkg-triplets/**') }}-
+
+      - name: Create the vcpkg cache folder
+        run: mkdir -p .vcpkg-cache
 
       - name: Build pycer wheel
         run: uv build --wheel ${{ matrix.build_config_settings }}
