@@ -1,6 +1,6 @@
 name: litespec
 
-# litespec's close gate and check (.claude/litespec.md, Pipeline). The scripts are litespec's own, copied into
+# litespec's close gate and check (.litespec/rules.md, Pipeline). The scripts are litespec's own, copied into
 # .github/litespec/ while litespec's repository is private (CORE-187).
 
 on:

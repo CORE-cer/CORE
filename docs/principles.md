@@ -60,8 +60,8 @@ papers say; an undocumented difference is a bug for them, whatever the code inte
 
 ## Development Workflow
 
-- Work follows litespec (the `litespec` plugin; its flow is the plugin's `docs/flow.md`), with this repository's
-  settings in `.claude/litespec.toml` and `.claude/litespec.md`.
+- Work follows litespec (the `litespec` plugin; its flow is the plugin's `methodology/README.md`), with this
+  repository's settings in `.litespec/config.toml` and `.litespec/rules.md`.
 
 ## Governance
 

@@ -3,19 +3,12 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-"""litespec's close gate: whether a spec's or a fix's branch is closed, for the pipeline to hold its merge.
+"""Check closure at the requested Git tip with full history.
 
-Run: uv run --script <litespec>/scripts/work_closed.py <branch>, from the repository's root, on a checkout with the
-branch's whole history (the close commit may be anywhere in it). It exits 1 saying what is missing, else 0. The rule it
-holds is in litespec's `docs/flow.md` (Specs are history): a spec's branch (`feature/<KEY>-name`) until its spec says
-Built and its close (`docs: close spec <KEY>`) is the branch's last commit; a fix's (`fix/<slug>`) whose record exists
-in `specs/changes/` until the record says closed with a date and its close (`docs: close fix <slug>`, `<slug>` the
-branch's name without `fix/`, a card's key included) is the last. Any other branch passes. Both are read from the header
-(`record_header.py`): its **Status**, and a fix record's **Branch**, never a line of the body.
-
-The standard library only, on its own Python 3.11 through uv (with `record_header.py` beside it, and `settings.py`
-for the base branch's default). It also runs on a pipeline image's python3 from 3.10: without `settings.py`, or on a
-Python too old for it, the base comes only from `--base`.
+Validate the phase records and final close commit of a feature or recorded fix.
+Unrelated branches and fixes outside LiteSpec have no record to close. The base
+defaults to the fetched project base when available. Pass --base explicitly
+when running without settings.py.
 """
 
 # ruff: noqa: S603, S607  (runs git from PATH, as a developer does, with arguments this script builds)
@@ -28,6 +21,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import phase_records
 import record_header
 
 SPEC_BRANCH = re.compile(r"feature/(\d{3}|[A-Z][A-Z0-9]*-\d+)-")
@@ -51,12 +45,8 @@ MERGED_BASE = "; if the base was merged into the branch, rebase it on the base i
 
 
 def step(name: str) -> str:
-    """A step as a person types it (`/litespec:7-close`); the plugin's name from its manifest when it can be read."""
-    try:
-        import settings as litespec_settings  # noqa: PLC0415  (lazy: the gate runs without it, on an older Python)
-    except (ImportError, SyntaxError):
-        return f"/litespec:{name}"
-    return f"/{litespec_settings.PLUGIN}:{name}"
+    """Both hosts can close a branch."""
+    return f"/litespec:{name} or $litespec:{name}"
 
 
 def say(message: str) -> None:
@@ -86,14 +76,14 @@ def show(tip: str, path: str) -> str | None:
 
 def files_at(tip: str, folder: str) -> list[str]:
     """The files under a folder at the tip."""
-    return [line for line in git("ls-tree", "-r", "--name-only", tip, "--", folder).splitlines() if line]
+    return git("ls-tree", "-rz", "--name-only", tip, "--", folder).split("\0")[:-1]
 
 
 def changed(tip: str, base: str | None, folder: str) -> set[str] | None:
     """The files under a folder the branch changed since it left the base; None without a base (every one counts)."""
     if base is None:
         return None
-    return {line for line in git("diff", "--name-only", f"{base}...{tip}", "--", folder).splitlines() if line}
+    return set(git("diff", "-z", "--name-only", f"{base}...{tip}", "--", folder).split("\0")[:-1])
 
 
 def shallow() -> bool:
@@ -128,7 +118,10 @@ def last_close(what: str, tip: str = "HEAD", base: str | None = None) -> tuple[s
     """
     commits = f"{base}..{tip}" if base else tip
     subject = f"^docs: close {ere(what)}( again)?(:|$)"
-    close = git("log", "-1", "--format=%H", "-E", "--grep", subject, commits) or None
+    matches = git("log", "--format=%H %s", "-E", "--grep", subject, commits)
+    close = next(
+        (sha for sha, title in (line.split(" ", 1) for line in matches.splitlines()) if re.match(subject, title)), None
+    )
     return close, int(git("rev-list", "--count", f"{close}..{tip}")) if close else 0
 
 
@@ -158,11 +151,28 @@ def spec_gap(number: str, spec: str | None, close: str | None, after: int) -> st
     return None
 
 
-def spec_gap_here(number: str, tip: str = "HEAD", base: str | None = None) -> str | None:
+def spec_gap_here(number: str, tip: str = "HEAD", base: str | None = None, branch: str | None = None) -> str | None:
     """`spec_gap` of the repository in the working folder, read at the tip."""
     folder = re.compile(rf"specs/{re.escape(number)}-[^/]+/spec\.md")
     specs = sorted(path for path in files_at(tip, "specs") if folder.fullmatch(path))
-    return spec_gap(number, show(tip, specs[0]) if specs else None, *last_close(f"spec {number}", tip, base))
+    if len(specs) > 1:
+        return f"ambiguous spec {number}: {', '.join(specs)}"
+    spec = show(tip, specs[0]) if specs else None
+    gap = spec_gap(number, spec, *last_close(f"spec {number}", tip, base))
+    if gap:
+        return gap
+    directory = specs[0].removesuffix("/spec.md")
+    expected = "feature/" + directory.removeprefix("specs/")
+    # A lowercase tracker key can refer to an uppercase card folder. The slug and header must be exact.
+    source = branch or expected
+    suffix = expected.removeprefix(f"feature/{number}-")
+    if source not in (expected, f"feature/{number.lower()}-{suffix}") or record_header.branch(spec or "") != source:
+        return f"{specs[0]}: folder, **Branch** and source branch must agree ({source})"
+    files = {"spec.md": spec or ""}
+    for name in phase_records.FILES[1:]:
+        files[name] = show(tip, f"{directory}/{name}") or ""
+    issues = phase_records.feature_gaps(files, "close", say)
+    return "\n".join(f"{directory}: {issue}" for issue in issues) or None
 
 
 def fix_gap(slug: str, record: str, text: str | None, close: str | None, after: int) -> str | None:
@@ -199,6 +209,7 @@ def fix_gap_here(branch: str, tip: str = "HEAD", base: str | None = None) -> str
     short = CARD_KEY.sub("", slug)
     keyless: str | None = None
     records = sorted((path for path in files_at(tip, "specs/changes") if path.endswith(".md")), reverse=True)
+    unmatched: list[str] = []
     for path in records:
         if mine is not None and path not in mine:
             continue
@@ -207,13 +218,20 @@ def fix_gap_here(branch: str, tip: str = "HEAD", base: str | None = None) -> str
         if named is None:
             return f"{path}: its header names no **Branch** (record_header.py): put it in shape"
         if named == branch:
-            return fix_gap(slug, path, text, *last_close(f"fix {slug}", tip, base))
+            gap = fix_gap(slug, path, text, *last_close(f"fix {slug}", tip, base))
+            if gap:
+                return gap
+            issues = phase_records.fix_gaps(text, "close", say)
+            return "\n".join(f"{path}: {issue}" for issue in issues) or None
         if short != slug and named == f"fix/{short}" and keyless is None:
             keyless = path
+        unmatched.append(path)
     if mine is not None and keyless is not None:
         return (
             f"{keyless}: its header's **Branch** lacks the card's key: it must be `{branch}`, this branch's exact name"
         )
+    if mine is not None and unmatched:
+        return f"No changed fix record names `{branch}`. Check **Branch** in {', '.join(unmatched)} or the --base."
     return None
 
 
@@ -221,7 +239,7 @@ def check(branch: str, tip: str = "HEAD", base: str | None = None) -> None:
     """A spec's branch must be closed before its merge, and a fix's when it has a record; any other branch passes."""
     number = spec_number(branch) or folder_key(branch, tip)
     if number is not None:
-        gap = spec_gap_here(number, tip, base)
+        gap = spec_gap_here(number, tip, base, branch)
         what = f"Spec {number} is closed: its close is the last commit of {branch}."
     elif branch.startswith("fix/"):
         gap = fix_gap_here(branch, tip, base)

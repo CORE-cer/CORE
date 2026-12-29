@@ -3,29 +3,17 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-"""litespec's check of a repository that uses it: what its pipeline runs, and what /setup runs after writing.
+"""Validate the project, or use --phase to check a single worktree record.
 
-Run: uv run --script <litespec>/scripts/litespec_check.py   (from the repository's root; exit 1, a line per problem)
-
-It holds, in the repository it runs in:
-- the settings: `.claude/litespec.toml` exists and holds litespec's schema (settings.py: every key known, of its
-  kind, the required ones there), and so does the person's `.claude/litespec.local.toml` when there is one;
-- the rules: `.claude/litespec.md`, the prose that goes with the settings, exists with its title;
-- the version: the settings name the litespec version they were brought up to, and this litespec is that one or a
-  newer one of the same major version;
-- the headers of its specs and fix records (record_header.py), which the close gate reads.
-
-A repository still on litespec 1's settings (a Markdown file its agent instructions name) is told to run /setup, and
-a person's litespec 1 files (`.claude/tracker.local`, `.claude/next-phase.local`) are named with where they go now.
-Run from any folder of the repository: it reads from git's top level.
-litespec's own tests, of this script and the others, are in litespec's repository. The standard library only.
+The default check covers configuration, integration guides, version, rules and
+historical record headers. Only phase checks inspect in-progress record bodies.
 """
 
 # ruff: noqa: S603, S607  (runs git from PATH, as a developer does, with arguments this script builds)
 
 from __future__ import annotations
 
-import json
+import argparse
 import os
 import re
 import subprocess
@@ -33,21 +21,14 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 
+import phase_records
 import record_header
 import settings as litespec_settings
 from settings import LOCAL, OLD_TITLE, RULES, RULES_TITLE, SETTINGS, SETUP, SettingsError
 
-PLUGIN = Path(__file__).resolve().parents[1]
-MANIFEST = PLUGIN / ".claude-plugin" / "plugin.json"
-__all__ = ["OLD_TITLE", "main", "own_version", "settings_problems"]
+import integrations
 
-
-def own_version(manifest: Path = MANIFEST) -> str | None:
-    """This litespec's version, from its plugin manifest."""
-    if not manifest.is_file():
-        return None
-    version = json.loads(manifest.read_text()).get("version")
-    return version if isinstance(version, str) else None
+__all__ = ["OLD_TITLE", "main", "settings_problems"]
 
 
 def settings_problems(root: Path, version: str | None = None, environ: Mapping[str, str] | None = None) -> list[str]:
@@ -65,6 +46,13 @@ def settings_problems(root: Path, version: str | None = None, environ: Mapping[s
     found = litespec_settings.old_local_problems(root, environ) + litespec_settings.problems(
         committed, local, person=local is not None
     )
+    if not found:
+        try:
+            integrations.active(root, litespec_settings.resolved(committed), check_all=True)
+            if local is not None:
+                integrations.active(root, litespec_settings.resolved(committed, local))
+        except (SettingsError, OSError, UnicodeError) as error:
+            found.append(str(error))
     if not ignored(root, LOCAL):
         found.append(f"{LOCAL} isn't gitignored: it is a person's own; add it to .gitignore")
     rules = root / RULES
@@ -105,8 +93,7 @@ def version_problem(settings_version: str, installed: str) -> str | None:
     if have < want:
         return (
             f"this repository's settings are for litespec v{settings_version}, and this litespec is the older "
-            f"v{installed}: update the plugin (`claude plugin update <plugin>@<marketplace>`, as `claude plugin list` "
-            "names it)"
+            f"v{installed}. Update the LiteSpec checkout."
         )
     if have[0] != want[0]:
         return (
@@ -128,7 +115,7 @@ def problems(root: Path, version: str | None = None, environ: Mapping[str, str] 
 
 
 def main(root: Path, version: str | None = None) -> int:
-    found = problems(root, version if version is not None else own_version())
+    found = problems(root, version if version is not None else litespec_settings.RELEASE)
     for line in found:
         sys.stderr.write(f"{line}\n")
     if not found:
@@ -136,5 +123,50 @@ def main(root: Path, version: str | None = None) -> int:
     return 1 if found else 0
 
 
+def current_record(root: Path) -> Path:
+    branch = subprocess.run(
+        ["git", "branch", "--show-current"], cwd=root, capture_output=True, text=True, check=True
+    ).stdout.strip()
+    if branch.startswith("feature/"):
+        folder = root / "specs" / branch.removeprefix("feature/")
+        if not folder.exists() and (card := re.fullmatch(r"([a-z][a-z0-9]*-\d+)(-.+)", folder.name)):
+            upper = folder.with_name(card[1].upper() + card[2])
+            if (upper / "spec.md").is_file() and record_header.branch((upper / "spec.md").read_text()) == branch:
+                return upper
+        return folder
+    if branch.startswith("fix/"):
+        for path in sorted((root / "specs/changes").glob("*.md"), reverse=True):
+            if record_header.branch(path.read_text()) == branch:
+                return path
+    raise ValueError("give the spec directory or fix record for this phase")
+
+
+def cli() -> int:
+    parser = argparse.ArgumentParser(description="Check project configuration or one phase's records.")
+    parser.add_argument("--phase", choices=phase_records.PHASES, help="validate through this phase")
+    parser.add_argument("record", nargs="?", type=Path, help="spec folder or fix file, default from the current branch")
+    args = parser.parse_args()
+    root = litespec_settings.root_of(Path.cwd())
+    if not args.phase:
+        if args.record:
+            parser.error("record requires --phase")
+        return main(root)
+    try:
+        path = args.record or current_record(root)
+        accepted: list[str] = []
+        issues = phase_records.worktree_gaps(path, args.phase, accepted.append)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.stderr.write(f"litespec: {error}\n")
+        return 1
+    for decision in accepted:
+        sys.stdout.write(f"{path}: {decision}\n")
+    for issue in issues:
+        sys.stderr.write(f"{path}: {issue}\n")
+    if not issues:
+        outcome = "can proceed with user exceptions" if accepted else "records complete"
+        sys.stdout.write(f"litespec: {args.phase} {outcome} in {path}\n")
+    return int(bool(issues))
+
+
 if __name__ == "__main__":
-    sys.exit(main(litespec_settings.root_of(Path.cwd())))
+    sys.exit(cli())
