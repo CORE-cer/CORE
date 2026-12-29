@@ -67,7 +67,7 @@ typecheck = ""                         # type checks a variant
 typecheck_dir = ""                     # the folder typecheck runs in
 
 [code_review]
-reviewers_model = ""                   # "" = the agents' own (Opus); or the model every reviewer runs on ("sonnet")
+reviewers_model = ""                   # "" = [agents.claude]'s; or the model every Claude reviewer runs on ("sonnet")
 
 [merge_requests]                       # host = "": no merge requests; the handoff never offers one
 host = "github"                        # "gitlab" (glab) | "github" (gh): litespec knows each one's commands
@@ -117,6 +117,15 @@ spec-reviewer = ["claude"]
 plan-reviewer = ["claude"]
 build-reviewer = ["claude"]
 code-reviewer = ["claude"]
+
+[agents.claude]                        # the Claude sessions litespec starts through xsm: the reviewers, the extra
+model = "claude-opus-5-6"              # checks and /ask claude; a role's own values, below, go first
+effort = "high"
+
+[roles.executor]                       # who builds a story. A model or effort needs the agent named, and a named
+agent = "claude"                       # agent runs in an xsm session of its own, in tmux
+model = "claude-sonnet-5-6"
+effort = "medium"
 
 [pipeline]
 close_gate = ".github/workflows/litespec.yaml#close-gate"   # where the pipeline runs the close gate
