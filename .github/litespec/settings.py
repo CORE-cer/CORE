@@ -6,15 +6,17 @@
 """litespec's settings in the repository it runs in: read, the person's own laid over them, checked, printed.
 
 Run: uv run --script <litespec>/scripts/settings.py [<key>]   (anywhere in the repository, a worktree included)
+     uv run --script <litespec>/scripts/settings.py --or-defaults [<key>]  (where a repository has none, the
+     defaults with the person's agents and reviewers: for the few things that work without litespec)
      uv run --script <litespec>/scripts/settings.py --migrate [<file>]  (litespec 2's tracker settings, the
      repository's or a file's, as litespec 3's tables)
 
-It prints what litespec's steps read, as JSON: the repository's `.claude/litespec.toml` (committed), the person's
-`.claude/litespec.local.toml` (gitignored: this worktree's, else the main checkout's, or the file `$LITESPEC_LOCAL`
+It prints what litespec's steps read, as JSON: the repository's `.litespec/config.toml` (committed), the person's
+`.litespec/local.toml` (gitignored: this worktree's, else the main checkout's, or the file `$LITESPEC_LOCAL`
 names) laid over it, key by key, and every key either leaves out filled with its default. With a dotted key
 (`tracker.on.closed`), that value alone. Exit 1, a line per problem, when either file breaks the schema below.
 
-The prose that goes with the values, the rules people and agents read, is `.claude/litespec.md`: no value is repeated
+The prose that goes with the values, the rules people and agents read, is `.litespec/rules.md`: no value is repeated
 there. The standard library only.
 """
 
@@ -33,15 +35,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, TypeAlias, cast
 
-SETTINGS = Path(".claude") / "litespec.toml"
-LOCAL = Path(".claude") / "litespec.local.toml"
-RULES = Path(".claude") / "litespec.md"
+SETTINGS = Path(".litespec") / "config.toml"
+LOCAL = Path(".litespec") / "local.toml"
+RULES = Path(".litespec") / "rules.md"
 RULES_TITLE = "# litespec's rules"
 ROOT = Path(__file__).resolve().parents[1]
-SKILLS = ROOT / "skills"
+STEPS = frozenset(p.stem for p in (ROOT / "methodology").glob("*.md")) - {"README", "review-loop"}
 VERSION = re.compile(r"\d+\.\d+\.\d+")
 SPEC_MOMENTS = ("plan_committed", "build_started", "review_opened", "closed", "release_opened", "released")
-"""The moments of a spec's work at which a step may move its card (`docs/handoff.md`), in the order they come."""
+"""Spec card moments in order (integrations/tracker/handoff.md)."""
 FIX_MOMENTS = ("fix_started", "fix_closed")
 """A fix's moments, in order; a fix's card is never compared with a spec's moments."""
 MOMENTS = SPEC_MOMENTS + FIX_MOMENTS
@@ -62,9 +64,10 @@ REPOSITORY_ONLY = ("version", "max_stories")
 """Keys only the repository's file holds: a person's can't run another litespec version, or another scope rule."""
 REVIEWERS = ("spec-reviewer", "plan-reviewer", "build-reviewer", "code-reviewer")
 """The reviewers that Claude, other tools' agents or several of them can be (`reviewers`)."""
-CLAUDE = "claude"
-"""Claude's own reviewer, beside the names of `external_agents`."""
-AGENT_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
+PROFILES = {"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME"}
+"""The interactive providers and the profile directory each accepts."""
+PERSONS = ("agents", "reviewers", "code_review")
+"""What counts of a person's file in a repository without litespec: the rest is about a repository's flow."""
 OLD_TITLE = "# litespec's settings"
 """The title of litespec 1's settings, a Markdown file the agent instructions named."""
 INSTRUCTIONS = ("AGENTS.md", "CLAUDE.md")
@@ -75,24 +78,11 @@ OLD_LOCALS = {
 """litespec 1's files of a person's own, and where litespec 2 reads what they held."""
 
 
-def plugin_name(manifest: Path = ROOT / ".claude-plugin" / "plugin.json") -> str:
-    """The plugin's name, which a step's command carries (`/litespec:3-plan`).
-
-    The manifest's, since a catalog may publish litespec under another name (`litespec-<team>`, say);
-    `litespec` when it can't be read.
-    """
-    try:
-        name = json.loads(manifest.read_text()).get("name")
-    except (OSError, ValueError, AttributeError):
-        return "litespec"
-    return name if isinstance(name, str) and name else "litespec"
-
-
-PLUGIN = plugin_name()
-SETUP = f"/{PLUGIN}:setup"
+RELEASE = "4.0.0"
+SETUP = "/litespec:setup or $litespec:setup"
 """The step that writes and migrates the settings, as a person types it."""
 
-Kind: TypeAlias = Literal["str", "bool", "int", "strs", "ints", "map", "skills", "path_or_false", "agents"]
+Kind: TypeAlias = Literal["str", "bool", "int", "strs", "ints", "map", "skills", "path_or_false"]
 
 
 class SettingsError(Exception):
@@ -113,6 +103,7 @@ Schema: TypeAlias = Mapping[str, "Field | Schema"]
 
 SCHEMA: Schema = {
     "version": Field("str"),
+    "integrations": {"enabled": Field("strs", [])},
     "example_spec": Field("str", ""),
     "max_stories": Field("int", 5),
     "branches": {
@@ -184,22 +175,21 @@ SCHEMA: Schema = {
         "on": {moment: Field("str", "") for moment in MOMENTS},
         "requires": {step: Field("strs", []) for step in GATED},
     },
-    "external_agents": Field("agents", {}),
-    "reviewers": {reviewer: Field("strs", [CLAUDE], nonempty=True) for reviewer in REVIEWERS},
+    "agents": {
+        name: {
+            "model": Field("str", ""),
+            "effort": Field("str", ""),
+            "env": {home: Field("str", ""), **({"LITESPEC_WRITABLE": Field("str", "")} if name == "codex" else {})},
+        }
+        for name, home in PROFILES.items()
+    },
+    "roles": {"executor": {key: Field("str", "") for key in ("agent", "model", "effort")}},
+    "reviewers": {reviewer: Field("strs", ["claude"], nonempty=True) for reviewer in REVIEWERS},
     "pipeline": {
         "close_gate": Field("str", ""),
         "check": Field("str", ""),
     },
 }
-
-EXTERNAL_AGENT: Schema = {
-    "start": Field("str", ""),
-    "resume": Field("str", ""),
-    "session": Field("str", ""),
-    "minutes": Field("int", 60),
-}
-"""One of `external_agents`: how another tool is started and resumed (`docs/external-agents.md`). `start` is required,
-once a person's file is laid over the repository's: theirs may change one key alone."""
 
 
 def _git(cwd: Path, *args: str) -> Path | None:
@@ -241,6 +231,8 @@ def old_settings(root: Path) -> Path | None:
 
 def missing_settings(root: Path) -> str:
     """Why a repository has no settings to read, and what writes them."""
+    if (root / ".claude/litespec.toml").is_file():
+        return "Found pre-v4 settings. Preview scripts/migrate.py from your LiteSpec checkout before setup."
     old = old_settings(root)
     if old is not None:
         return (
@@ -298,9 +290,6 @@ def with_defaults(data: Mapping[str, object], schema: Schema = SCHEMA) -> dict[s
         if isinstance(spec, Field):
             if key not in filled and spec.default is not None:
                 filled[key] = spec.default
-            if spec.kind == "agents":
-                agents = _table(filled.get(key))
-                filled[key] = {name: with_defaults(_table(agent), EXTERNAL_AGENT) for name, agent in agents.items()}
         else:
             filled[key] = with_defaults(_table(filled.get(key)), spec)
     return filled
@@ -327,7 +316,6 @@ def kind_problem(value: object, field: Field) -> str | None:
         "map": "a table of strings",
         "skills": "a table of a skill's name, or a list of them",
         "path_or_false": "a path, or false",
-        "agents": "a table of agents ([external_agents.<name>])",
     }[field.kind]
     items, table = as_list(value), as_table(value)
     ok = {
@@ -339,31 +327,14 @@ def kind_problem(value: object, field: Field) -> str | None:
         "map": table is not None and all(isinstance(item, str) for item in table.values()),
         "skills": table is not None and all(isinstance(item, str) or _strings(item) for item in table.values()),
         "path_or_false": (isinstance(value, str) and value != "") or value is False,
-        "agents": table is not None and all(as_table(item) is not None for item in table.values()),
     }[field.kind]
     if not ok:
         return f"is {expected}"
-    if field.kind == "agents":
-        return next(iter(agent_problems(_table(value))), None)
     if field.choices and value not in field.choices:
         return "is one of " + ", ".join(f'"{choice}"' for choice in field.choices)
     if field.nonempty and value in ("", []):
         return "can't be empty"
     return None
-
-
-def agent_problems(agents: Mapping[str, object]) -> list[str]:
-    """What is wrong in one file's external agents, each line naming its agent."""
-    found = [
-        f"has an agent, {name!r}, whose name isn't lower-case letters, digits and hyphens"
-        for name in agents
-        if not AGENT_NAME.fullmatch(name)
-    ]
-    if CLAUDE in agents:
-        found.append(f"has an agent, {CLAUDE!r}: that name is Claude's own reviewer, in [reviewers]")
-    for name, agent in agents.items():
-        found += [f"has an agent, {name!r}: {line}" for line in schema_problems(_table(agent), EXTERNAL_AGENT)]
-    return found
 
 
 def _strings(value: object) -> bool:
@@ -393,13 +364,10 @@ def schema_problems(data: Mapping[str, object], schema: Schema = SCHEMA, at: str
         else:
             found.append(f"{name} is a table ([{name}])")
     for key, spec in schema.items():
-        if key in data:
-            continue
-        if isinstance(spec, Field):
-            if spec.default is None:
-                found.append(f"{at}{key} is required")
-        else:
+        if key not in data and not isinstance(spec, Field):
             found += schema_problems({}, spec, f"{at}{key}.")
+        elif key not in data and isinstance(spec, Field) and spec.default is None:
+            found.append(f"{at}{key} is required")
     return found
 
 
@@ -410,6 +378,10 @@ def unknown_key(name: str) -> str:
             f"{name}: litespec 3 dropped it: {REMOVED[name]} ({SETUP} proposes the tables, once, on the base branch; a"
             " branch made before that change merged rebases onto it, and never runs it again)"
         )
+    if name == "agent_transport":
+        return "agent_transport: remove this setting. External sessions use xsm in tmux."
+    if name == "external_agents" or name.startswith("agents."):
+        return f"{name}: use claude or codex with model, effort and the provider's profile directory (docs/agents.md)"
     return f"{name}: litespec has no such setting"
 
 
@@ -436,44 +408,36 @@ def rule_problems(settings: Mapping[str, object], *, person: bool = True) -> lis
             found.append('branches.spec_key "card" needs a tracker (tracker.skill)')
         if _table(settings.get("merge_requests")).get("title_keys") in ("all", "release"):
             found.append("merge_requests.title_keys puts card keys in titles: it needs a tracker (tracker.skill)")
-    return found + piece_problems(settings) + external_problems(settings)
+    return found + piece_problems(settings) + role_problems(settings) + reviewer_problems(settings)
 
 
-def external_problems(settings: Mapping[str, object]) -> list[str]:
-    """What an external agent's commands need to run and resume, and the reviewers that name one."""
+def role_problems(settings: Mapping[str, object]) -> list[str]:
+    """Only a named executor takes model and effort overrides."""
     found: list[str] = []
-    agents = _table(settings.get("external_agents"))
-    for name, value in agents.items():
-        at, agent = f"external_agents.{name}", _table(value)
-        start, resume, session = (str(agent.get(key, "")) for key in ("start", "resume", "session"))
-        if "{prompt}" not in start:
-            found.append(f"{at}.start is a command with {{prompt}} in it, the file that holds the prompt")
-        if resume and not ("{prompt}" in resume and "{session}" in resume):
-            found.append(f"{at}.resume is a command with {{prompt}} and {{session}} in it")
-        if resume and not session and "{session}" not in start:
-            found.append(f"{at} can't resume: put {{session}} in start, or say in session how to find the tool's own")
-        if session and "{session}" in start:
-            found.append(f"{at}: the session is litespec's ({{session}} in start) or the tool's (session), never both")
-        if session and not _finds_one(session):
-            found.append(f"{at}.session is a regular expression with one group, the session's id")
+    for role, value in _table(settings.get("roles")).items():
+        chosen = _table(value)
+        if (name := chosen.get("agent")) and name not in PROFILES:
+            found.append(f"roles.{role}.agent names {name}, expected claude or codex")
+        if not name:
+            found += [
+                f"roles.{role}.{key} needs roles.{role}.agent: set a provider for this override"
+                for key in ("model", "effort")
+                if chosen.get(key)
+            ]
+    return found
+
+
+def reviewer_problems(settings: Mapping[str, object]) -> list[str]:
+    """The reviewers that name an agent the settings don't have, or one twice."""
+    found: list[str] = []
     for reviewer, value in _table(settings.get("reviewers")).items():
         names = as_list(value) or []
         found += [
-            f'reviewers.{reviewer} names {name}, which is neither "{CLAUDE}" nor one of external_agents'
-            for name in names
-            if name != CLAUDE and name not in agents
+            f"reviewers.{reviewer} names {name}, expected claude or codex" for name in names if name not in PROFILES
         ]
         if len(set(names)) < len(names):
             found.append(f"reviewers.{reviewer} names one twice: each reviews once")
     return found
-
-
-def _finds_one(pattern: str) -> bool:
-    """Whether a regular expression compiles and has one group."""
-    try:
-        return re.compile(pattern).groups == 1
-    except re.error:
-        return False
 
 
 def piece_problems(settings: Mapping[str, object]) -> list[str]:
@@ -570,7 +534,7 @@ def migration(committed: Mapping[str, object]) -> str:
 
 def step_problems(commands: Mapping[str, object]) -> list[str]:
     """next_phase's keys are litespec's steps, or `default`; its values, commands."""
-    steps = {path.parent.name for path in SKILLS.glob("*/SKILL.md")}
+    steps = STEPS
     found = [
         f'next_phase."{step}": litespec has no such step ({", ".join(sorted(steps))}, or {DEFAULT_STEP})'
         for step in commands
@@ -591,6 +555,9 @@ def problems(
     than as the repository's alone (a pipeline). Only then does what needs a tracker's cards count.
     """
     found = [f"{SETTINGS}: {line}" for line in schema_problems({k: v for k, v in committed.items() if k != LOCAL_ONLY})]
+    codex = _table(_table(committed.get("agents")).get("codex"))
+    if "LITESPEC_WRITABLE" in _table(codex.get("env")):
+        found.append(f"{SETTINGS}: move agents.codex.env.LITESPEC_WRITABLE to {LOCAL} (gitignored)")
     if LOCAL_ONLY in committed:
         found.append(f"{SETTINGS}: [{LOCAL_ONLY}] is a person's, in {LOCAL} (gitignored)")
     if local is not None:
@@ -612,15 +579,39 @@ def problems(
 
 def resolved(committed: Mapping[str, object], local: Mapping[str, object] | None = None) -> dict[str, object]:
     """What the steps read: the person's file over the repository's, every default filled in."""
-    return with_defaults(laid_over(committed, local or {}))
+    merged = laid_over(committed, local or {})
+    return with_defaults(merged)
 
 
-def load(cwd: Path, environ: Mapping[str, str] | None = None) -> dict[str, object]:
-    """The resolved settings of the repository `cwd` is in; missing or broken ones stop with what to do."""
+def without_litespec(cwd: Path, environ: Mapping[str, str]) -> dict[str, object]:
+    """What stands for the settings where a repository has none: the defaults, and the person's agents and reviewers.
+
+    What has no default (the base branch, the checks) isn't there.
+    """
+    root = root_of(cwd)
+    instructions = next((name for name in INSTRUCTIONS if (root / name).is_file()), INSTRUCTIONS[0])
+    local_path = local_file(cwd, environ)
+    local = {key: value for key, value in read(local_path).items() if key in PERSONS} if local_path else {}
+    found = [line for line in schema_problems(local) if not line.endswith(" is required")]
+    if not found:
+        settings = resolved({"documents": {"instructions": instructions}}, local)
+        found = role_problems(settings) + reviewer_problems(settings)
+        if not found:
+            return settings
+    raise SettingsError("\n".join(f"{local_path}: {line}" for line in found))
+
+
+def load(cwd: Path, environ: Mapping[str, str] | None = None, *, or_defaults: bool = False) -> dict[str, object]:
+    """The resolved settings of the repository `cwd` is in; missing or broken ones stop with what to do.
+
+    `or_defaults`: for what also works in a repository without litespec, missing ones don't stop.
+    """
     environ = os.environ if environ is None else environ
     root = root_of(cwd)
     path = root / SETTINGS
     if not path.is_file():
+        if or_defaults and old_settings(root) is None:
+            return without_litespec(cwd, environ)
         raise SettingsError(missing_settings(root))
     if old_locals := old_local_problems(cwd, environ):
         raise SettingsError("\n".join(old_locals))
@@ -649,7 +640,9 @@ def main(argv: list[str], cwd: Path, environ: Mapping[str, str]) -> str:
         if not path.is_file():
             raise SettingsError(f"--migrate: no {path}" if len(argv) > 1 else missing_settings(root_of(cwd)))
         return migration(read(path)).rstrip("\n")
-    settings = load(cwd, environ)
+    or_defaults = argv[:1] == ["--or-defaults"]
+    argv = argv[1:] if or_defaults else argv
+    settings = load(cwd, environ, or_defaults=or_defaults)
     return json.dumps(value_at(settings, argv[0]) if argv else settings, indent=2, ensure_ascii=False)
 
 

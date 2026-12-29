@@ -4,7 +4,7 @@
       "source": {
         "source": "github",
         "repo": "nicobuzeta/litespec",
-        "ref": "v3.0.0"
+        "ref": "feature/modular-methodology"
       }
     }
   },

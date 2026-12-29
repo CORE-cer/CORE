@@ -57,7 +57,7 @@ Use the appropriate tier based on where you are in the development cycle:
 **Before finishing a task:**
 
 6. **Code quality checks**: `make check` (format check, unit tests); `make e2e` when the change can affect query
-   results (see `.claude/litespec.md`, Extra checks); then `make tidy` (slow).
+   results (see `.litespec/rules.md`, Extra checks); then `make tidy` (slow).
 
 ### Writing tests
 
@@ -88,7 +88,7 @@ Build the `pycer` Python package with `make pycer`. It compiles the C++ bindings
 
 ## How work gets done
 
-Work follows litespec (the `litespec` plugin; its flow is the plugin's `docs/flow.md`); this repository's settings for it are `.claude/litespec.toml` and `.claude/litespec.md`.
+Work follows litespec (the `litespec` plugin; its flow is the plugin's `methodology/README.md`); this repository's settings for it are `.litespec/config.toml` and `.litespec/rules.md`.
 
 ## Areas
 

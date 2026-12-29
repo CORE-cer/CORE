@@ -1,8 +1,8 @@
 # litespec's rules
 
-litespec, the flow every piece of work follows, is the same in every repository that uses it: a Claude Code plugin,
-installed, never copied, whose flow is its `docs/flow.md`. Its settings for CORE are values in
-`.claude/litespec.toml` (`scripts/settings.py` prints them resolved, a person's `.claude/litespec.local.toml` laid
+litespec, the flow every piece of work follows, is the same in every repository that uses it: a shared workflow for
+Claude and Codex, whose flow is its `methodology/README.md`. Its settings for CORE are values in
+`.litespec/config.toml` (`scripts/settings.py` prints them resolved, a person's `.litespec/local.toml` laid
 over them); this file holds the rules that go with them, in prose, for people and agents. No value of the settings is
 repeated here: a rule names the setting it goes with (`tracker.skill`). A section with nothing particular to this
 project says "None."; a section of the project's own (its own skills and agents) may follow the template's.
@@ -140,8 +140,8 @@ project's own skill.
   base branch's protection.
 - **check** runs `uv run --script .github/litespec/litespec_check.py`.
 
-The scripts are litespec's own, copied unchanged from the settings' version into `.github/litespec/`, because
-litespec's repository is private and this repository's pipeline can't clone it (CORE-187). When
-`version` moves, copy that version's scripts there. Once litespec is public, the jobs clone it instead (`git clone -q
---depth 1 --branch v<version> https://github.com/nicobuzeta/litespec litespec`, then `litespec/scripts/…`) and the
-folder goes.
+The scripts are litespec's own, copied unchanged into `.github/litespec/` from the commit its README names, because
+litespec's repository is private and this repository's pipeline can't clone it (CORE-187). When `version` or the
+plugin's `ref` (`.claude/settings.json`) moves, copy that version's scripts there. Once litespec is public, the jobs
+clone it instead (`git clone -q --depth 1 --branch v<version> https://github.com/nicobuzeta/litespec litespec`, then
+`litespec/scripts/…`) and the folder goes.

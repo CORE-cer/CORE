@@ -1,11 +1,11 @@
 # litespec's settings for this repository: values only, committed. litespec's scripts/settings.py prints them
 # resolved (`uv run --script <litespec>/scripts/settings.py`), and litespec's check holds them to its schema.
 #
-# The prose that goes with them, the rules people and agents read, is .claude/litespec.md: no value is repeated there.
-# A person's own values go in .claude/litespec.local.toml (gitignored): any key of this file, laid over it key by
+# The prose that goes with them, the rules people and agents read, is .litespec/rules.md: no value is repeated there.
+# A person's own values go in .litespec/local.toml (gitignored): any key of this file, laid over it key by
 # key, and [next_phase], the command each step's window opens with. A key left out takes the default written here.
 
-version = "3.0.0"                      # the litespec version /setup last brought these settings up to
+version = "4.0.0"                      # the litespec version /setup last brought these settings up to
 example_spec = ""                      # a spec of the project's own, for the tone; "" = litespec's docs/example-spec.md
 max_stories = 3                        # more stories than this in one spec, and the grill proposes a split
 

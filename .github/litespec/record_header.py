@@ -3,7 +3,7 @@
 A header is the paragraph right after the title: from its first line, which starts a field, to the next blank line.
 A line `**Field**: value` starts a field, one per line; only a spec's `Input` goes on over the lines after it, so a
 line of prose under any other field (a body with no blank line before it) is never read as part of its value. The
-fields are `Branch`, `Base`, the tracker's card line (`tracker.card_line` in `.claude/litespec.toml`), `Created`,
+fields are `Branch`, `Base`, the tracker's card line (`tracker.card_line` in `.litespec/config.toml`), `Created`,
 `Status` and a spec's `Input`; `Branch` (its branch in backticks), `Created` and `Status` are required. The order isn't
 checked.
 Everything after the header is the record's body, never read as a field.
