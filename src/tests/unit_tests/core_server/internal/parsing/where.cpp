@@ -19,6 +19,7 @@
 #include "core_server/internal/ceql/cel_formula/formula/event_type_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/filter_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/formula.hpp"
+#include "core_server/internal/ceql/cel_formula/formula/last_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/next_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/non_contiguous_iteration_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/non_contiguous_sequencing_formula.hpp"
@@ -262,6 +263,53 @@ TEST_CASE("next goes wherever a formula goes", "[Where]") {
   SECTION("beside OR") {
     OrFormula expected(make_unique<NextFormula>(event("H")), event("T"));
     require_parses_as("NEXT(H) OR T", expected, "NEXT(H) OR T");
+  }
+}
+
+TEST_CASE("last of an atomic formula", "[Where]") {
+  SECTION("an event") {
+    LastFormula expected(event("H"));
+    require_parses_as("LAST ( H )", expected, "LAST(H)");
+  }
+  SECTION("an AS") {
+    LastFormula expected(make_unique<AsFormula>(event("H"), "x"));
+    require_parses_as("LAST(H AS x)", expected, "LAST(H AS x)");
+  }
+  SECTION("an OR") {
+    LastFormula expected(make_unique<OrFormula>(event("H"), event("T")));
+    require_parses_as("LAST(H OR T)", expected, "LAST(H OR T)");
+  }
+  SECTION("an AND") {
+    LastFormula expected(make_unique<AndFormula>(event("H"), event("T")));
+    require_parses_as("LAST(H AND T)", expected, "LAST((H AND T))");
+  }
+}
+
+TEST_CASE("last of a filter", "[Where]") {
+  auto formula = parse_formula(create_where_query("LAST(T FILTER T[temp > 65])"));
+  auto* last = dynamic_cast<LastFormula*>(formula.get());
+  REQUIRE(last != nullptr);
+  auto* filter = dynamic_cast<FilterFormula*>(last->formula.get());
+  REQUIRE(filter != nullptr);
+  auto reference = parse_formula(create_where_query("T FILTER T[temp > 65]"));
+  REQUIRE(filter->equals(reference.get()));
+  require_parses_as("LAST(T FILTER T[temp > 65])",
+                    *formula,
+                    "LAST(T FILTER T[temp > 65])");
+}
+
+TEST_CASE("last goes wherever a formula goes", "[Where]") {
+  SECTION("under contiguous iteration") {
+    ContiguousIterationFormula expected(make_unique<LastFormula>(event("H")));
+    require_parses_as("LAST(H):+", expected, "LAST(H):+");
+  }
+  SECTION("under non-contiguous iteration") {
+    NonContiguousIterationFormula expected(make_unique<LastFormula>(event("H")));
+    require_parses_as("LAST(H)+", expected, "LAST(H)+");
+  }
+  SECTION("beside OR") {
+    OrFormula expected(make_unique<LastFormula>(event("H")), event("T"));
+    require_parses_as("LAST(H) OR T", expected, "LAST(H) OR T");
   }
 }
 

@@ -59,6 +59,8 @@ review; each section after is written as its review happens (`skills/3-plan/revi
 - US1 (2026-12-29): passed make check — `BUY : NEXT(SELL)` over US1.1's events in `PyOfflineServer` printed two complex
   events, each BUY with the SELL at 2 (intervals print as arrival times); with `FILTER SELL[price > 65]` after `NEXT`,
   over US1.10's events, none
+- US2 (2026-12-29): passed make check — `LAST(SELL) : BUY` over US2.1's events in `PyOfflineServer` printed one complex
+  event, the SELL at 1 with the BUY at 2
 
 ### Checks
 
@@ -67,10 +69,15 @@ review; each section after is written as its review happens (`skills/3-plan/revi
 - sanitizers (US1, 2026-12-29): passed — the unit tests under address and thread (204 and 9 test cases each),
   `make e2e-asan` and `make e2e-tsan` (20 queries each), no sanitizer report
 - benchmark (US1, 2026-12-29): passed — `benchmark_queries.py --dataset stocks`, Release, 37 queries, 3 repeats, twice
-  with the order swapped: `main` (3cab8dd8) 34.41 s and 34.64 s, the branch with US1 34.87 s and 34.63 s; best of the six
+  with the order swapped: `main` (3cab8dd8) 34.41 s and 34.64 s, the branch with US1 (d57ffdc0) 34.87 s and 34.63 s; best of the six
   runs per query, summed: 33.85 s and 34.01 s (+0.5%), within the noise between rounds
 - plan Risks (US1, 2026-12-29): regenerating the parser gives the committed files, with no ANTLR warning; confirmed that
   a `FILTER` on the right of `OR` reads back over both sides (CORE-233)
+- e2e (US2, 2026-12-29): passed — `make e2e` in full: 125 passed, 6 skipped (the online tests); `stocks` `q12_*` included
+- sanitizers (US2, 2026-12-29): passed — the unit tests under address and thread (215 and 9 test cases each; thread in a
+  scratch copy of the same sources), `make e2e-asan` and `make e2e-tsan` (20 queries each), no sanitizer report
+- benchmark (US2, 2026-12-29): not needed — US2 changes nothing under `evaluation/`; P6's comparison is US1's
+- plan Risks (US2, 2026-12-29): regenerating the parser gives the committed files, with no ANTLR warning
 
 ### Parked
 

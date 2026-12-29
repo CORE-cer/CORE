@@ -41,21 +41,21 @@ story at a time and stops at each checkpoint.
 
 ## US2. A query author can ask for the last event a formula captures
 
-- [ ] T012 `CEQLQueryParser.g4`: `last_cel_formula` alternative, then `make grammar` (D2, D3, D6, P3)
-- [ ] T013 `formula/last_formula.hpp`: `LastFormula`, as `NextFormula`; `formula_visitor.hpp` declares its `visit`
+- [X] T012 `CEQLQueryParser.g4`: `last_cel_formula` alternative, then `make grammar` (D2, D3, D6, P3)
+- [X] T013 `formula/last_formula.hpp`: `LastFormula`, as `NextFormula`; `formula_visitor.hpp` declares its `visit`
   (D4, P1, P4)
-- [ ] T014 `formula/visitors/get_all_as_variables_visitor.hpp`, `get_all_atomic_filters.hpp`: `LastFormula`, visiting
+- [X] T014 `formula/visitors/get_all_as_variables_visitor.hpp`, `get_all_atomic_filters.hpp`: `LastFormula`, visiting
   α (D1)
-- [ ] T015 `formula/visitors/formula_to_logical_cea.hpp`: `LastFormula` compiles to its expansion's automaton (D1,
+- [X] T015 `formula/visitors/formula_to_logical_cea.hpp`: `LastFormula` compiles to its expansion's automaton (D1,
   D5, P2)
-- [ ] T016 `visitors/where_visitor.hpp`: `visitLast_cel_formula` (D2)
-- [ ] T017 `parsing/where.cpp`: the parsed shape of `LAST(α)`, with T007's α and shapes; its text parses back to an
+- [X] T016 `visitors/where_visitor.hpp`: `visitLast_cel_formula` (D2)
+- [X] T017 `parsing/where.cpp`: the parsed shape of `LAST(α)`, with T007's α and shapes; its text parses back to an
   equal formula, its text the one the test writes out (US2.7, D4, D6)
-- [ ] T018 `next-last-eval.cpp`: one test case per check (US2.1–2.5, US2.8, US2.9)
-- [ ] T019 `next-last-eval.cpp`: the listed formula of `LAST(SELL) : BUY`, and the query rewritten from it (US2.6,
+- [X] T018 `next-last-eval.cpp`: one test case per check (US2.1–2.5, US2.8, US2.9)
+- [X] T019 `next-last-eval.cpp`: the listed formula of `LAST(SELL) : BUY`, and the query rewritten from it (US2.6,
   US2.7)
-- [ ] T020 check: e2e, in full: every expected result unchanged (US1.11)
-- [ ] T021 check: sanitizers, `make test SANITIZER=address`, `make test SANITIZER=thread`, `make e2e-asan`,
+- [X] T020 check: e2e, in full: every expected result unchanged (US1.11)
+- [X] T021 check: sanitizers, `make test SANITIZER=address`, `make test SANITIZER=thread`, `make e2e-asan`,
   `make e2e-tsan`: `LastFormula`'s ownership of α, the copied automata (US2)
 
 **Checkpoint US2.**

@@ -16,6 +16,7 @@
 #include "core_server/internal/ceql/cel_formula/formula/contiguous_sequencing_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/event_type_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/filter_formula.hpp"
+#include "core_server/internal/ceql/cel_formula/formula/last_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/next_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/non_contiguous_iteration_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/non_contiguous_sequencing_formula.hpp"
@@ -163,6 +164,17 @@ class FormulaToLogicalCEA : public FormulaVisitor {
     CEA::LogicalCEA first = CEA::LogicalCEA(alpha);
     CEA::LogicalCEA after_skipped = CEA::ContiguousSequencing()(skipped, first);
     current_cea = CEA::Union()(after_skipped, alpha);
+  }
+
+  // LAST(α) = (α : (!α):+) OR α, the mirror of NEXT.
+  void visit(LastFormula& formula) override {
+    formula.formula->accept_visitor(*this);
+    CEA::LogicalCEA alpha = std::move(current_cea);
+    CEA::LogicalCEA skipped = CEA::ContiguousIteration()(
+      CEA::NotAtomic()(CEA::LogicalCEA(alpha)));
+    CEA::LogicalCEA last = CEA::LogicalCEA(alpha);
+    CEA::LogicalCEA before_skipped = CEA::ContiguousSequencing()(last, skipped);
+    current_cea = CEA::Union()(before_skipped, alpha);
   }
 };
 }  // namespace CORE::Internal::CEQL

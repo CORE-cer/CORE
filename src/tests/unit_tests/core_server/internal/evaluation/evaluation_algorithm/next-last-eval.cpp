@@ -115,6 +115,85 @@ TEST_CASE("The catalog lists NEXT as written, and the listed formula reads back"
   REQUIRE(rewritten.last_complex_events() == Matches{{0, 2, {0, 2}}, {1, 2, {1, 2}}});
   REQUIRE(rewritten.send(SELL, "MSFT", 70, 3) == 0);
 }
+
+TEST_CASE("LAST pairs a BUY with the last SELL before it") {
+  QueryRunner runner("LAST(SELL) : BUY");
+
+  REQUIRE(runner.send(SELL, "MSFT", 50, 0) == 0);
+  REQUIRE(runner.send(SELL, "INTL", 60, 1) == 0);
+  REQUIRE(runner.send(BUY, "MSFT", 100, 2) == 1);
+  REQUIRE(runner.last_complex_events() == Matches{{1, 2, {1, 2}}});
+}
+
+TEST_CASE("LAST keeps its event while no other one comes") {
+  QueryRunner runner("LAST(SELL) : BUY");
+
+  REQUIRE(runner.send(SELL, "MSFT", 50, 0) == 0);
+  REQUIRE(runner.send(BUY, "INTL", 60, 1) == 1);
+  REQUIRE(runner.last_complex_events() == Matches{{0, 1, {0, 1}}});
+  REQUIRE(runner.send(BUY, "MSFT", 100, 2) == 1);
+  REQUIRE(runner.last_complex_events() == Matches{{0, 2, {0, 2}}});
+}
+
+TEST_CASE("LAST before non-contiguous sequencing captures what its formula does") {
+  for (const std::string where_clause : {"LAST(SELL) ; BUY", "SELL ; BUY"}) {
+    INFO(where_clause);
+    QueryRunner runner(where_clause);
+
+    REQUIRE(runner.send(SELL, "MSFT", 50, 0) == 0);
+    REQUIRE(runner.send(SELL, "INTL", 60, 1) == 0);
+    REQUIRE(runner.send(BUY, "MSFT", 100, 2) == 2);
+    REQUIRE(runner.last_complex_events() == Matches{{0, 2, {0, 2}}, {1, 2, {1, 2}}});
+  }
+}
+
+TEST_CASE("LAST on its own reports each event that ends its run") {
+  QueryRunner runner("LAST(SELL)");
+
+  REQUIRE(runner.send(SELL, "MSFT", 50, 0) == 1);
+  REQUIRE(runner.last_complex_events() == Matches{{0, 0, {0}}});
+  REQUIRE(runner.send(SELL, "INTL", 60, 1) == 1);
+  REQUIRE(runner.last_complex_events() == Matches{{1, 1, {1}}});
+  REQUIRE(runner.send(BUY, "MSFT", 100, 2) == 1);
+  REQUIRE(runner.last_complex_events() == Matches{{1, 2, {1}}});
+}
+
+TEST_CASE("The LAST selection strategy and the LAST operator go in one query") {
+  QueryRunner runner("LAST(SELL) : BUY", "LAST *");
+
+  REQUIRE(runner.send(SELL, "MSFT", 50, 0) == 0);
+  REQUIRE(runner.send(BUY, "INTL", 60, 1) == 1);
+  REQUIRE(runner.last_complex_events() == Matches{{0, 1, {0, 1}}});
+}
+
+TEST_CASE("LAST of a formula that captures no event returns nothing") {
+  QueryRunner runner("LAST((SELL AS s) AND SELL)");
+
+  REQUIRE(runner.send(SELL, "MSFT", 50, 0) == 0);
+  REQUIRE(runner.send(BUY, "MSFT", 60, 1) == 0);
+}
+
+TEST_CASE("LAST of a formula that captures no event leaves the other side of OR") {
+  QueryRunner runner("LAST((SELL AS s) AND SELL) OR BUY");
+
+  REQUIRE(runner.send(SELL, "MSFT", 50, 0) == 0);
+  REQUIRE(runner.send(BUY, "MSFT", 60, 1) == 1);
+  REQUIRE(runner.last_complex_events() == Matches{{1, 1, {1}}});
+}
+
+TEST_CASE("The catalog lists LAST as written, and the listed formula reads back") {
+  QueryRunner original("LAST(SELL) : BUY");
+  const std::string listed = original.listed_formula();
+  INFO("Listed formula: " + listed);
+  REQUIRE(listed.find("LAST(SELL)") != std::string::npos);
+
+  QueryRunner rewritten(listed);
+
+  REQUIRE(rewritten.send(SELL, "MSFT", 50, 0) == 0);
+  REQUIRE(rewritten.send(SELL, "INTL", 60, 1) == 0);
+  REQUIRE(rewritten.send(BUY, "MSFT", 100, 2) == 1);
+  REQUIRE(rewritten.last_complex_events() == Matches{{1, 2, {1, 2}}});
+}
 }  // namespace CORE::Internal::Evaluation::UnitTests
 
 // NOLINTEND(bugprone-chained-comparison)

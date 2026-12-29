@@ -16,6 +16,7 @@ class ContiguousIterationFormula;      // :+
 class ProjectionFormula;               // π
 class NotFormula;                      // NOT
 class NextFormula;                     // NEXT
+class LastFormula;                     // LAST
 
 class FormulaVisitor {
  public:
@@ -34,6 +35,7 @@ class FormulaVisitor {
   virtual void visit(ContiguousIterationFormula&) {throw std::logic_error("visit ContiguousIterationFormula not implemented");}
   virtual void visit(NotFormula&)  {throw std::logic_error("visit NotFormula not implemented.");}
   virtual void visit(NextFormula&) {throw std::logic_error("visit NextFormula not implemented.");}
+  virtual void visit(LastFormula&) {throw std::logic_error("visit LastFormula not implemented.");}
 
   // clang-format on
 };
