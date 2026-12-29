@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "shared/exceptions/parsing/parsing_syntax_exception.hpp"
 #include "tests/unit_tests/core_server/internal/evaluation/evaluation_algorithm/common.hpp"
 
 // NOLINTBEGIN(bugprone-chained-comparison)
@@ -193,6 +194,45 @@ TEST_CASE("The catalog lists LAST as written, and the listed formula reads back"
   REQUIRE(rewritten.send(SELL, "INTL", 60, 1) == 0);
   REQUIRE(rewritten.send(BUY, "MSFT", 100, 2) == 1);
   REQUIRE(rewritten.last_complex_events() == Matches{{1, 2, {1, 2}}});
+}
+
+TEST_CASE("Sequencing inside NEXT or LAST is a syntax error") {
+  REQUIRE_THROWS_AS(QueryRunner("NEXT(SELL ; BUY)"), ParsingSyntaxException);
+  REQUIRE_THROWS_AS(QueryRunner("LAST(SELL : BUY)"), ParsingSyntaxException);
+}
+
+TEST_CASE("Iteration inside NEXT or LAST is a syntax error") {
+  REQUIRE_THROWS_AS(QueryRunner("NEXT(SELL+)"), ParsingSyntaxException);
+  REQUIRE_THROWS_AS(QueryRunner("LAST(SELL:+)"), ParsingSyntaxException);
+}
+
+TEST_CASE("NOT, NEXT and LAST inside NEXT or LAST are syntax errors") {
+  REQUIRE_THROWS_AS(QueryRunner("NEXT(NOT(SELL))"), ParsingSyntaxException);
+  REQUIRE_THROWS_AS(QueryRunner("NEXT(NEXT(SELL))"), ParsingSyntaxException);
+  REQUIRE_THROWS_AS(QueryRunner("LAST(NEXT(SELL))"), ParsingSyntaxException);
+}
+
+TEST_CASE("NEXT or LAST inside NOT is a syntax error") {
+  REQUIRE_THROWS_AS(QueryRunner("NOT(NEXT(SELL))"), ParsingSyntaxException);
+  REQUIRE_THROWS_AS(QueryRunner("NOT(LAST(SELL))"), ParsingSyntaxException);
+}
+
+TEST_CASE("NEXT takes an OR with AS and a filter inside") {
+  QueryRunner runner("NEXT((SELL AS s FILTER s[price > 65]) OR BUY)");
+
+  REQUIRE(runner.send(SELL, "INTL", 60, 0) == 0);
+  REQUIRE(runner.send(BUY, "MSFT", 70, 1) == 2);
+  REQUIRE(runner.last_complex_events() == Matches{{0, 1, {1}}, {1, 1, {1}}});
+}
+
+TEST_CASE("LAST takes an AND of filtered events inside") {
+  QueryRunner runner(
+    "LAST((SELL FILTER SELL[price > 50]) AND (SELL FILTER SELL[name = 'MSFT']))");
+
+  REQUIRE(runner.send(SELL, "MSFT", 60, 0) == 1);
+  REQUIRE(runner.last_complex_events() == Matches{{0, 0, {0}}});
+  REQUIRE(runner.send(SELL, "INTL", 70, 1) == 1);
+  REQUIRE(runner.last_complex_events() == Matches{{0, 1, {0}}});
 }
 }  // namespace CORE::Internal::Evaluation::UnitTests
 
