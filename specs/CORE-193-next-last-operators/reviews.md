@@ -80,6 +80,12 @@ review; each section after is written as its review happens (`skills/3-plan/revi
 - benchmark (US2, 2026-12-29): not needed — US2 changes nothing under `evaluation/`; P6's comparison is US1's
 - e2e (US3, 2026-12-29): not needed — US3 adds only unit tests
 - sanitizers (US3, 2026-12-29): not needed — US3 adds only unit tests; they run in full again at converge
+- e2e (converge, 2026-12-29): passed — `make e2e` in full: 125 passed, 6 skipped (the online tests)
+- sanitizers (converge, 2026-12-29): passed — the unit tests under address and thread (221 and 9 test cases each), and
+  the 20 `q1_`/`q10_` e2e queries under each, no sanitizer report; the make targets' commands run in scratch copies of
+  the same sources, the e2e ones split by dataset
+- valgrind (converge, 2026-12-29): passed — the 221 unit test cases in six shards, 0 errors
+- benchmark (converge, 2026-12-29): not needed — nothing under `evaluation/` changed since US1's comparison
 
 ### Parked
 
@@ -91,6 +97,15 @@ review; each section after is written as its review happens (`skills/3-plan/revi
 it]
 
 ## converge
+
+- Own pass (2026-12-29): gate passed (every task `[X]`; nothing parked, no questions). Read the code against US1.1 to
+  US3.6, D1 to D6 and P1 to P7: each has its code and a test or a check, no gap found, no fix made. Every formula visitor
+  handles both operators; regenerating the parser changes no file. Beyond the plan, 600 random queries (α of events,
+  `FILTER`, `AS` and `OR`, 13 surrounding formulas, with and without `WITHIN`) gave the same output written with
+  `NEXT` or `LAST` and with the expansion by hand; 285 of them had output. `AND` inside isn't covered there, since the
+  expansion can't be written with it. Left for `/7-close`: the Query language and Evaluation rules that say `AND` is
+  only inside `NOT` (D2, P6).
+- Checks: passed `make check`
 
 ## code review
 
