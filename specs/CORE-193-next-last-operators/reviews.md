@@ -121,4 +121,5 @@ it]
 
 ## code review
 
-[How much it is needed (needed, worth it, not needed) and why, the user's answer, then the loop's lines.]
+- Decision: run — needed: it changes an interface others depend on, CEQL (`NEXT(α)` and `LAST(α)` in `WHERE`), though small,
+  139 lines of engine source
