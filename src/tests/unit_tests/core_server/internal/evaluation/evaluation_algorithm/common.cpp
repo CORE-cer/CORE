@@ -4,6 +4,7 @@
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_vector.hpp>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -80,7 +81,9 @@ Types::StreamInfo primary_time_stock_declaration(Interface::Backend<>& backend) 
 
 QueryRunner::QueryRunner(const std::string& where_clause,
                          const std::string& select_list,
-                         const std::string& from_streams) {
+                         const std::string& from_streams)
+    : reads_stock(from_streams.find("Stock") != std::string::npos),
+      reads_news(from_streams.find("News") != std::string::npos) {
   stock_info = primary_time_stock_declaration(backend);
   news_info = backend.add_stream_type({"News",
                                        {{"POST",
@@ -103,7 +106,15 @@ QueryRunner::send(uint64_t event_type, std::string name, int64_t price, int64_t 
                          std::make_shared<Types::IntValue>(price)},
                         Types::IntValue(time)};
   backend.send_event_to_queries(event_type == POST ? news_info.id : stock_info.id, event);
-  last_output = result_handler->get_enumerator();
+  if (event_type == POST ? reads_news : reads_stock) {
+    auto output = result_handler->wait_for_output(std::chrono::seconds(10));
+    if (!output.has_value()) {
+      FAIL("The query processed no event within the timeout");
+    }
+    last_output = std::move(output).value_or(Types::Enumerator{});
+  } else {
+    last_output = result_handler->get_enumerator();
+  }
   return last_output.complex_events.size();
 }
 
@@ -121,7 +132,8 @@ std::vector<ComplexEventSummary> QueryRunner::last_complex_events() const {
   for (const auto& complex_event : last_output.complex_events) {
     std::vector<int64_t> times;
     for (const Types::Event& event : complex_event.events) {
-      times.push_back(event.primary_time.value().val);
+      // Every event is sent with a time: -1 is no position, so it can't match.
+      times.push_back(event.primary_time.value_or(Types::IntValue(-1)).val);
     }
     std::sort(times.begin(), times.end());
     out.emplace_back(complex_event.start, complex_event.end, std::move(times));

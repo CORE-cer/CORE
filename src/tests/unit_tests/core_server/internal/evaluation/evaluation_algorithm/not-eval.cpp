@@ -800,7 +800,7 @@ TEST_CASE("Evaluation of NOT with AND over an event type written with its stream
   REQUIRE(runner.last_output_is(1, 1, 0));
 }
 
-TEST_CASE("AND outside NOT is a syntax error") {
+TEST_CASE("AND outside an atomic formula is a syntax error") {
   REQUIRE_THROWS_AS(QueryRunner("SELL AND BUY"), ParsingSyntaxException);
 }
 

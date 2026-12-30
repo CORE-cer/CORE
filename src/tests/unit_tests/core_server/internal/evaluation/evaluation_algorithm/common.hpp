@@ -54,10 +54,16 @@ class DirectOutputTestResultHandler : public Library::Components::ResultHandler 
   }
 
   Types::Enumerator get_enumerator() {
+    return wait_for_output(std::chrono::milliseconds(500)).value_or(Types::Enumerator{});
+  }
+
+  // The output of the next event the query processed, which may hold no
+  // complex events, or nothing if the query processed none before the timeout.
+  std::optional<Types::Enumerator> wait_for_output(std::chrono::milliseconds timeout) {
     std::unique_lock lk(output_mutex);
 
-    Types::Enumerator enumerator;
-    cv.wait_for(lk, std::chrono::milliseconds(500), [this] { return ready; });
+    std::optional<Types::Enumerator> enumerator;
+    cv.wait_for(lk, timeout, [this] { return ready; });
 
     if (ready) {
       enumerator = output;
@@ -160,6 +166,8 @@ struct QueryRunner {
   DirectOutputTestResultHandler* result_handler = nullptr;
   Types::StreamInfo stock_info;
   Types::StreamInfo news_info;
+  bool reads_stock;
+  bool reads_news;
   Types::Enumerator last_output;
 
   explicit QueryRunner(const std::string& where_clause,
@@ -167,7 +175,8 @@ struct QueryRunner {
                        const std::string& from_streams = "Stock");
 
   // Sends an event of Stock (or of News, for POST) and returns the amount of
-  // complex events it outputs.
+  // complex events it outputs. Fails if the event's stream is in FROM and the
+  // query doesn't process it.
   std::size_t send(uint64_t event_type, std::string name, int64_t price, int64_t time);
 
   // Whether the last event sent output exactly one complex event with the

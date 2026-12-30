@@ -61,6 +61,7 @@ TEST_CASE("A variable bound inside NEXT can be selected") {
   REQUIRE(runner.send(BUY, "MSFT", 100, 0) == 0);
   REQUIRE(runner.send(SELL, "INTL", 60, 1) == 1);
   REQUIRE(runner.last_complex_events() == Matches{{0, 1, {1}}});
+  REQUIRE(runner.last_output.complex_events[0].events[0].variable_name == "s");
 }
 
 TEST_CASE("The NEXT selection strategy and the NEXT operator go in one query") {
@@ -77,6 +78,7 @@ TEST_CASE("A variable bound to NEXT holds only the event it found") {
   REQUIRE(runner.send(BUY, "MSFT", 100, 0) == 0);
   REQUIRE(runner.send(SELL, "INTL", 60, 1) == 1);
   REQUIRE(runner.last_complex_events() == Matches{{0, 1, {1}}});
+  REQUIRE(runner.last_output.complex_events[0].events[0].variable_name == "x");
 }
 
 TEST_CASE("A filter after NEXT applies to the event NEXT found") {
