@@ -86,6 +86,9 @@ review; each section after is written as its review happens (`skills/3-plan/revi
   the same sources, the e2e ones split by dataset
 - valgrind (converge, 2026-12-29): passed — the 221 unit test cases in six shards, 0 errors
 - benchmark (converge, 2026-12-29): not needed — nothing under `evaluation/` changed since US1's comparison
+- sanitizers (converge, 2026-12-29): passed — after the build review's fixes, which change only unit tests: the unit
+  tests under address and thread again (221 and 9 test cases each), no report; valgrind again, 0 errors. Not run again:
+  the e2e queries, plain and under the sanitizers, since no engine code changed
 
 ### Parked
 
@@ -105,6 +108,13 @@ it]
   `NEXT` or `LAST` and with the expansion by hand; 285 of them had output. `AND` inside isn't covered there, since the
   expansion can't be written with it. Left for `/7-close`: the Query language and Evaluation rules that say `AND` is
   only inside `NOT` (D2, P6).
+- Reviewer: claude eef922 (CORE-193-build-reviewer-claude-a18e05), launched 2026-12-29 | codex 53d17e
+  (CORE-193-build-reviewer-codex-a18e05), launched 2026-12-29
+- Round 1: nothing at CRITICAL or HIGH. claude:RB1 fixed (`common.cpp`'s unchecked optional, which clang-tidy 21
+  rejects; clang-tidy passes on the feature's changed files); codex:RB1 fixed (`QueryRunner::send` fails when the query
+  doesn't answer for an event of `FROM`, instead of counting a timeout as no complex event; with an engine made to never
+  answer, US1.12's test now fails); codex:RB2 fixed (US1.5's and US1.9's tests check the variable's name); codex:RB3
+  fixed (the test of `AND` renamed)
 - Checks: passed `make check`
 
 ## code review
