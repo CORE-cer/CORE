@@ -115,6 +115,8 @@ it]
   doesn't answer for an event of `FROM`, instead of counting a timeout as no complex event; with an engine made to never
   answer, US1.12's test now fails); codex:RB2 fixed (US1.5's and US1.9's tests check the variable's name); codex:RB3
   fixed (the test of `AND` renamed)
+- Round 2: claude verdict: approved; codex verdict: approved
+- Result: approved 2026-12-29 (by claude and codex)
 - Checks: passed `make check`
 
 ## code review
