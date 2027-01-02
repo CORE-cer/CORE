@@ -11,12 +11,16 @@
 #include <string>
 #include <utility>
 
+#include "core_server/internal/ceql/cel_formula/filters/atomic_filter.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/and_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/as_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/contiguous_iteration_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/contiguous_sequencing_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/event_type_formula.hpp"
+#include "core_server/internal/ceql/cel_formula/formula/filter_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/formula.hpp"
+#include "core_server/internal/ceql/cel_formula/formula/last_formula.hpp"
+#include "core_server/internal/ceql/cel_formula/formula/next_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/non_contiguous_iteration_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/non_contiguous_sequencing_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/not_formula.hpp"
@@ -40,7 +44,9 @@ std::string create_where_query(std::string where_clause) {
 
 Where parse_where(std::string query) {
   Catalog catalog;
-  Types::StreamInfo stream_info = catalog.add_stream_type({"S", {{"H", {}}, {"T", {}}}});
+  Types::AttributeInfo temp("temp", Types::ValueTypes::INT64);
+  Types::StreamInfo stream_info = catalog.add_stream_type(
+    {"S", {{"H", {}}, {"T", {temp}}}});
   stream_info = catalog.add_stream_type({"S2", {{"H", {}}, {"S", {}}}});
 
   antlr4::ANTLRInputStream input(query);
@@ -191,6 +197,119 @@ TEST_CASE("not of and keeps its grouping in the query text", "[Where]") {
     INFO("Text: " + formula->to_string());
     INFO("Reparsed: " + reparsed->to_string());
     REQUIRE(reparsed->equals(formula.get()));
+  }
+}
+
+// The clause parses to the expected formula, whose text is the one given and
+// parses back to an equal formula with the same text, variable names included.
+void require_parses_as(const std::string& clause,
+                       Formula& expected,
+                       const std::string& text) {
+  auto formula = parse_formula(create_where_query(clause));
+  INFO("Clause: " + clause);
+  INFO("Got: " + formula->to_string());
+  REQUIRE(formula->equals(&expected));
+  REQUIRE(formula->to_string() == text);
+  auto reparsed = parse_formula(create_where_query(text));
+  REQUIRE(reparsed->equals(formula.get()));
+  REQUIRE(reparsed->to_string() == text);
+}
+
+std::unique_ptr<Formula> event(const std::string& name) {
+  return make_unique<EventTypeFormula>(name);
+}
+
+TEST_CASE("next of an atomic formula", "[Where]") {
+  SECTION("an event") {
+    NextFormula expected(event("H"));
+    require_parses_as("NEXT ( H )", expected, "NEXT(H)");
+  }
+  SECTION("an AS") {
+    NextFormula expected(make_unique<AsFormula>(event("H"), "x"));
+    require_parses_as("NEXT(H AS x)", expected, "NEXT(H AS x)");
+  }
+  SECTION("an OR") {
+    NextFormula expected(make_unique<OrFormula>(event("H"), event("T")));
+    require_parses_as("NEXT(H OR T)", expected, "NEXT(H OR T)");
+  }
+  SECTION("an AND") {
+    NextFormula expected(make_unique<AndFormula>(event("H"), event("T")));
+    require_parses_as("NEXT(H AND T)", expected, "NEXT((H AND T))");
+  }
+}
+
+TEST_CASE("next of a filter", "[Where]") {
+  auto formula = parse_formula(create_where_query("NEXT(T FILTER T[temp > 65])"));
+  auto* next = dynamic_cast<NextFormula*>(formula.get());
+  REQUIRE(next != nullptr);
+  auto* filter = dynamic_cast<FilterFormula*>(next->formula.get());
+  REQUIRE(filter != nullptr);
+  auto reference = parse_formula(create_where_query("T FILTER T[temp > 65]"));
+  REQUIRE(filter->equals(reference.get()));
+  require_parses_as("NEXT(T FILTER T[temp > 65])",
+                    *formula,
+                    "NEXT(T FILTER T[temp > 65])");
+}
+
+TEST_CASE("next goes wherever a formula goes", "[Where]") {
+  SECTION("under contiguous iteration") {
+    ContiguousIterationFormula expected(make_unique<NextFormula>(event("H")));
+    require_parses_as("NEXT(H):+", expected, "NEXT(H):+");
+  }
+  SECTION("under non-contiguous iteration") {
+    NonContiguousIterationFormula expected(make_unique<NextFormula>(event("H")));
+    require_parses_as("NEXT(H)+", expected, "NEXT(H)+");
+  }
+  SECTION("beside OR") {
+    OrFormula expected(make_unique<NextFormula>(event("H")), event("T"));
+    require_parses_as("NEXT(H) OR T", expected, "NEXT(H) OR T");
+  }
+}
+
+TEST_CASE("last of an atomic formula", "[Where]") {
+  SECTION("an event") {
+    LastFormula expected(event("H"));
+    require_parses_as("LAST ( H )", expected, "LAST(H)");
+  }
+  SECTION("an AS") {
+    LastFormula expected(make_unique<AsFormula>(event("H"), "x"));
+    require_parses_as("LAST(H AS x)", expected, "LAST(H AS x)");
+  }
+  SECTION("an OR") {
+    LastFormula expected(make_unique<OrFormula>(event("H"), event("T")));
+    require_parses_as("LAST(H OR T)", expected, "LAST(H OR T)");
+  }
+  SECTION("an AND") {
+    LastFormula expected(make_unique<AndFormula>(event("H"), event("T")));
+    require_parses_as("LAST(H AND T)", expected, "LAST((H AND T))");
+  }
+}
+
+TEST_CASE("last of a filter", "[Where]") {
+  auto formula = parse_formula(create_where_query("LAST(T FILTER T[temp > 65])"));
+  auto* last = dynamic_cast<LastFormula*>(formula.get());
+  REQUIRE(last != nullptr);
+  auto* filter = dynamic_cast<FilterFormula*>(last->formula.get());
+  REQUIRE(filter != nullptr);
+  auto reference = parse_formula(create_where_query("T FILTER T[temp > 65]"));
+  REQUIRE(filter->equals(reference.get()));
+  require_parses_as("LAST(T FILTER T[temp > 65])",
+                    *formula,
+                    "LAST(T FILTER T[temp > 65])");
+}
+
+TEST_CASE("last goes wherever a formula goes", "[Where]") {
+  SECTION("under contiguous iteration") {
+    ContiguousIterationFormula expected(make_unique<LastFormula>(event("H")));
+    require_parses_as("LAST(H):+", expected, "LAST(H):+");
+  }
+  SECTION("under non-contiguous iteration") {
+    NonContiguousIterationFormula expected(make_unique<LastFormula>(event("H")));
+    require_parses_as("LAST(H)+", expected, "LAST(H)+");
+  }
+  SECTION("beside OR") {
+    OrFormula expected(make_unique<LastFormula>(event("H")), event("T"));
+    require_parses_as("LAST(H) OR T", expected, "LAST(H) OR T");
   }
 }
 

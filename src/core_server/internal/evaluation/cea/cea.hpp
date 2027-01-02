@@ -42,6 +42,14 @@ struct CEA {
     transcribe_transitions(logical_cea);
 
     auto initial_states_list = logical_cea.get_initial_states();
+    // A formula that captures nothing leaves every state useless: the automaton
+    // is then a single non-final state with no transitions.
+    if (initial_states_list.empty()) {
+      add_n_states(1);
+      initial_state = amount_of_states - 1;
+      final_states = Bitset(amount_of_states);
+      return;
+    }
     assert(initial_states_list.size() == 1);
     initial_state = initial_states_list[0];
     final_states = logical_cea.final_states;

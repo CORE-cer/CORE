@@ -49,6 +49,8 @@ cel_formula
  : LEFT_PARENTHESIS cel_formula RIGHT_PARENTHESIS     # par_cel_formula
  | s_event_name                                       # event_type_cel_formula
  | K_NOT LEFT_PARENTHESIS atomic_cel_formula RIGHT_PARENTHESIS   # not_cel_formula
+ | K_NEXT LEFT_PARENTHESIS atomic_cel_formula RIGHT_PARENTHESIS  # next_cel_formula
+ | K_LAST LEFT_PARENTHESIS atomic_cel_formula RIGHT_PARENTHESIS  # last_cel_formula
  | cel_formula K_AS event_name                        # as_cel_formula
  | cel_formula PLUS                                   # non_contiguous_iteration_cel_formula
  | cel_formula COLON_PLUS                             # contiguous_iteration_cel_formula

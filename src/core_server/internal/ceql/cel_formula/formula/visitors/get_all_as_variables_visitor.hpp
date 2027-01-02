@@ -9,6 +9,8 @@
 #include "core_server/internal/ceql/cel_formula/formula/contiguous_iteration_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/contiguous_sequencing_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/filter_formula.hpp"
+#include "core_server/internal/ceql/cel_formula/formula/last_formula.hpp"
+#include "core_server/internal/ceql/cel_formula/formula/next_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/non_contiguous_iteration_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/non_contiguous_sequencing_formula.hpp"
 #include "core_server/internal/ceql/cel_formula/formula/not_formula.hpp"
@@ -65,5 +67,9 @@ struct GetAllASVariablesVisitor : public FormulaVisitor {
   void visit(FilterFormula& formula) override { formula.formula->accept_visitor(*this); }
 
   void visit(NotFormula& formula) override { formula.formula->accept_visitor(*this); }
+
+  void visit(NextFormula& formula) override { formula.formula->accept_visitor(*this); }
+
+  void visit(LastFormula& formula) override { formula.formula->accept_visitor(*this); }
 };
 }  // namespace CORE::Internal::CEQL
