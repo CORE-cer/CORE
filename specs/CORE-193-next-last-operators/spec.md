@@ -93,6 +93,8 @@ query (D2).
    from position 0 to 1 and from 1 to 1, both binding the BUY at 1 (D2).
 6. `LAST((SELL FILTER SELL[price > 50]) AND (SELL FILTER SELL[name = 'MSFT']))` over `SELL MSFT 60`,
    `SELL INTL 70` returns two complex events, from position 0 to 0 and from 0 to 1, both binding the SELL at 0 (D2).
+7. `NEXT(((SELL AS x) AS y) AND ((SELL AS y) AS x))`, and the same with `LAST`, over `SELL MSFT 50` returns one complex
+   event, from position 0 to 0, with the SELL bound to `SELL`, `x` and `y` (D2).
 
 ## Decisions
 
@@ -102,11 +104,12 @@ query (D2).
   possible start of its run of events α doesn't capture, all binding the same event. The glossary says both. Given
   up: rejecting or warning about `NEXT` after `;`, which goes beyond the paper and would need a decision record.
 - **D2. Only atomic formulas go inside `NEXT` and `LAST`, through the same grammar rule as `NOT`.** The paper defines
-  them only over atomic formulas, and the Query language rules say what goes inside `NOT` is said by the grammar, so
-  a formula that isn't atomic is a syntax error, not a check after parsing. `NEXT` and `LAST` capture more than one
-  event, so they aren't atomic: they go neither inside `NOT` nor inside each other. `AND` inside them is the `AND`
-  of decision 0001, with its strict meaning, as that record asks of a change that adds `AND` outside `NOT`; the Query
-  language rule that says "only inside `NOT`" is updated at close.
+  them only over atomic formulas, and the Query language rules say what goes inside `NOT` is said by the grammar, so a
+  formula that isn't atomic is a syntax error, not a check after parsing. `NEXT` and `LAST` capture more than one
+  event, so they aren't atomic: they go neither inside `NOT` nor inside each other. `AND` inside them is the `AND` of
+  decision 0001, with its strict meaning, as that record asks of a change that adds `AND` outside `NOT`; the Query
+  language rule that says "only inside `NOT`" is updated at close. `AND` compares which variables bind the event, not
+  how many times each does, which differs from the paper (decision 0002; CORE-238).
 - **D3. The operators keep the paper's names, though the selection strategies use the same words.** A selection
   strategy only comes right after `SELECT`, and an event or stream name can't be a keyword, so a `NEXT` or `LAST`
   inside `WHERE` can only be the operator. The grammar tells them apart with no new keyword and no lookahead. Given up: one meaning per

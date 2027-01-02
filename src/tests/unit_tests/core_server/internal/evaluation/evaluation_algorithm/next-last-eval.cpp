@@ -236,6 +236,20 @@ TEST_CASE("LAST takes an AND of filtered events inside") {
   REQUIRE(runner.send(SELL, "INTL", 70, 1) == 1);
   REQUIRE(runner.last_complex_events() == Matches{{0, 1, {0}}});
 }
+
+// The paper counts how many times each variable binds the event, which would
+// make these sides differ; CORE compares the variables only (decision 0002).
+TEST_CASE("AND inside NEXT and LAST compares which variables bind, not how often") {
+  for (const std::string where_clause :
+       {"NEXT(((SELL AS x) AS y) AND ((SELL AS y) AS x))",
+        "LAST(((SELL AS x) AS y) AND ((SELL AS y) AS x))"}) {
+    INFO(where_clause);
+    QueryRunner runner(where_clause);
+
+    REQUIRE(runner.send(SELL, "MSFT", 50, 0) == 1);
+    REQUIRE(runner.last_output_is(0, 0, 3));
+  }
+}
 }  // namespace CORE::Internal::Evaluation::UnitTests
 
 // NOLINTEND(bugprone-chained-comparison)

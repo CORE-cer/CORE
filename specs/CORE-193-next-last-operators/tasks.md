@@ -63,6 +63,6 @@ story at a time and stops at each checkpoint.
 ## US3. A query with a formula `NEXT` or `LAST` doesn't accept is rejected
 
 - [X] T022 `next-last-eval.cpp`: each query of US3.1–3.4 throws `ParsingSyntaxException` (US3.1–3.4, D2)
-- [X] T023 `next-last-eval.cpp`: the complex events of US3.5 and US3.6 (US3.5, US3.6, D2)
+- [X] T023 `next-last-eval.cpp`: the complex events of US3.5 to US3.7 (US3.5–3.7, D2)
 
 **Checkpoint US3.**

@@ -89,6 +89,8 @@ review; each section after is written as its review happens (`skills/3-plan/revi
 - sanitizers (converge, 2026-12-29): passed — after the build review's fixes, which change only unit tests: the unit
   tests under address and thread again (221 and 9 test cases each), no report; valgrind again, 0 errors. Not run again:
   the e2e queries, plain and under the sanitizers, since no engine code changed
+- e2e (code-review, 2027-01-01): not needed — round 1's fixes change a unit test and documents, no engine code
+- sanitizers (code-review, 2027-01-01): not needed — the same: one test case more, over `QueryRunner` as it was
 
 ### Parked
 
@@ -123,3 +125,12 @@ it]
 
 - Decision: run — needed: it changes an interface others depend on, CEQL (`NEXT(α)` and `LAST(α)` in `WHERE`), though small,
   139 lines of engine source
+- Reviewer: claude c349a3 (CORE-193-code-reviewer-claude-f050e3), launched 2027-01-01 | codex 5f69e9
+  (CORE-193-code-reviewer-codex-d69d3a), launched 2027-01-01; the first codex session, 5f880b, was closed by accident
+  before it reported, and this one started over
+- Merge request: https://github.com/CORE-cer/CORE/pull/237
+- Round 1: claude: nothing to fix. codex:RC1 (CRITICAL) asked: reproduced for `NEXT`, `LAST` and, before this branch,
+  `NOT`; CORE keeps comparing which variables bind the event, not how many times (decision 0002, spec D2 and US3.7, a
+  test for both operators), and following the paper is CORE-238. codex:RC2 fixed (the glossary's expansions are valid
+  CEQL)
+- Checks: passed `make check`
