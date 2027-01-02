@@ -134,3 +134,6 @@ it]
   test for both operators), and following the paper is CORE-238. codex:RC2 fixed (the glossary's expansions are valid
   CEQL)
 - Checks: passed `make check`
+- Round 2: claude verdict: approved, a note that US3.7's test checks the number of bound events, not their variables'
+  names; codex verdict: approved
+- Result: approved 2027-01-01 (by claude and codex)
