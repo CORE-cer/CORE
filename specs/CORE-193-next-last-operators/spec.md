@@ -4,7 +4,7 @@
 **Base**: `main`
 **Card**: CORE-193
 **Created**: 2026-12-19
-**Status**: Draft
+**Status**: Built 2027-01-02
 **Input**: Grilled with the user on 2026-12-18 and 2026-12-19, from the card CORE-193, "The NEXT and LAST
 operators".
 
